@@ -1,0 +1,31 @@
+name: apfs-mac
+
+# Images made by a real macOS for RawFSManager (tests/all/apfs_*.rs).
+# Run with: gh workflow run apfs-mac.yml -f script=make_encrypted.sh
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "script of tools/ to run (it writes its files to ./out)"
+        default: make_encrypted.sh
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the script
+        run: |
+          set -x
+          sw_vers
+          bash "tools/${{ inputs.script }}" 2>&1 | tee run.log
+          ls -l out || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apfs-mac-out
+          path: |
+            out/*
+            run.log
+          if-no-files-found: warn
