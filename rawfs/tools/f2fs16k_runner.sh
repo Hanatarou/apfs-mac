@@ -34,7 +34,7 @@ dpkg-deb -x "$W/dl/kernel.deb" "$W/k"; dpkg-deb -x "$W/dl/busybox.deb" "$W/b"
 if [ ! -e "$W/k/lib/modules" ] && [ ! -e "$W/k/usr/lib/modules" ]; then
     KV0=${KPKG#linux-image-}
     for pat in "linux-modules-$KV0" "linux-image-$KV0-unsigned" "linux-modules-extra-$KV0"; do
-        if read -r MPKG MFILE < <(pick "$pat" 2>/dev/null); then
+        if read -r MPKG MFILE < <(pick "$(python3 -c 'import re,sys;print(re.escape(sys.argv[1]))' "$pat")" 2>/dev/null); then
             echo "modules from $MPKG"; curl -fsSL "$M/$MFILE" -o "$W/dl/mod.deb"; dpkg-deb -x "$W/dl/mod.deb" "$W/k"
         fi
     done
