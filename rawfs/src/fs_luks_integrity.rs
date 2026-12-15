@@ -233,8 +233,11 @@ fn geometry(sb: &Sb, start: u64, dev_size: u64) -> Result<Geo> {
     if sb.provided == 0 || sb.provided > (1 << 50) {
         return Err(bad("integrity: provided sectors"));
     }
-    // the last data sector must be on the device
-    let (area, off) = g.area_offset(sb.provided - 1);
+    // the last data block must be on the device
+    if sb.provided < spb {
+        return Err(bad("integrity: provided sectors"));
+    }
+    let (area, off) = g.area_offset(sb.provided - spb);
     let last = g
         .data_sector(area, off)
         .and_then(|s| s.checked_add(spb))
