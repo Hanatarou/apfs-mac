@@ -1,0 +1,23 @@
+#!/bin/bash
+# Can this runner unlock and mount a real macOS-encrypted APFS volume?
+# (fsck_apfs fails here with "failed to enable crypto I/O mode".)
+set -u
+OUT="$PWD/out"; mkdir -p "$OUT"; W=/tmp/mnt-test; mkdir -p $W
+cp out/macos-encrypted.bin.gz $W/enc.raw.gz 2>/dev/null || cp "$PWD/out/macos-encrypted.bin.gz" $W/enc.raw.gz || exit 1
+gunzip -f $W/enc.raw.gz
+sw_vers; uname -m
+echo "== attach raw"
+hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount $W/enc.raw 2>&1 | tee $W/att.txt
+diskutil list 2>&1 | head -40
+vol=$(diskutil apfs list 2>&1 | tee $W/apfs.txt | awk '/APFS Volume Disk/ {print $4}' | head -1)
+echo "volume=$vol"; cat $W/apfs.txt | head -50
+echo "== unlock"
+diskutil apfs unlockVolume "$vol" -passphrase rawfs-test-1 2>&1; echo "unlock rc=$?"
+echo "== mount"
+diskutil mount "$vol" 2>&1; echo "mount rc=$?"
+mp=$(diskutil info -plist "$vol" 2>/dev/null | plutil -extract MountPoint raw -o - - 2>/dev/null)
+echo "mountpoint=$mp"
+ls -la "$mp" 2>&1; cat "$mp/secret.txt" 2>&1; shasum -a 256 "$mp/random.bin" 2>&1
+echo "== fsck on the unlocked device"
+fsck_apfs -n "$vol" 2>&1 | tail -6
+cp $W/apfs.txt $OUT/apfs.txt 2>/dev/null
