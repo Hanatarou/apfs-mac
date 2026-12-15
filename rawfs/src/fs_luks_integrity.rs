@@ -157,7 +157,6 @@ struct Sb {
     provided: u64,
     flags: u32,
     l2spb: u8,
-    l2bitmap: u8,
     recalc_sector: u64,
 }
 
@@ -173,7 +172,6 @@ fn parse_sb(b: &[u8]) -> Result<Sb> {
         provided: le64(b, 16),
         flags: le32(b, 24),
         l2spb: b[28],
-        l2bitmap: b[29],
         recalc_sector: le64(b, 32),
     })
 }
@@ -719,7 +717,7 @@ pub(super) fn open(inner: Box<dyn DiskSource>, base: u64, seg: &Seg, key: &[u8])
         Some("the dm-integrity journal has a MAC (its key is not in the LUKS2 header)")
     } else if sb.flags & FLAG_RECALCULATING != 0 {
         Some("the dm-integrity device is being recalculated")
-    } else if sb.flags & FLAG_DIRTY_BITMAP != 0 || sb.l2bitmap != 0 {
+    } else if sb.flags & FLAG_DIRTY_BITMAP != 0 {
         Some("the dm-integrity device was used in bitmap mode, which needs the kernel driver")
     } else {
         None
@@ -1214,10 +1212,10 @@ mod tests {
         let (area, off) = src.geo.area_offset(1);
         let ds = src.geo.data_sector(area, off).unwrap();
         let mut c1 = vec![0u8; 512];
-        m.read_at(ds * 512, &mut c1).unwrap();
+        m.read_at(4096 + ds * 512, &mut c1).unwrap();
         src.write_at(100, &p).unwrap();
         let mut c2 = vec![0u8; 512];
-        m.read_at(ds * 512, &mut c2).unwrap();
+        m.read_at(4096 + ds * 512, &mut c2).unwrap();
         assert_ne!(c1, c2);
         // wrong tag size for the cipher
         let m2 = format_image(32, 0, 2048);
