@@ -11,6 +11,9 @@ on:
       filter:
         description: "test name filter of the luks job"
         default: luks
+      require:
+        description: "RAWFS_REQUIRE_TOOLS for the luks job (1 or 0)"
+        default: "1"
 
 env:
   RAWFS_SKIP_RESOURCES: "1"
@@ -37,7 +40,7 @@ jobs:
         working-directory: rawfs
         run: |
           set -o pipefail
-          sudo -E env "PATH=$PATH" RAWFS_REQUIRE_TOOLS=1 cargo test --test all ${{ inputs.filter }} -- --test-threads=1 --nocapture 2>&1 | grep -aE "^test |test result|panicked|skipping|luksFormat|Cannot|not supported|Unsupported" | tee ../luks.log
+          sudo -E env "PATH=$PATH" ${{ inputs.require == '1' && 'RAWFS_REQUIRE_TOOLS=1' || 'X=1' }} cargo test --test all ${{ inputs.filter }} -- --test-threads=1 --nocapture 2>&1 | grep -aE "^test |test result|panicked|skipping|luksFormat|Cannot|not supported|Unsupported" | tee ../luks.log
       - name: Kernel messages
         if: always()
         run: sudo dmesg | tail -n 40 | tee dmesg.log; lsmod | grep -E "dm_|authenc|cmac|chacha|ccm" || true
@@ -110,7 +113,7 @@ jobs:
           git clone --recursive https://github.com/sgan81/apfs-fuse /tmp/apfs-fuse
           cd /tmp/apfs-fuse && mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release && make -j2 2>&1 | tail -n 5
           LIB=$(find /tmp/apfs-fuse/build -name 'libapfs*.a' | head -1); echo "lib=$LIB"; find /tmp/apfs-fuse/build -name '*.a'
-          g++ -O2 -I/tmp/apfs-fuse -o /tmp/apfsread $GITHUB_WORKSPACE/rawfs/tools/apfsread.cpp $LIB -lz -lbz2 -lpthread -licuuc -licui18n 2>&1 | tail -n 5 || true
+          g++ -O2 -I/tmp/apfs-fuse -o /tmp/apfsread $GITHUB_WORKSPACE/rawfs/tools/apfsread.cpp -Wl,--start-group $(find /tmp/apfs-fuse/build -name "*.a") -Wl,--end-group -lz -lbz2 -lpthread -licuuc -licui18n 2>&1 | tail -n 5 || true
           ls -l /tmp/apfsread
       - name: Tests
         working-directory: rawfs

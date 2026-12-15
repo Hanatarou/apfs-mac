@@ -29,7 +29,8 @@ read -r BPKG BFILE < <(pick 'busybox-static')
 echo "kernel package $KPKG ($KFILE), $BPKG ($BFILE)"
 curl -fsSL "$M/$KFILE" -o "$W/dl/kernel.deb"; curl -fsSL "$M/$BFILE" -o "$W/dl/busybox.deb"
 dpkg-deb -x "$W/dl/kernel.deb" "$W/k"; dpkg-deb -x "$W/dl/busybox.deb" "$W/b"
-VER=$(ls "$W/k/lib/modules" | head -1); echo "kernel $VER"
+[ -e "$W/k/lib/modules" ] || { mkdir -p "$W/k/lib"; ln -s ../usr/lib/modules "$W/k/lib/modules"; }
+VER=$(ls "$W/k/lib/modules/" | head -1); echo "kernel $VER"
 depmod -b "$W/k" "$VER"
 # the kernel: an EFI zboot image is unpacked to the plain arm64 Image
 python3 - "$W/k/boot/vmlinuz-$VER" "$W/vmlinuz73" <<'PY'
