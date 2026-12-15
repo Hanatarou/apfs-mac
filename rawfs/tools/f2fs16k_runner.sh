@@ -43,7 +43,10 @@ fi
 VER=$(ls "$W/k/lib/modules/" | head -1); echo "kernel $VER"
 depmod -b "$W/k" "$VER"
 # the kernel: an EFI zboot image is unpacked to the plain arm64 Image
-python3 - "$W/k/boot/vmlinuz-$VER" "$W/vmlinuz73" <<'PY'
+KIMG=$(find "$W/k" \( -name "vmlinuz*" -o -name "vmlinux*" \) \( -type f -o -type l \) | head -1)
+[ -n "$KIMG" ] || { echo "no kernel image in the packages:"; find "$W/k" -maxdepth 4 | head -40; exit 2; }
+echo "kernel image $KIMG"
+python3 - "$KIMG" "$W/vmlinuz73" <<'PY'
 import gzip, subprocess, sys
 d = open(sys.argv[1], "rb").read()
 if d[:2] == b"MZ" and d[4:8] == b"zimg":

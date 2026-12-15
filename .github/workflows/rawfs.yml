@@ -149,7 +149,7 @@ jobs:
           grep -rl algif_aead /etc/modprobe.d /usr/lib/modprobe.d 2>/dev/null | while read f; do sudo sed -i '/algif_aead/d' $f; done
           sudo modprobe -a dm_mod dm_crypt dm_integrity authenc algif_aead algif_skcipher 2>&1 || true
           cd /tmp && curl -fsSL https://www.kernel.org/pub/linux/utils/cryptsetup/v2.8/cryptsetup-2.8.1.tar.xz -o c.tar.xz && tar xf c.tar.xz && cd cryptsetup-2.8.1
-          ./configure --prefix=/usr/local --disable-ssh-token --disable-asciidoc --disable-nls --with-crypto_backend=openssl >/dev/null && make -j2 >/dev/null && sudo make install >/dev/null
+          ./configure --prefix=/usr/local --disable-ssh-token --disable-asciidoc --disable-nls --with-crypto_backend=openssl >/dev/null && make -j2 >/dev/null && sudo make install >/dev/null && echo /usr/local/lib | sudo tee /etc/ld.so.conf.d/local.conf && sudo ldconfig
           /usr/local/sbin/cryptsetup --version || /usr/local/bin/cryptsetup --version
           truncate -s 16M /tmp/di.img
           echo -n pass | sudo /usr/local/sbin/cryptsetup luksFormat --batch-mode --key-file - --type luks2 --cipher aes-xts-plain64 --key-size 512 --integrity hmac-sha256 --sector-size 512 --pbkdf pbkdf2 --pbkdf-force-iterations 1000 /tmp/di.img 2>&1 | tail -n 5 || true
