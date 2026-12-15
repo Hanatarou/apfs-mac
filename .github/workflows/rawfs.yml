@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "luks | f2fs | f2fs16k | apfsjudges"
+        description: "luks | luksnew | f2fs | f2fs16k | apfsjudges"
         default: luks
       filter:
         description: "test name filter of the luks job"
@@ -135,3 +135,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: apfsjudges-out, path: apfsjudges.log }
+
+  luksnew:
+    if: inputs.job == 'luksnew'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: A newer cryptsetup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential autoconf automake libtool gettext pkg-config libjson-c-dev libssl-dev libpopt-dev uuid-dev libdevmapper-dev libargon2-dev libblkid-dev e2fsprogs xz-utils curl
+          grep -rl algif_aead /etc/modprobe.d /usr/lib/modprobe.d 2>/dev/null | while read f; do sudo sed -i '/algif_aead/d' $f; done
+          sudo modprobe -a dm_mod dm_crypt dm_integrity authenc algif_aead algif_skcipher 2>&1 || true
+          cd /tmp && curl -fsSL https://www.kernel.org/pub/linux/utils/cryptsetup/v2.8/cryptsetup-2.8.1.tar.xz -o c.tar.xz && tar xf c.tar.xz && cd cryptsetup-2.8.1
+          ./configure --prefix=/usr/local --disable-ssh-token --disable-asciidoc --disable-nls --with-crypto_backend=openssl >/dev/null && make -j2 >/dev/null && sudo make install >/dev/null
+          /usr/local/sbin/cryptsetup --version || /usr/local/bin/cryptsetup --version
+          truncate -s 16M /tmp/di.img
+          echo -n pass | sudo /usr/local/sbin/cryptsetup luksFormat --batch-mode --key-file - --type luks2 --cipher aes-xts-plain64 --key-size 512 --integrity hmac-sha256 --sector-size 512 --pbkdf pbkdf2 --pbkdf-force-iterations 1000 /tmp/di.img 2>&1 | tail -n 5 || true
+      - name: Tests
+        working-directory: rawfs
+        run: |
+          sudo -E env "PATH=/usr/local/sbin:/usr/local/bin:$PATH" cargo test --test all luks_integrity -- --test-threads=1 --nocapture 2>&1 | grep -aE "^test |test result|panicked|skipping|luksFormat" | tee ../luksnew.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: luksnew-out, path: luksnew.log }
