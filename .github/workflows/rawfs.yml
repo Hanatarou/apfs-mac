@@ -59,3 +59,50 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: f2fs-out, path: f2fs.log }
+
+  f2fs16k:
+    if: inputs.job == 'f2fs16k'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-arm kmod xz-utils zstd cpio python3 curl dpkg
+          sudo bash rawfs/tools/install_judges.sh f2fs
+      - name: Judge
+        run: |
+          set -o pipefail
+          bash rawfs/tools/f2fs16k_runner.sh /tmp/w16 2>&1 | tee f2fs16k.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: f2fs16k-out, path: "f2fs16k.log\n/tmp/w16/guest.log" }
+
+  apfsjudges:
+    if: inputs.job == 'apfsjudges'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ git libfuse3-dev fuse3 zlib1g-dev libbz2-dev libicu-dev pkg-config clang
+          sudo bash rawfs/tools/install_judges.sh apfsprogs
+      - name: apfs-fuse and apfsread
+        run: |
+          git clone --recursive https://github.com/sgan81/apfs-fuse /tmp/apfs-fuse
+          cd /tmp/apfs-fuse && mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release && make -j2 2>&1 | tail -n 5
+          ls /tmp/apfs-fuse/build/apfs-fuse /tmp/apfs-fuse/build/ApfsLib/libapfs.a
+          g++ -O2 -I/tmp/apfs-fuse -o /tmp/apfsread $GITHUB_WORKSPACE/rawfs/tools/apfsread.cpp /tmp/apfs-fuse/build/ApfsLib/libapfs.a -lz -lbz2 -lpthread -licuuc -licui18n 2>&1 | tail -n 5 || true
+          ls -l /tmp/apfsread
+      - name: Tests
+        working-directory: rawfs
+        run: |
+          set -o pipefail
+          sudo -E env "PATH=$PATH" RAWFS_APFSREAD=/tmp/apfsread RAWFS_APFSFUSE=/tmp/apfs-fuse/build/apfs-fuse RAWFS_REQUIRE_TOOLS=1 \
+            cargo test --test all apfs_fusion -- --nocapture --test-threads=1 2>&1 | grep -aE "^test |test result|panicked|RAWFS_APFS|apfs-fuse" | tee ../apfsjudges.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: apfsjudges-out, path: apfsjudges.log }
