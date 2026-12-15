@@ -24,7 +24,7 @@ if best is None: raise SystemExit("no package matches " + pat)
 print(best[1], best[2])
 PY
 }
-read -r KPKG KFILE < <(pick 'linux-image-[0-9].*-arm64-16k')
+read -r KPKG KFILE < <(pick 'linux-image-[0-9].*-arm64-16k-unsigned')
 read -r BPKG BFILE < <(pick 'busybox-static')
 echo "kernel package $KPKG ($KFILE), $BPKG ($BFILE)"
 curl -fsSL "$M/$KFILE" -o "$W/dl/kernel.deb"; curl -fsSL "$M/$BFILE" -o "$W/dl/busybox.deb"
