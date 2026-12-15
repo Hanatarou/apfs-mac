@@ -20,15 +20,25 @@ for blk in open(path, encoding='utf-8', errors='replace').read().split("\n\n"):
         key = [int(x) if x.isdigit() else 0 for x in re.findall(r"\d+", n)]
         if best is None or key > best[0]:
             best = (key, n, f["Filename"])
-if best is None: raise SystemExit("no package matches " + pat)
+if best is None:
+    names = [l[9:] for l in open(path, encoding="utf-8", errors="replace").read().splitlines() if l.startswith("Package: ") and "16k" in l]
+    raise SystemExit("no package matches " + pat + "; 16k packages: " + " ".join(names))
 print(best[1], best[2])
 PY
 }
-read -r KPKG KFILE < <(pick 'linux-image-[0-9].*-arm64-16k-unsigned')
+read -r KPKG KFILE < <(pick 'linux-image-[0-9][^ ]*-arm64-16k')
 read -r BPKG BFILE < <(pick 'busybox-static')
 echo "kernel package $KPKG ($KFILE), $BPKG ($BFILE)"
 curl -fsSL "$M/$KFILE" -o "$W/dl/kernel.deb"; curl -fsSL "$M/$BFILE" -o "$W/dl/busybox.deb"
 dpkg-deb -x "$W/dl/kernel.deb" "$W/k"; dpkg-deb -x "$W/dl/busybox.deb" "$W/b"
+if [ ! -e "$W/k/lib/modules" ] && [ ! -e "$W/k/usr/lib/modules" ]; then
+    KV0=${KPKG#linux-image-}
+    for pat in "linux-modules-$KV0" "linux-image-$KV0-unsigned" "linux-modules-extra-$KV0"; do
+        if read -r MPKG MFILE < <(pick "$pat" 2>/dev/null); then
+            echo "modules from $MPKG"; curl -fsSL "$M/$MFILE" -o "$W/dl/mod.deb"; dpkg-deb -x "$W/dl/mod.deb" "$W/k"
+        fi
+    done
+fi
 [ -e "$W/k/lib/modules" ] || { mkdir -p "$W/k/lib"; ln -s ../usr/lib/modules "$W/k/lib/modules"; }
 VER=$(ls "$W/k/lib/modules/" | head -1); echo "kernel $VER"
 depmod -b "$W/k" "$VER"
