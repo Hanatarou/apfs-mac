@@ -1,0 +1,7 @@
+--- a/fs/reiserfs/stree.c
++++ b/fs/reiserfs/stree.c
+@@ -475,3 +475,3 @@ static int is_leaf(char *buf, int blocksize, struct buffer_head *bh)
+ 		if (is_direntry_le_ih(ih)) {
+-			if (ih_item_len(ih) < (ih_entry_count(ih) * IH_SIZE)) {
++			if (ih_item_len(ih) < (ih_entry_count(ih) * (DEH_SIZE + 1))) {
+ 				reiserfs_warning(NULL, "reiserfs-5093",

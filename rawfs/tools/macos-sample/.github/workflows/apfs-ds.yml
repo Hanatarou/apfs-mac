@@ -1,0 +1,18 @@
+name: apfs-ds
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        default: ds_experiment.sh
+jobs:
+  ds:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ${{ github.event.inputs.script }} 2>&1 | tee ds-log.txt; mkdir -p out; cp ds-log.txt out/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apfs-ds
+          path: out/
+          retention-days: 3

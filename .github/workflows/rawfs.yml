@@ -1,0 +1,61 @@
+name: rawfs
+
+# Test jobs of RawFSManager that need a real Linux kernel (KVM, device-mapper, f2fs).
+# gh api -X POST repos/Hanatarou/apfs-mac/actions/workflows/rawfs.yml/dispatches -f ref=main -f 'inputs[job]=luks'
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "luks | f2fs | f2fs16k | apfsjudges"
+        default: luks
+
+env:
+  RAWFS_SKIP_RESOURCES: "1"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  luks:
+    if: inputs.job == 'luks'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cryptsetup e2fsprogs btrfs-progs zfsutils-linux python3 xz-utils lvm2
+          sudo modprobe dm_mod dm_crypt dm_integrity 2>&1 || true
+          cryptsetup --version; uname -r
+      - name: Build the tests
+        working-directory: rawfs
+        run: cargo test --test all --no-run 2>&1 | tail -n 3
+      - name: LUKS tests (root, real dm-crypt)
+        working-directory: rawfs
+        run: |
+          set -o pipefail
+          sudo -E env "PATH=$PATH" RAWFS_REQUIRE_TOOLS=1 cargo test --test all luks -- --test-threads=1 2>&1 | grep -aE "^test |test result|panicked|skipping" | tee ../luks.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: luks-out, path: luks.log }
+
+  f2fs:
+    if: inputs.job == 'f2fs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends f2fs-tools python3 xz-utils
+          sudo modprobe f2fs 2>&1 || (sudo apt-get install -y linux-modules-extra-$(uname -r) && sudo modprobe f2fs)
+          lsmod | grep f2fs; uname -r; fsck.f2fs -V 2>&1 | head -2
+      - name: Judge
+        working-directory: rawfs
+        run: |
+          set -o pipefail
+          printf '#!/bin/sh\nexec sudo bash "$1"\n' > /tmp/linux_job.sh; chmod +x /tmp/linux_job.sh
+          LINUX_JOB=/tmp/linux_job.sh bash tools/judge_f2fs.sh /tmp/fj 2>&1 | tee ../f2fs.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: f2fs-out, path: f2fs.log }

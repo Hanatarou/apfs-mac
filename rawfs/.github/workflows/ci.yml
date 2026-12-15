@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+# A new push cancels the run still going for the same branch.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+# The program is Windows only. The filesystem engine (rawfscore) is portable,
+# so its tests run on Linux, where e2fsck and btrfs check exist as oracles;
+# the Windows job builds the program itself (the window).
+#
+# Every job runs at the same time, so a run lasts as long as the slowest one.
+# The tests are split in four groups by the module they live in, balanced by
+# their running time (the power cut tests alone take the longest): the last
+# group takes everything the other three do not name, so a new test module
+# is always run.
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: clippy
+      # Report only; warnings are not fatal yet.
+      - run: cargo clippy --all-targets
+
+  tests:
+    name: tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: power cuts
+            args: "--test all -- power_cut::"
+          - name: robustness and ext4 journal
+            args: "--test all -- robust:: ext4_journal::"
+          - name: btrfs
+            args: "--test all -- btrfs_multi:: btrfs_safety:: btrfs_roundtrip:: btrfs_meta:: btrfs_read::"
+          - name: everything else
+            args: "-- --skip power_cut:: --skip robust:: --skip ext4_journal:: --skip btrfs_multi:: --skip btrfs_safety:: --skip btrfs_roundtrip:: --skip btrfs_meta:: --skip btrfs_read::"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: tests
+
+      # e2fsprogs is already on the runner; btrfs-progs is not.
+      - name: Install filesystem tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends e2fsprogs btrfs-progs
+
+      # The newer judges the tests skip without (btrfs-progs 6.7+ for simple
+      # quotas, xfsprogs 6.13+ for parent pointers and realtime groups,
+      # f2fs-tools of git, NetBSD makefs and fsck_ffs), built into
+      # /usr/local, which comes first on the PATH.
+      - name: Install the judge tools (btrfs-progs, xfsprogs, f2fs-tools, makefs)
+        run: sudo ./tools/install_judges.sh btrfs xfs f2fs makefs apfsprogs
+
+      - name: Judge tools are in place
+        run: |
+          sudo ldconfig
+          btrfs --version && mkfs.xfs -V && mkfs.f2fs -V; command -v makefs fsck_ffs_netbsd
+
+      - name: Build fixtures
+        run: ./tools/make_test_images.sh
+
+      - name: Tests (unit + roundtrip with e2fsck / btrfs check oracles)
+        run: cargo test --release ${{ matrix.args }}
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@cargo-audit
+      - run: cargo audit
+
+  windows-build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the program
+        run: cargo build --release
+
+      - name: Upload the executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: RawFSManager-windows
+          path: target/release/RawFSManager.exe
+          if-no-files-found: error

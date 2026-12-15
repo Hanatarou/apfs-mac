@@ -1,0 +1,16 @@
+name: apfs-judge
+on:
+  workflow_dispatch:
+jobs:
+  judge:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fsck_apfs on every image in judge/
+        run: ./judge.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apfs-judge
+          path: out/
+          retention-days: 3

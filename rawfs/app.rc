@@ -1,0 +1,37 @@
+// Raw FS Manager - Windows resources (icon, version block, manifest).
+//
+// Compiled by build.rs through the `embed-resource` crate (`rc.exe` from
+// the Visual Studio / Windows SDK on MSVC, `windres` on GNU). The paths
+// are relative to the project folder, where this file sits. The content is
+// permanent: the icon is the user's icon, the version is 1.0.0.0 by
+// project rule.
+
+1 ICON "resources/icon.ico"
+
+1 VERSIONINFO
+FILEVERSION     1,0,0,0
+PRODUCTVERSION  1,0,0,0
+FILEOS          0x40004L
+FILETYPE        0x1L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "Bruno Eduardo"
+      VALUE "FileDescription",  "Raw FS Manager"
+      VALUE "FileVersion",      "1.0.0.0"
+      VALUE "InternalName",     "RawFSManager"
+      VALUE "LegalCopyright",   "Copyright (c) 2026 Bruno Eduardo"
+      VALUE "OriginalFilename", "RawFSManager.exe"
+      VALUE "ProductName",      "Raw FS Manager"
+      VALUE "ProductVersion",   "1.0.0.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+
+1 24 "app.manifest"

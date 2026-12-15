@@ -1,0 +1,53 @@
+name: Build release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust nightly
+        run: rustup toolchain install nightly --profile minimal --component rust-src --target x86_64-pc-windows-msvc
+
+      - name: Test (unit tests; the filesystem fixtures are built in ci.yml, on Linux)
+        run: cargo +nightly test --lib
+
+      - name: Build (smallest executable, stops on panic)
+        run: cargo +nightly build --profile small --target x86_64-pc-windows-msvc -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
+
+      - name: Package the executable with the language files, README and license
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg/lang | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/small/RawFSManager.exe pkg/
+          Copy-Item lang/*.toml pkg/lang/
+          Copy-Item README.md, LICENSE pkg/
+          Compress-Archive -Path pkg/* -DestinationPath RawFSManager-windows-x64.zip
+
+      - name: Keep the zip as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RawFSManager-windows-x64
+          path: RawFSManager-windows-x64.zip
+
+      - name: Attach the zip and the SHA-256 of the executable to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name }}"
+          $zip = "RawFSManager-$tag.zip"
+          $sha = "RawFSManager-$tag.exe.sha256.txt"
+          Copy-Item RawFSManager-windows-x64.zip $zip
+          $hash = (Get-FileHash pkg/RawFSManager.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path $sha -Value "$hash  RawFSManager.exe" -Encoding ascii
+          gh release upload $tag $zip $sha --clobber

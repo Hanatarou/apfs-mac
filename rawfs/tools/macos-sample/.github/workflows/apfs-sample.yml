@@ -1,0 +1,16 @@
+name: apfs-sample
+on:
+  workflow_dispatch:
+jobs:
+  make:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the images
+        run: ./make_sample.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apfs-sample
+          path: out/
+          retention-days: 7

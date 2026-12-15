@@ -1,0 +1,106 @@
+[package]
+name = "rawfsmanager"
+version = "1.0.0"
+edition = "2024"
+description = "Raw FS Manager - read and write Linux, BSD and Apple file systems (ext2/3/4, btrfs, XFS, F2FS, HFS+, HFS, UFS, APFS, ZFS, LUKS) from Windows, with no drivers and no mounting."
+license = "MIT"
+readme = "README.md"
+keywords = ["ext4", "btrfs", "filesystem", "forensics", "gui"]
+categories = ["filesystem", "gui"]
+default-run = "RawFSManager"
+# The tests are one program (tests/all/main.rs), not one program per file.
+autotests = false
+
+[lib]
+name = "rawfscore"
+path = "src/lib.rs"
+
+[[bin]]
+name = "RawFSManager"
+path = "src/bin/gui.rs"
+
+# Reading compressed and checksummed btrfs data.
+[dependencies]
+blake2 = "0.11"
+lzokay = "2"
+miniz_oxide = "0.9"
+ruzstd = "0.9"
+sha2 = "0.11"
+xxhash-rust = { version = "0.8", features = ["xxh64"] }
+
+# On Windows, windows-sys is the raw Win32 FFI: the GUI is painted
+# with GDI/GDI+ by hand (theme.rs in the bin) and the disk layer opens
+# zero-access handles, so no framework crate is wanted here.
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.101"
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_RestartManager",
+    "Win32_System_Kernel",
+    "Win32_System_Com_Marshal",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+ctor = "1"
+
+[lints.rust]
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+needless_pass_by_value = "warn"
+
+# `cargo build --release`: optimised, unwinding on purpose — a worker that
+# panics ends its job with an error message and the window stays open.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+overflow-checks = true
+debug = false
+
+# The released program, the smallest one: size-optimised, and it stops on a
+# panic (after writing it to the log). Built with
+# `cargo build --profile small`.
+[profile.small]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+
+# Tests are CPU-bound (fuzzing, power-cut loops): unoptimised they run about
+# ten times slower. Dependencies and the crate itself are built with opt-level 2.
+[profile.dev]
+opt-level = 2
+
+[profile.test]
+opt-level = 2
+
+# All the test files, linked once.
+[[test]]
+name = "all"
+path = "tests/all/main.rs"
