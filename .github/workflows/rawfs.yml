@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "luks | luksnew | f2fs | f2fs16k | apfsjudges"
+        description: "luks | luksnew | f2fs | f2fsmore | f2fs16k | apfsjudges"
         default: luks
       filter:
         description: "test name filter of the luks job"
@@ -173,3 +173,40 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: luksnew-out, path: luksnew.log }
+
+  f2fsmore:
+    if: inputs.job == 'f2fsmore'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3 xz-utils util-linux
+          sudo bash rawfs/tools/install_judges.sh f2fs 2>&1 | tail -n 2
+          sudo modprobe f2fs; sudo modprobe null_blk nr_devices=0 2>&1 || true
+          uname -r; lsmod | grep -E "f2fs|null_blk"
+      - name: Recover judge
+        working-directory: rawfs
+        run: |
+          set -o pipefail
+          export PATH=/usr/local/sbin:$PATH
+          RAWFS_F2FS_RECOVER_JUDGE=prepare cargo test --test all f2fs_recover_judge_prepare -- --nocapture 2>&1 | tail -n 4
+          sudo env PATH=$PATH bash tools/judge_f2fs_recover.sh 2>&1 | tee ../recover.log | tail -n 40
+      - name: Zoned judge
+        working-directory: rawfs
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          export PATH=/usr/local/sbin:$PATH
+          mkdir -p /tmp/fz
+          RAWFS_JUDGE_DIR=/tmp/fz cargo test --test all zoned_judge_prepare -- --ignored 2>&1 | tail -n 4
+          sudo env PATH=$PATH bash tools/judge_f2fs_zoned.sh /tmp/fz 2>&1 | tee ../zoned.log | tail -n 40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f2fsmore-out
+          path: |
+            recover.log
+            zoned.log
