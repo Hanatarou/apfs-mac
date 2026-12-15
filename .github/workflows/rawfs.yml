@@ -94,7 +94,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-arm kmod xz-utils zstd cpio python3 curl dpkg
+          sudo apt-get install -y --no-install-recommends qemu-system-arm ipxe-qemu kmod xz-utils zstd cpio python3 curl dpkg
           sudo bash rawfs/tools/install_judges.sh f2fs
       - name: Judge
         run: |

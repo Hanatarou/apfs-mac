@@ -13,7 +13,7 @@ W=${1:?workdir}
 cd "$(dirname "$0")/.."
 mkdir -p "$W/img"
 RAWFS_F2FS16_KEEP="$W/img" RAWFS_SKIP_RESOURCES=1 cargo test --test all f2fs_with_16_kib_blocks_ 
-timeout 600 qemu-system-aarch64 -M virt -cpu neoverse-n1 -smp 1 -m 1024 -nographic -no-reboot \
+timeout 600 qemu-system-aarch64 -M virt -cpu neoverse-n1 -smp 1 -m 1024 -nographic -no-reboot -nic none \
   -kernel "$W/vmlinuz73" -initrd "$W/initrd73.gz" \
   -append "console=ttyAMA0 panic=-1 loglevel=6 rdinit=/init" \
   -drive file="$W/img/plain.img",if=none,id=a,format=raw -device virtio-blk-pci,drive=a \
