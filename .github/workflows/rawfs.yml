@@ -81,9 +81,22 @@ jobs:
           set -o pipefail
           printf '#!/bin/sh\nexec sudo bash "$1"\n' > /tmp/linux_job.sh; chmod +x /tmp/linux_job.sh
           LINUX_JOB=/tmp/linux_job.sh bash tools/judge_f2fs.sh /tmp/fj 2>&1 | tee ../f2fs.log
+      - name: Alias judge (device_alias volume, kernel mount)
+        working-directory: rawfs
+        run: |
+          set -o pipefail
+          sudo bash tools/install_judges.sh f2fs 2>&1 | tail -n 2
+          mkdir -p /tmp/fa
+          F2FS_JUDGE_DIR=/tmp/fa PATH=/usr/local/sbin:$PATH cargo test --test all f2fs_alias_judge_prepare -- --ignored 2>&1 | tail -n 3
+          sed 's|^T=.*|T=/usr/local/sbin|' tools/judge_f2fs_alias.sh > /tmp/alias.sh
+          sudo bash /tmp/alias.sh /tmp/fa 2>&1 | tee ../f2fs_alias.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: f2fs-out, path: f2fs.log }
+        with:
+          name: f2fs-out
+          path: |
+            f2fs.log
+            f2fs_alias.log
 
   f2fs16k:
     if: inputs.job == 'f2fs16k'
