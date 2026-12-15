@@ -51,7 +51,7 @@ jobs:
         working-directory: rawfs
         run: |
           set -o pipefail
-          sudo -E env "PATH=$PATH" ${{ inputs.require == '1' && 'RAWFS_REQUIRE_TOOLS=1' || 'X=1' }} cargo test --test all ${{ inputs.filter }} -- --test-threads=1 --nocapture 2>&1 | grep -aE "^test |test result|panicked|skipping|luksFormat|Cannot|not supported|Unsupported" | tee ../luks.log
+          sudo -E env "PATH=$PATH" ${{ inputs.require == '1' && 'RAWFS_REQUIRE_TOOLS=1' || 'X=1' }} cargo test --test all ${{ inputs.filter }} -- --test-threads=1 --nocapture 2>&1 | grep -aE -A2 "^test |test result|panicked|skipping|luksFormat|Cannot|not supported|Unsupported" | tee ../luks.log
       - name: Kernel messages
         if: always()
         run: sudo dmesg | tail -n 40 | tee dmesg.log; lsmod | grep -E "dm_|authenc|cmac|chacha|ccm" || true

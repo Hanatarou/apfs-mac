@@ -20,7 +20,7 @@ MNT=/tmp/f2fs-rjudge-mnt
 mkdir -p "$MNT"
 
 manifest() {
-    python3 - "$1" > "$2" <<'EOF'
+    python3 - "$1" <<'EOF'
 import os, sys, stat, hashlib
 root = sys.argv[1]
 def line(p):
