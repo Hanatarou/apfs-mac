@@ -16,14 +16,15 @@ best = None
 for blk in open(path, encoding='utf-8', errors='replace').read().split("\n\n"):
     f = dict(l.split(": ", 1) for l in blk.splitlines() if ": " in l and not l.startswith(" "))
     n = f.get("Package", "")
-    if re.fullmatch(pat, n):
+    if re.fullmatch(pat, n) and 'dbg' not in n:
         key = [int(x) if x.isdigit() else 0 for x in re.findall(r"\d+", n)]
         if best is None or key > best[0]:
             best = (key, n, f["Filename"])
+if best is None: raise SystemExit("no package matches " + pat)
 print(best[1], best[2])
 PY
 }
-read -r KPKG KFILE < <(pick 'linux-image-[0-9][0-9.]*-arm64-16k')
+read -r KPKG KFILE < <(pick 'linux-image-[0-9].*-arm64-16k')
 read -r BPKG BFILE < <(pick 'busybox-static')
 echo "kernel package $KPKG ($KFILE), $BPKG ($BFILE)"
 curl -fsSL "$M/$KFILE" -o "$W/dl/kernel.deb"; curl -fsSL "$M/$BFILE" -o "$W/dl/busybox.deb"

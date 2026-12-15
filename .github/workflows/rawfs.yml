@@ -27,7 +27,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cryptsetup e2fsprogs btrfs-progs zfsutils-linux python3 xz-utils lvm2
-          sudo modprobe dm_mod dm_crypt dm_integrity 2>&1 || true
+          sudo apt-get install -y linux-modules-extra-$(uname -r) 2>&1 | tail -n 1 || true
+          sudo modprobe -a dm_mod dm_crypt dm_integrity authenc xts essiv algif_aead algif_skcipher chacha20poly1305 poly1305 cmac ccm gcm hmac sha256 2>&1 || true
           cryptsetup --version; uname -r
       - name: Build the tests
         working-directory: rawfs
@@ -37,9 +38,16 @@ jobs:
         run: |
           set -o pipefail
           sudo -E env "PATH=$PATH" RAWFS_REQUIRE_TOOLS=1 cargo test --test all ${{ inputs.filter }} -- --test-threads=1 --nocapture 2>&1 | grep -aE "^test |test result|panicked|skipping|luksFormat|Cannot|not supported|Unsupported" | tee ../luks.log
+      - name: Kernel messages
+        if: always()
+        run: sudo dmesg | tail -n 40 | tee dmesg.log; lsmod | grep -E "dm_|authenc|cmac|chacha|ccm" || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: luks-out, path: luks.log }
+        with:
+          name: luks-out
+          path: |
+            luks.log
+            dmesg.log
 
   f2fs:
     if: inputs.job == 'f2fs'
@@ -80,7 +88,11 @@ jobs:
           bash rawfs/tools/f2fs16k_runner.sh /tmp/w16 2>&1 | tee f2fs16k.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: f2fs16k-out, path: "f2fs16k.log\n/tmp/w16/guest.log" }
+        with:
+          name: f2fs16k-out
+          path: |
+            f2fs16k.log
+            /tmp/w16/guest.log
 
   apfsjudges:
     if: inputs.job == 'apfsjudges'
@@ -97,8 +109,8 @@ jobs:
         run: |
           git clone --recursive https://github.com/sgan81/apfs-fuse /tmp/apfs-fuse
           cd /tmp/apfs-fuse && mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release && make -j2 2>&1 | tail -n 5
-          ls /tmp/apfs-fuse/build/apfs-fuse /tmp/apfs-fuse/build/ApfsLib/libapfs.a
-          g++ -O2 -I/tmp/apfs-fuse -o /tmp/apfsread $GITHUB_WORKSPACE/rawfs/tools/apfsread.cpp /tmp/apfs-fuse/build/ApfsLib/libapfs.a -lz -lbz2 -lpthread -licuuc -licui18n 2>&1 | tail -n 5 || true
+          LIB=$(find /tmp/apfs-fuse/build -name 'libapfs*.a' | head -1); echo "lib=$LIB"; find /tmp/apfs-fuse/build -name '*.a'
+          g++ -O2 -I/tmp/apfs-fuse -o /tmp/apfsread $GITHUB_WORKSPACE/rawfs/tools/apfsread.cpp $LIB -lz -lbz2 -lpthread -licuuc -licui18n 2>&1 | tail -n 5 || true
           ls -l /tmp/apfsread
       - name: Tests
         working-directory: rawfs
