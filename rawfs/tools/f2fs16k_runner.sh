@@ -8,6 +8,7 @@ W=$(realpath -m "${1:?workdir}"); HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$W/dl" "$W/k" "$W/b" "$W/rd/m" "$W/rd/sums" "$W/rd/bin" "$W/rd/proc" "$W/rd/sys" "$W/rd/dev" "$W/rd/mnt"
 M=https://deb.debian.org/debian
 curl -fsSL "$M/dists/sid/main/binary-arm64/Packages.xz" | xz -dc > "$W/dl/Packages"
+echo "16k packages in the index:"; grep -E "^Package: .*16k" "$W/dl/Packages" | head -20
 pick() { # newest package whose name matches $1: prints "name filename"
     python3 - "$1" "$W/dl/Packages" <<'PY'
 import re, sys
