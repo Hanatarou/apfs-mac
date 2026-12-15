@@ -32,7 +32,18 @@ jobs:
           sudo apt-get install -y --no-install-recommends cryptsetup e2fsprogs btrfs-progs zfsutils-linux python3 xz-utils lvm2
           sudo apt-get install -y linux-modules-extra-$(uname -r) 2>&1 | tail -n 1 || true
           sudo modprobe -a dm_mod dm_crypt dm_integrity authenc xts essiv algif_aead algif_skcipher chacha20poly1305 poly1305 cmac ccm gcm hmac sha256 2>&1 || true
+          grep -rl algif_aead /etc/modprobe.d /usr/lib/modprobe.d 2>/dev/null | tee /tmp/blk.txt
+          for f in $(cat /tmp/blk.txt); do sudo sed -i '/algif_aead/d' $f; done
+          sudo modprobe algif_aead && echo "algif_aead loaded"
           cryptsetup --version; uname -r
+      - name: Diagnose integrity
+        continue-on-error: true
+        run: |
+          truncate -s 16M /tmp/di.img
+          echo -n pass | sudo cryptsetup luksFormat --batch-mode --key-file - --type luks2 --cipher aes-xts-plain64 --key-size 512 --integrity hmac-sha256 --sector-size 512 --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --debug /tmp/di.img 2>&1 | tail -n 25
+          sudo dmesg | tail -n 5
+          echo ---gcm; truncate -s 16M /tmp/dg.img
+          echo -n pass | sudo cryptsetup luksFormat --batch-mode --key-file - --type luks2 --cipher aes-gcm-random --key-size 256 --integrity aead --pbkdf pbkdf2 --pbkdf-force-iterations 1000 /tmp/dg.img 2>&1 | tail -n 5
       - name: Build the tests
         working-directory: rawfs
         run: cargo test --test all --no-run 2>&1 | tail -n 3
