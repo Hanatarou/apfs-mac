@@ -80,7 +80,7 @@ cat > "$W/rd/init" <<'INIT'
 #!/bin/busybox sh
 /bin/busybox --install -s /bin
 export PATH=/bin
-mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev; mkdir -p /tmp
 for m in $(cat /mods); do insmod /m/$m 2>&1 | tail -n 1; done
 n=0
 for t in plain packed; do
