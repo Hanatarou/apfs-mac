@@ -21,3 +21,9 @@ ls -la "$mp" 2>&1; cat "$mp/secret.txt" 2>&1; shasum -a 256 "$mp/random.bin" 2>&
 echo "== fsck on the unlocked device"
 fsck_apfs -n "/dev/$vol" 2>&1 | tail -8; echo "fsck rc=$?"; fsck_apfs -n "/dev/r$vol" 2>&1 | tail -4
 cp $W/apfs.txt $OUT/apfs.txt 2>/dev/null
+echo "== fsck live (-l) on the container"
+cont=${vol%s*}
+fsck_apfs -n -l "/dev/$cont" 2>&1 | tail -8; echo "fsck -l rc=${PIPESTATUS[0]}"
+fsck_apfs -n -l "/dev/r$cont" 2>&1 | tail -8; echo "fsck -l raw rc=${PIPESTATUS[0]}"
+echo "== unmount then fsck"
+diskutil unmount "$vol" 2>&1; fsck_apfs -n "/dev/r$cont" 2>&1 | tail -6; echo "fsck after unmount rc=${PIPESTATUS[0]}"
