@@ -1,0 +1,36 @@
+name: linux
+
+# Images and verdicts made on a Linux runner (KVM, real device-mapper) for RawFSManager.
+# Run with: gh api -X POST repos/Hanatarou/apfs-mac/actions/workflows/linux.yml/dispatches -f ref=main -f 'inputs[script]=lvm_integrity.sh'
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "script of tools/ to run as root (it writes its files to ./out)"
+        default: lvm_integrity.sh
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lvm2 e2fsprogs xz-utils python3 qemu-system-x86 qemu-utils cryptsetup
+          sudo modprobe dm_mod dm_integrity dm_raid dm_snapshot dm_cache dm_writecache dm_thin_pool dm_mirror raid1 2>&1 || true
+          uname -r; ls /lib/modules/$(uname -r)/kernel/drivers/md | head -40
+      - name: Run the script
+        run: |
+          mkdir -p out
+          sudo -E bash "tools/${{ inputs.script }}" 2>&1 | tee run.log
+          ls -l out || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-out
+          path: |
+            out/*
+            run.log
+          if-no-files-found: warn
