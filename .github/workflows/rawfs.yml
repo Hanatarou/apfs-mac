@@ -54,7 +54,9 @@ jobs:
           sudo -E env "PATH=$PATH" ${{ inputs.require == '1' && 'RAWFS_REQUIRE_TOOLS=1' || 'X=1' }} cargo test --test all ${{ inputs.filter }} -- --test-threads=1 --nocapture 2>&1 | grep -aE -A2 "^test |test result|panicked|skipping|luksFormat|Cannot|not supported|Unsupported" | tee ../luks.log
       - name: Kernel messages
         if: always()
-        run: sudo dmesg | tail -n 40 | tee dmesg.log; lsmod | grep -E "dm_|authenc|cmac|chacha|ccm" || true
+        run: |
+          sudo dmesg | tail -n 40 | tee dmesg.log; lsmod | grep -E "dm_|authenc|cmac|chacha|ccm" || true
+          ls -la /tmp/rawfs-luksint-* 2>/dev/null | head; for f in /tmp/rawfs-luksint-*; do [ -f "$f" ] && gzip -9 -c "$f" > "$(basename $f).gz"; done; ls *.gz 2>/dev/null | head
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -62,6 +64,7 @@ jobs:
           path: |
             luks.log
             dmesg.log
+            *.gz
 
   f2fs:
     if: inputs.job == 'f2fs'
