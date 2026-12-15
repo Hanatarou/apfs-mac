@@ -8,6 +8,9 @@ on:
       job:
         description: "luks | f2fs | f2fs16k | apfsjudges"
         default: luks
+      filter:
+        description: "test name filter of the luks job"
+        default: luks
 
 env:
   RAWFS_SKIP_RESOURCES: "1"
@@ -33,7 +36,7 @@ jobs:
         working-directory: rawfs
         run: |
           set -o pipefail
-          sudo -E env "PATH=$PATH" RAWFS_REQUIRE_TOOLS=1 cargo test --test all luks -- --test-threads=1 2>&1 | grep -aE "^test |test result|panicked|skipping" | tee ../luks.log
+          sudo -E env "PATH=$PATH" RAWFS_REQUIRE_TOOLS=1 cargo test --test all ${{ inputs.filter }} -- --test-threads=1 --nocapture 2>&1 | grep -aE "^test |test result|panicked|skipping|luksFormat|Cannot|not supported|Unsupported" | tee ../luks.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: luks-out, path: luks.log }
