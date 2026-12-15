@@ -32,11 +32,11 @@ read -r BPKG BFILE < <(pick 'busybox-static')
 echo "kernel package $KPKG ($KFILE), $BPKG ($BFILE)"
 curl -fsSL "$M/$KFILE" -o "$W/dl/kernel.deb"; curl -fsSL "$M/$BFILE" -o "$W/dl/busybox.deb"
 dpkg-deb -x "$W/dl/kernel.deb" "$W/k"; dpkg-deb -x "$W/dl/busybox.deb" "$W/b"
-if [ ! -e "$W/k/lib/modules" ] && [ ! -e "$W/k/usr/lib/modules" ]; then
+if true; then
     KV0=${KPKG#linux-image-}
-    for pat in "linux-modules-$KV0" "linux-image-$KV0-unsigned" "linux-modules-extra-$KV0"; do
+    for pat in "linux-modules-$KV0" "linux-binary-unsigned-$KV0" "linux-binary-$KV0"; do
         if read -r MPKG MFILE < <(pick "$(python3 -c 'import re,sys;print(re.escape(sys.argv[1]))' "$pat")" 2>/dev/null); then
-            echo "modules from $MPKG"; curl -fsSL "$M/$MFILE" -o "$W/dl/mod.deb"; dpkg-deb -x "$W/dl/mod.deb" "$W/k"
+            echo "modules from $MPKG"; curl -fsSL "$M/$MFILE" -o "$W/dl/mod-$MPKG.deb"; dpkg-deb -x "$W/dl/mod-$MPKG.deb" "$W/k"
         fi
     done
 fi
@@ -44,8 +44,8 @@ fi
 VER=$(ls "$W/k/lib/modules/" | head -1); echo "kernel $VER"
 depmod -b "$W/k" "$VER"
 # the kernel: an EFI zboot image is unpacked to the plain arm64 Image
-KIMG=$(find "$W/k" \( -name "vmlinuz*" -o -name "vmlinux*" \) \( -type f -o -type l \) | head -1)
-[ -n "$KIMG" ] || { echo "no kernel image in the packages:"; find "$W/k" -maxdepth 4 | head -40; exit 2; }
+KIMG=$(find "$W/k" \( -name "vmlinuz*" -o -name "vmlinux*" -o -name "Image*" \) \( -type f -o -type l \) -size +1M | head -1)
+[ -n "$KIMG" ] || { echo "no kernel image in the packages:"; find "$W/k" -maxdepth 6 | head -60; exit 2; }
 echo "kernel image $KIMG"
 python3 - "$KIMG" "$W/vmlinuz73" <<'PY'
 import gzip, subprocess, sys
