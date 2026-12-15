@@ -133,7 +133,7 @@ fn luks_integrity_matches_the_kernel() {
     }
     for c in CASES {
         let img = scratch(c.name);
-        std::fs::File::create(&img).unwrap().set_len(16 << 20).unwrap();
+        std::fs::File::create(&img).unwrap().set_len(64 << 20).unwrap();
         let mut a = vec!["luksFormat", "--batch-mode", "--key-file", "-"];
         a.extend_from_slice(c.args);
         a.push(img.to_str().unwrap());
