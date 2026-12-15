@@ -9,8 +9,8 @@ sw_vers; uname -m
 echo "== attach raw"
 hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount $W/enc.raw 2>&1 | tee $W/att.txt
 diskutil list 2>&1 | head -40
-vol=$(diskutil apfs list 2>&1 | tee $W/apfs.txt | awk '/APFS Volume Disk/ {print $4}' | head -1)
-echo "volume=$vol"; cat $W/apfs.txt | head -50
+diskutil apfs list > $W/apfs.txt 2>&1; vol=$(diskutil list | awk '/APFS Volume enc/ {print $NF}' | head -1)
+echo "volume=$vol"
 echo "== unlock"
 diskutil apfs unlockVolume "$vol" -passphrase rawfs-test-1 2>&1; echo "unlock rc=$?"
 echo "== mount"
