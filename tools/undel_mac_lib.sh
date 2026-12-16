@@ -45,13 +45,13 @@ manifest() { # manifest MOUNT FILE  -- every file with its flag
 finish() { # finish NAME DMG MOUNT
   [ -z "${NOSYNC:-}" ] && sync
   sleep "${SETTLE:-3}"
-  # Wait until the system has really let go of the image (a detach can answer "busy" and finish later).
+  # A detach can answer "busy" and finish later: ask again until the image is gone.
   local t; for t in $(seq 1 30); do
-    mount | grep -q " on $3 " && hdiutil detach $3 > /dev/null 2>&1
-    mount | grep -q " on $3 " || { hdiutil info | grep -q "$2" || break; }
+    hdiutil detach $ATT > /dev/null 2>&1
+    hdiutil info | grep -q "$2" || break
     sleep 1
   done
-  mount | grep -q " on $3 " && hdiutil detach -force $3
+  hdiutil info | grep -q "$2" && hdiutil detach -force $ATT
   hdiutil convert "$2" -format UDTO -o "$OUT/$1" >/dev/null && mv "$OUT/$1.cdr" "$OUT/$1.raw"
   rm -f "$2"
   # The real checker of the system, on a copy (attaching changes a container).
@@ -70,7 +70,7 @@ finish() { # finish NAME DMG MOUNT
 scenario() { # scenario NAME FS SIZE FILL(0/1)  (uses populate, remove and is_kept of the caller)
   local n=$1 fs=$2 size=$3 fill=$4 D=/tmp/$1.dmg M=/tmp/mnt-$1
   hdiutil create -size $size -fs "$fs" -volname undel -type UDIF $D >/dev/null || { echo "cannot create $n"; return; }
-  hdiutil attach $D -mountpoint $M -nobrowse >/dev/null || return
+  ATT=$(hdiutil attach $D -mountpoint $M -nobrowse | awk 'NR==1 {print $1}'); [ -n "$ATT" ] || return
   populate $M; sync; sleep 2
   manifest $M "$OUT/$n.manifest"
   remove $M
