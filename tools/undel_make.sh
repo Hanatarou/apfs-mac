@@ -67,16 +67,20 @@ remove() { # remove MOUNT
 finish() { # finish NAME DMG MOUNT
   sync; sleep 3
   hdiutil detach $3 || hdiutil detach -force $3
-  # the real checker of the system, on the unmounted partition
-  local DEV; DEV=$(hdiutil attach -nomount "$2" | awk '/Apple_APFS|Apple_HFS/ {print $1; exit}')
-  case "$2" in
-    *apfs*) fsck_apfs -n "$DEV" > "$OUT/$1.verify" 2>&1;;
+  hdiutil convert "$2" -format UDTO -o "$OUT/$1" >/dev/null && mv "$OUT/$1.cdr" "$OUT/$1.raw"
+  rm -f "$2"
+  # The real checker of the system, on a copy (attaching changes a container).
+  local C=/tmp/$1.check.raw DEV
+  cp "$OUT/$1.raw" $C
+  DEV=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage $C | awk '/Apple_APFS|Apple_HFS/ {print $1; exit}')
+  case "$1" in
+    apfs*) fsck_apfs -n "$DEV" > "$OUT/$1.verify" 2>&1;;
     *) fsck_hfs -fn "$DEV" > "$OUT/$1.verify" 2>&1;;
   esac
   echo "exit $?" >> "$OUT/$1.verify"
   hdiutil detach "${DEV%s*}" > /dev/null || hdiutil detach -force "${DEV%s*}" > /dev/null
-  hdiutil convert "$2" -format UDTO -o "$OUT/$1" >/dev/null && mv "$OUT/$1.cdr" "$OUT/$1.raw" && gzip -9 "$OUT/$1.raw"
-  rm -f "$2"
+  rm -f $C
+  gzip -9 "$OUT/$1.raw"
 }
 scenario() { # scenario NAME FS SIZE FILL(0/1)
   local n=$1 fs=$2 size=$3 fill=$4 D=/tmp/$1.dmg M=/tmp/mnt-$1
