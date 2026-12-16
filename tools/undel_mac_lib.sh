@@ -45,7 +45,12 @@ manifest() { # manifest MOUNT FILE  -- every file with its flag
 finish() { # finish NAME DMG MOUNT
   [ -z "${NOSYNC:-}" ] && sync
   sleep "${SETTLE:-3}"
-  local t; for t in 1 2 3 4 5 6 7 8 9 10; do hdiutil detach $3 && break; sleep 1; done
+  # Wait until the system has really let go of the image (a detach can answer "busy" and finish later).
+  local t; for t in $(seq 1 30); do
+    mount | grep -q " on $3 " && hdiutil detach $3 > /dev/null 2>&1
+    mount | grep -q " on $3 " || { hdiutil info | grep -q "$2" || break; }
+    sleep 1
+  done
   mount | grep -q " on $3 " && hdiutil detach -force $3
   hdiutil convert "$2" -format UDTO -o "$OUT/$1" >/dev/null && mv "$OUT/$1.cdr" "$OUT/$1.raw"
   rm -f "$2"
