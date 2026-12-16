@@ -19,10 +19,15 @@ for f in "$W"/*; do
   if [ -n "$part" ]; then
     sudo fsck_hfs -n "$part" >> "$J" 2>&1; echo "fsck_hfs exit $?" | tee -a "$J"
   fi
+  apart=$(echo "$out" | grep -E "Apple_APFS" | head -1 | awk '{print $1}')
+  if [ -n "$apart" ]; then
+    sudo fsck_apfs -n "$apart" >> "$J" 2>&1; echo "fsck_apfs exit $?" | tee -a "$J"
+  fi
   hdiutil detach "$dev" -force >/dev/null 2>&1
   mnt="$W/mnt-$n"; mkdir -p "$mnt"
   hdiutil attach -readonly -noverify -mountpoint "$mnt" "$f" >/dev/null 2>&1
   (cd "$mnt" && find . -type f -not -path './.*' -print0 | sort -z | xargs -0 shasum -a 256) > "$W/$n.mac.sha256"
   hdiutil detach "$mnt" -force >/dev/null 2>&1
-  if diff -q "$W/$n.files.sha256" "$W/$n.mac.sha256" >/dev/null; then echo "files: identical" | tee -a "$J"; else echo "files: DIFFER" | tee -a "$J"; diff "$W/$n.files.sha256" "$W/$n.mac.sha256" | head -20 >> "$J"; fi
+  sort -k2 "$W/$n.files.sha256" > "$W/$n.a"; sort -k2 "$W/$n.mac.sha256" > "$W/$n.b"
+  if diff -q "$W/$n.a" "$W/$n.b" >/dev/null; then echo "files: identical" | tee -a "$J"; else echo "files: DIFFER" | tee -a "$J"; diff "$W/$n.a" "$W/$n.b" | head -20 >> "$J"; fi
 done
