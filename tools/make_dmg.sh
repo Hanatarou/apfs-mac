@@ -30,7 +30,7 @@ for i in range(120):
 put("names/café", b"composed e-acute")
 put("names/Mixed Case", b"case")
 PY
-(cd "$SRC" && find . -type f | sort | xargs shasum -a 256) > "$OUT/SOURCE.sha256"
+(cd "$SRC" && find . -type f -print0 | sort -z | xargs -0 shasum -a 256) > "$OUT/SOURCE.sha256"
 
 sha() { shasum -a 256 | awk '{print $1}'; }
 
@@ -45,12 +45,23 @@ record() {
   hdiutil detach "$dev" -force >/dev/null 2>&1
   mnt="$W/mnt-$name"; mkdir -p "$mnt"
   if hdiutil attach -readonly -noverify -mountpoint "$mnt" "$file" >/dev/null 2>&1; then
-    (cd "$mnt" && find . -type f -not -path './.*' | sort | xargs shasum -a 256) > "$OUT/$name.files.sha256"
+    (cd "$mnt" && find . -type f -not -path './.*' -print0 | sort -z | xargs -0 shasum -a 256) > "$OUT/$name.files.sha256"
     hdiutil detach "$mnt" -force >/dev/null 2>&1
   fi
   rm -f "$W/udto-$name.cdr"
   hdiutil convert "$file" -format UDTO -o "$W/udto-$name" >/dev/null 2>&1
   sha < "$W/udto-$name.cdr" > "$OUT/$name.udto.sha256"; rm -f "$W/udto-$name.cdr"
+}
+
+# A sparse image has no -srcfolder: made empty, then filled through a mount.
+mks() { # NAME ARGS...
+  name="$1"; shift
+  hdiutil create "$@" -volname RFSDMG -ov "$IMG/$name" || { echo "FAILED create $name"; return; }
+  f=$(ls -d "$IMG/$name".sparse* | head -1)
+  mnt="$W/fill-$name"; mkdir -p "$mnt"
+  hdiutil attach -mountpoint "$mnt" "$f" >/dev/null && cp -R "$SRC/." "$mnt/" && sync
+  hdiutil detach "$mnt" -force >/dev/null 2>&1
+  echo "created: $f"
 }
 
 mk() { # NAME ARGS...  (the image is IMG/NAME.<ext>)
@@ -66,13 +77,13 @@ for fs in HFS+ APFS; do
   mk "udbz-$tag" -size $size -fs "$fs" -format UDBZ
   mk "ulfo-$tag" -size $size -fs "$fs" -format ULFO
   mk "udto-$tag" -size $size -fs "$fs" -format UDTO
-  mk "sb-$tag" -size $size -fs "$fs" -type SPARSEBUNDLE
-  mk "sbsmall-$tag" -size $size -fs "$fs" -type SPARSEBUNDLE -imagekey sparse-band-size=2048
-  mk "sparse-$tag" -size $size -fs "$fs" -type SPARSE
+  mks "sb-$tag" -size $size -fs "$fs" -type SPARSEBUNDLE
+  mks "sbsmall-$tag" -size $size -fs "$fs" -type SPARSEBUNDLE -imagekey sparse-band-size=2048
+  mks "sparse-$tag" -size $size -fs "$fs" -type SPARSE
 done
 # A large sparse image: its band table is bigger than the first 4096 bytes.
-mk sparse-big -size 3g -fs HFS+ -type SPARSE
-mk sb-big -size 3g -fs HFS+ -type SPARSEBUNDLE
+mks sparse-big -size 3g -fs HFS+ -type SPARSE
+mks sb-big -size 3g -fs HFS+ -type SPARSEBUNDLE
 # Compressed with the ADC / LZMA codecs, if this hdiutil makes them.
 mk ulmo -size 40m -fs HFS+ -format ULMO
 # Several partitions and a plain data fork image.
@@ -84,7 +95,7 @@ ls -lR "$IMG" > "$OUT/ls.txt"
 for f in "$IMG"/*; do
   b=$(basename "$f"); n="${b%%.*}"
   case "$n" in enc|ulmo) continue;; esac
-  case "$b" in *.cdr) record "$n" "$f";; *) record "$n" "$f";; esac
+  record "$n" "$f"
 done
 cp -R "$IMG" "$OUT/images"
 tar -czf "$OUT/macos-dmg.tar.gz" -C "$OUT" images SOURCE.sha256 ls.txt $(cd "$OUT" && ls | grep -E '\.(sha256|txt)$' | grep -v -e '^SOURCE' -e '^ls.txt')
