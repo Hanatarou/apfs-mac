@@ -23,7 +23,7 @@ populate() { # populate MOUNT  -- uses KIND
     ;;
   attr)
     $B put $M/at/x5 x5 20000
-    for n in a b c d e; do xattr -w user.$n "value of $n" $M/at/x5; done
+    for k in a b c d e; do xattr -w user.$k "value of $k" $M/at/x5; done
     $B put $M/at/xbig xb 5000
     xattr -w user.big "$(head -c 40000 /dev/zero | tr '\0' q)" $M/at/xbig
     xattr -w user.mid "$(head -c 3000 /dev/zero | tr '\0' m)" $M/at/xbig

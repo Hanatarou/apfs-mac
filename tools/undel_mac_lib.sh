@@ -44,7 +44,8 @@ manifest() { # manifest MOUNT FILE  -- every file with its flag
 }
 finish() { # finish NAME DMG MOUNT
   sync; sleep "${SETTLE:-3}"
-  hdiutil detach $3 || hdiutil detach -force $3
+  local t; for t in 1 2 3 4 5 6 7 8 9 10; do hdiutil detach $3 && break; sleep 1; done
+  [ -d $3 ] && hdiutil detach -force $3
   hdiutil convert "$2" -format UDTO -o "$OUT/$1" >/dev/null && mv "$OUT/$1.cdr" "$OUT/$1.raw"
   rm -f "$2"
   # The real checker of the system, on a copy (attaching changes a container).
