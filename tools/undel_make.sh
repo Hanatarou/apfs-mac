@@ -66,6 +66,7 @@ remove() { # remove MOUNT
 }
 finish() { # finish NAME DMG MOUNT
   sync; sleep 3
+  diskutil verifyVolume $3 > "$OUT/$1.verify" 2>&1; echo "exit $?" >> "$OUT/$1.verify"
   hdiutil detach $3 || hdiutil detach -force $3
   hdiutil convert "$2" -format UDTO -o "$OUT/$1" >/dev/null && mv "$OUT/$1.cdr" "$OUT/$1.raw" && gzip -9 "$OUT/$1.raw"
   rm -f "$2"
