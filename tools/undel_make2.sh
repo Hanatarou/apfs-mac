@@ -29,9 +29,10 @@ populate() { # populate MOUNT  -- uses KIND
     xattr -w user.big "$(head -c 40000 /dev/zero | tr '\0' q)" $M/at/xbig
     xattr -w user.mid "$(head -c 3000 /dev/zero | tr '\0' m)" $M/at/xbig
     $B put $M/at/keepx kx 4000; xattr -w user.k kept $M/at/keepx
+    $B put $M/at/keepbig kb 3000; xattr -w user.big "$(head -c 30000 /dev/zero | tr '\0' k)" $M/at/keepbig
     # a folder with an attribute and a file inside
     mkdir -p $M/at/dir; xattr -w user.dir 1 $M/at/dir; $B put $M/at/dir/in din 7000
-    yes "inline decmpfs text" | head -c 2500 > $M/at/c_inline.txt
+    yes "inline decmpfs text" | head -c 20000 > $M/at/c_inline.txt
     ditto --hfsCompression $M/at/c_inline.txt $M/at/c_inline.cmp; rm -f $M/at/c_inline.txt
     yes "compress me please, this text is very repetitive" | head -c 900000 > $M/at/c_rsrc.txt
     ditto --hfsCompression $M/at/c_rsrc.txt $M/at/c_rsrc.cmp; rm -f $M/at/c_rsrc.txt
