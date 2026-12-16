@@ -4,6 +4,8 @@
 #   hfsj-attr   Journaled HFS+: files with extended attributes, decmpfs inline and resource fork compressed files
 #   apfs-fq0    APFS: big files removed and the container detached at once (blocks left in the free queue)
 #   apfs-fq1    APFS: the same, but removed in several transactions, then a pause
+#   apfs-fq2    APFS: removed and detached at once, without a sync (the last transactions hold the removal)
+#   apfs-fq3    APFS: the files removed one by one without a pause, then detached at once
 #   apfs-fqw    APFS: removed, then the free space written until full
 . "$(dirname "$0")/undel_mac_lib.sh"
 is_kept() { case "$1" in ./keep/*|./ovf/live*|./at/keep*) return 0;; *) return 1;; esac; }
@@ -50,7 +52,8 @@ remove() { # remove MOUNT  -- uses KIND
   case $KIND in
   ovf) rm -rf $M/ovf/frag12 $M/ovf/frag40 $M/ovf/frag150 $M/ovf/rsrc $M/ovf/sp*;;
   attr) rm -rf $M/at/x5 $M/at/xbig $M/at/dir $M/at/c_inline.cmp $M/at/c_rsrc.cmp;;
-  fq0|fqw) rm -rf $M/fq;;
+  fq0|fq2|fqw) rm -rf $M/fq;;
+  fq3) for i in 1 2 3 4 5 6; do rm -f $M/fq/a$i; done; rm -f $M/fq/tiny;;
   fq1) for i in 1 2 3 4 5 6; do rm -f $M/fq/a$i; sync; sleep 1; done; rm -f $M/fq/tiny;;
   esac
 }
@@ -58,5 +61,7 @@ KIND=ovf  scenario hfsj-ovf  "Journaled HFS+" 24m 0
 KIND=attr scenario hfsj-attr "Journaled HFS+" 24m 0
 SETTLE=0 KIND=fq0 scenario apfs-fq0 APFS 24m 0
 KIND=fq1  scenario apfs-fq1 APFS 24m 0
+NOSYNC=1 SETTLE=0 KIND=fq2 scenario apfs-fq2 APFS 24m 0
+NOSYNC=1 SETTLE=0 KIND=fq3 scenario apfs-fq3 APFS 24m 0
 SETTLE=0 KIND=fqw scenario apfs-fqw APFS 24m 1
 ls -la "$OUT"
