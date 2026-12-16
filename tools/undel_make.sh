@@ -77,7 +77,7 @@ scenario() { # scenario NAME FS SIZE FILL(0/1)
   populate $M; sync; sleep 2
   manifest $M "$OUT/$n.manifest"
   remove $M
-  if [ "$fill" = 1 ]; then sync; sleep 2; for i in $(seq 0 29); do $B put $M/fill/f$i fill$i 500000; done; fi
+  if [ "$fill" = 1 ]; then sync; sleep 2; for i in $(seq 0 79); do $B put $M/fill/f$i fill$i 500000; done; fi
   finish $n $D $M
 }
 scenario apfs-clean   APFS 24m 0
