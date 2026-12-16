@@ -1,0 +1,29 @@
+name: dmg
+
+# Disk images made and judged by a real macOS for RawFSManager (container tests).
+# gh workflow run dmg.yml -f script=make_dmg.sh
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "script of tools/ to run (it writes its files to ./out)"
+        default: make_dmg.sh
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the script
+        run: |
+          set -x
+          bash "tools/${{ inputs.script }}" 2>&1 | tee run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dmg-out
+          path: |
+            out/*
+            run.log
+          if-no-files-found: warn
