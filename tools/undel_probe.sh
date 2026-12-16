@@ -1,17 +1,12 @@
 #!/bin/bash
-# Probe: how to make a snapshot of a volume of a mounted disk image.
 OUT="$PWD/out"; rm -rf "$OUT"; mkdir -p "$OUT"
 exec > >(tee "$OUT/probe.txt") 2>&1
 sw_vers
 D=$OUT/p.dmg; M=/tmp/mnt-p
 hdiutil create -size 32m -fs APFS -volname probe -type UDIF "$D" >/dev/null || exit 1
-hdiutil attach "$D" -mountpoint $M -nobrowse
+hdiutil attach "$D" -mountpoint $M -nobrowse >/dev/null
 echo hello > $M/a.txt
-mount | grep mnt-p
-echo "--- tmutil localsnapshot"; sudo tmutil localsnapshot 2>&1 | head -5
-echo "--- tmutil listlocalsnapshots"; tmutil listlocalsnapshots $M 2>&1 | head
-echo "--- diskutil apfs list snapshots"; diskutil apfs listSnapshots $M 2>&1 | head -20
-echo "--- diskutil apfs help"; diskutil apfs 2>&1 | head -50
+echo "--- boot-args"; nvram boot-args 2>&1; csrutil status; csrutil authenticated-root status 2>&1
 cat > $OUT/snap.c <<'EOC'
 #include <stdio.h>
 #include <fcntl.h>
@@ -26,9 +21,23 @@ int main(int c, char **v) {
   return r != 0;
 }
 EOC
-clang -o $OUT/snap $OUT/snap.c && { echo "--- C api as user"; $OUT/snap $M s1; echo "--- C api as root"; sudo $OUT/snap $M s2; }
+cat > $OUT/ent.plist <<'EOC'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>com.apple.developer.vfs.snapshot</key><true/>
+<key>com.apple.private.apfs.revert-to-snapshot</key><true/>
+</dict></plist>
+EOC
+clang -o $OUT/snap $OUT/snap.c
+codesign -s - --entitlements $OUT/ent.plist --force $OUT/snap 2>&1
+echo "--- signed, as root"; sudo $OUT/snap $M s1; echo "rc=$?"
 echo "--- listing"; diskutil apfs listSnapshots $M 2>&1 | head -20
-mount_apfs -s s1 /dev/null /tmp/x 2>&1 | head -3
-echo "--- csrutil"; csrutil status 2>&1
-hdiutil detach $M
-rm -f "$D"
+echo "--- tmutil snapshot variants"
+sudo tmutil snapshot 2>&1 | head -3
+sudo tmutil localsnapshot $M 2>&1 | head -3
+echo "--- tmutil enable/destination"
+sudo tmutil enablelocal 2>&1 | head -2
+sudo launchctl list 2>&1 | grep -i -E "backupd|tm" | head
+sudo log show --last 1m --predicate 'eventMessage CONTAINS "snapshot" || eventMessage CONTAINS "entitle"' 2>&1 | tail -5
+hdiutil detach $M >/dev/null; rm -f "$D"
