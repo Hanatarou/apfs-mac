@@ -66,8 +66,15 @@ remove() { # remove MOUNT
 }
 finish() { # finish NAME DMG MOUNT
   sync; sleep 3
-  diskutil verifyVolume $3 > "$OUT/$1.verify" 2>&1; echo "exit $?" >> "$OUT/$1.verify"
   hdiutil detach $3 || hdiutil detach -force $3
+  # the real checker of the system, on the unmounted partition
+  local DEV; DEV=$(hdiutil attach -nomount "$2" | awk '/Apple_APFS|Apple_HFS/ {print $1; exit}')
+  case "$2" in
+    *apfs*) fsck_apfs -n "$DEV" > "$OUT/$1.verify" 2>&1;;
+    *) fsck_hfs -fn "$DEV" > "$OUT/$1.verify" 2>&1;;
+  esac
+  echo "exit $?" >> "$OUT/$1.verify"
+  hdiutil detach "${DEV%s*}" > /dev/null || hdiutil detach -force "${DEV%s*}" > /dev/null
   hdiutil convert "$2" -format UDTO -o "$OUT/$1" >/dev/null && mv "$OUT/$1.cdr" "$OUT/$1.raw" && gzip -9 "$OUT/$1.raw"
   rm -f "$2"
 }
