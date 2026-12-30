@@ -27,6 +27,10 @@ mkdir -p big/Documents big/Videos
 for i in $(seq -w 1 240); do head -c 12582912 /dev/zero > big/Videos/clip-$i.mp4; done
 mke2fs -q -t ext4 -d big -E root_owner=0:0 -L media "$out/media.img" 3400M
 xz -dc "$here/apfs-snap.img.xz" > "$out/mac-disk.img"
-tar -xJf "$rfs/fixtures/undelete-ufs/ufs-undelete-images.tar.xz" -C /tmp/w
-cp "$(find /tmp/w -name u2j-clean.img | head -1)" "$out/deleted.img"
+# Files deleted from a copy of the demo disk, for the recovery window.
+cp "$out/home.img" "$out/deleted.img"
+for f in Documents/meeting-notes.md Documents/budget-2026.xlsx Documents/contract.pdf \
+         Photos/mountain-sunset.jpg Photos/valley.png Photos/evening.jpg; do
+  debugfs -w -R "rm $f" "$out/deleted.img"
+done
 sudo chown -R "$(id -u)" "$out"

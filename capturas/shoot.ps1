@@ -29,11 +29,12 @@ function DClick($x, $y) { At $x $y; Down; Up; Down; Up; Start-Sleep -Millisecond
 function Yes { Keys '{TAB}'; Keys ' '; Start-Sleep 2 }
 function Start-App($theme = 'light', $w = 990, $h = 693, $preview = 0) {
   Stop-App
+  (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
   "[settings]`r`nTheme=$theme`r`nShowPreview=$preview`r`nWindowLeft=10`r`nWindowTop=10`r`nWindowWidth=$w`r`nWindowHeight=$h`r`n" | Set-Content -NoNewline $app\RawFSManager.ini
   $script:p = Start-Process $app\RawFSManager.exe -PassThru
   Start-Sleep 5; $script:p.Refresh(); $script:hwnd = $script:p.MainWindowHandle; [W]::SetForegroundWindow($script:hwnd) | Out-Null; Start-Sleep 1; $script:rect = Rect
 }
-function Stop-App { if ($script:p -and -not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force; Start-Sleep 1 } }
+function Stop-App { Get-ChildItem $app\log -ErrorAction SilentlyContinue | Copy-Item -Destination $Out; if ($script:p -and -not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force; Start-Sleep 1 } }
 function Shot($name, [switch]$fg) {
   Start-Sleep -Milliseconds 900; $r = Rect -fg:$fg
   $b = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
