@@ -1,6 +1,6 @@
 diff --git a/teste-previa/Cargo.toml b/teste-previa/Cargo.toml
 new file mode 100644
-index 0000000..d6fc23d
+index 0000000..9b2d0a2
 --- /dev/null
 +++ b/teste-previa/Cargo.toml
 @@ -0,0 +1,25 @@
@@ -18,7 +18,7 @@ index 0000000..d6fc23d
 +own={path="../crates/own"}
 +[dependencies.windows-sys]
 +version="0.101"
-+features=["Win32_Foundation","Win32_Security","Win32_Security_Isolation","Win32_System_JobObjects","Win32_System_Pipes","Win32_System_SystemInformation","Win32_System_Threading","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_Shell","Win32_UI_Input_KeyboardAndMouse","Win32_System_LibraryLoader"]
++features=["Win32_Foundation","Win32_Security","Win32_System_JobObjects","Win32_System_Pipes","Win32_System_SystemInformation","Win32_System_Threading","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_Shell","Win32_UI_Input_KeyboardAndMouse","Win32_System_LibraryLoader"]
 +[profile.release]
 +panic="abort"
 +strip=true

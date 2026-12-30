@@ -1,5 +1,5 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index f7b8a40..69ece31 100644
+index f7b8a40..1da68f1 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -24,6 +24,7 @@ path = "src/bin/gui.rs"
@@ -10,12 +10,7 @@ index f7b8a40..69ece31 100644
  regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
  ruzstd = "0.9"
  sha2 = "0.11"
-@@ -40,10 +41,12 @@ features = [
-     "Win32_Security",
-     "Win32_Security_Authorization",
-     "Win32_Security_Cryptography",
-+    "Win32_Security_Isolation",
-     "Win32_Storage_FileSystem",
+@@ -44,6 +45,7 @@ features = [
      "Win32_Storage_CloudFilters",
      "Win32_System_CorrelationVector",
      "Win32_System_IO",
@@ -23,7 +18,7 @@ index f7b8a40..69ece31 100644
      "Win32_System_Ioctl",
      "Win32_System_Pipes",
      "Win32_System_LibraryLoader",
-@@ -129,6 +132,17 @@ inherits = "release"
+@@ -129,6 +131,17 @@ inherits = "release"
  opt-level = "z"
  panic = "abort"
  
@@ -10863,15 +10858,17 @@ index 96310bf..0c54cd9 100644
                  }
 diff --git a/src/bin/gui/previewbox.rs b/src/bin/gui/previewbox.rs
 new file mode 100644
-index 0000000..3d71ef6
+index 0000000..eb0a67a
 --- /dev/null
 +++ b/src/bin/gui/previewbox.rs
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,270 @@
 +//! Pictures are decoded in a second copy of the program (`--preview`) that may
-+//! not do much: no privileges, not Administrator, low integrity, one process,
-+//! a ceiling on memory, a time limit, and it inherits the two pipes only. The
-+//! file goes in, plain pixels come out, and those are checked again here. If
-+//! the box cannot be set up, nothing is decoded.
++//! not do much. It starts with a copy of the user's token without Administrator
++//! to load itself, then drops to one that opens nothing (`lock`) before the
++//! first byte of the file is read. Low integrity, one process, a ceiling on
++//! memory, a time limit, and it inherits the two pipes only. The file goes in,
++//! plain pixels come out, and those are checked again here. Nothing is written
++//! to the computer. If the box cannot be set up, nothing is decoded.
 +
 +#![allow(unsafe_op_in_unsafe_fn)]
 +
@@ -10887,7 +10884,6 @@ index 0000000..3d71ef6
 +use std::time::{Duration, Instant};
 +use windows_sys::Win32::Foundation::{HANDLE, GetLastError, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0};
 +use windows_sys::Win32::Security::*;
-+use windows_sys::Win32::Security::Isolation::{CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName};
 +use windows_sys::Win32::System::JobObjects::*;
 +use windows_sys::Win32::System::Pipes::CreatePipe;
 +use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX, GetSystemDirectoryW};
@@ -10917,12 +10913,20 @@ index 0000000..3d71ef6
 +
 +/// The decoder process: the file comes on standard input until it closes.
 +pub fn run() -> i32 {
++    if !lock() { return 3 }
 +    let mut data = Vec::new();
 +    if std::io::stdin().lock().read_to_end(&mut data).is_err() { return 2 }
 +    let Some(out) = preview_data::answer(&data) else { return 1 };
 +    let mut pipe = std::io::stdout().lock();
 +    if pipe.write_all(&out).and_then(|()| pipe.flush()).is_err() { return 2 }
 +    0
++}
++
++/// Gives up the token the process was loaded with: what is left is the one it
++/// was created with, which opens nothing. There is no way back.
++pub fn lock() -> bool {
++    // SAFETY: takes no argument.
++    unsafe { RevertToSelf() != 0 }
 +}
 +
 +// ------------------------------------------------------------------- window
@@ -10935,33 +10939,73 @@ index 0000000..3d71ef6
 +
 +fn raw(h: &OwnedHandle) -> HANDLE { h.as_raw_handle() as HANDLE }
 +
-+/// This user's token without privileges and Administrator, at low integrity.
-+unsafe fn weak_token() -> Option<OwnedHandle> {
++/// A well known SID, in its own buffer.
++unsafe fn known(kind: WELL_KNOWN_SID_TYPE) -> Option<[u32; 17]> {
++    let mut sid = [0u32; 17];
++    let mut n = size_of_val(&sid) as u32;
++    (CreateWellKnownSid(kind, null_mut(), sid.as_mut_ptr().cast(), &mut n) != 0).then_some(sid)
++}
++
++/// What `GetTokenInformation` says about `class`, aligned.
++unsafe fn info(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>> {
++    let mut n = 0;
++    GetTokenInformation(token, class, null_mut(), 0, &mut n);
++    let mut b = vec![0u64; (n as usize).div_ceil(8)];
++    (n != 0 && GetTokenInformation(token, class, b.as_mut_ptr().cast(), n, &mut n) != 0).then_some(b)
++}
++
++/// `of` without privileges and Administrator, limited to what `only` also may.
++unsafe fn restrict(of: HANDLE, only: &[SID_AND_ATTRIBUTES]) -> Option<OwnedHandle> {
++    let mut admins = known(WinBuiltinAdministratorsSid)?;
++    let deny = SID_AND_ATTRIBUTES { Sid: admins.as_mut_ptr().cast(), Attributes: 0 };
++    let mut out = null_mut();
++    let none: *const LUID_AND_ATTRIBUTES = null();
++    if CreateRestrictedToken(of, DISABLE_MAX_PRIVILEGE, 1, &deny, 0, none, only.len() as u32, only.as_ptr(), &mut out) == 0 { return None }
++    let out = owned(out)?;
++    let mut low = known(WinLowLabelSid)?;
++    let label = TOKEN_MANDATORY_LABEL { Label: SID_AND_ATTRIBUTES { Sid: low.as_mut_ptr().cast(), Attributes: 0x20 } };
++    let size = size_of::<TOKEN_MANDATORY_LABEL>() as u32 + GetLengthSid(low.as_mut_ptr().cast());
++    if SetTokenInformation(raw(&out), TokenIntegrityLevel, (&raw const label).cast(), size) == 0 { return None }
++    Some(out)
++}
++
++/// The two tokens of a decoder: the one it is created with, limited to the
++/// SID nothing is granted to, and the one its first thread loads it with,
++/// limited to what the user has anyway (Windows lets a restricted process
++/// borrow only another restricted token).
++unsafe fn tokens() -> Option<(OwnedHandle, OwnedHandle)> {
 +    let mut mine = null_mut();
 +    if OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT, &mut mine) == 0 {
 +        return None;
 +    }
 +    let mine = owned(mine)?;
-+    let mut admins = [0u8; 68];
-+    let mut n = admins.len() as u32;
-+    if CreateWellKnownSid(WinBuiltinAdministratorsSid, null_mut(), admins.as_mut_ptr().cast(), &mut n) == 0 { return None }
-+    let deny = SID_AND_ATTRIBUTES { Sid: admins.as_mut_ptr().cast(), Attributes: 0 };
-+    let mut weak = null_mut();
-+    let none: *const LUID_AND_ATTRIBUTES = null();
-+    if CreateRestrictedToken(raw(&mine), DISABLE_MAX_PRIVILEGE, 1, &deny, 0, none, 0, null(), &mut weak) == 0 { return None }
-+    let weak = owned(weak)?;
-+    let mut low = [0u8; 68];
-+    let mut n = low.len() as u32;
-+    if CreateWellKnownSid(WinLowLabelSid, null_mut(), low.as_mut_ptr().cast(), &mut n) == 0 { return None }
-+    let label = TOKEN_MANDATORY_LABEL { Label: SID_AND_ATTRIBUTES { Sid: low.as_mut_ptr().cast(), Attributes: 0x20 } };
-+    let size = size_of::<TOKEN_MANDATORY_LABEL>() as u32 + GetLengthSid(low.as_mut_ptr().cast());
-+    if SetTokenInformation(raw(&weak), TokenIntegrityLevel, (&raw const label).cast(), size) == 0 { return None }
-+    Some(weak)
-+}
 +
-+/// The AppContainer the decoder lives in: with no capability it has no
-+/// network and reads only what Windows opens to every package.
-+const CONTAINER: &str = "RawFSManager.preview";
++    let mut nobody = known(WinNullSid)?;
++    let shut = restrict(raw(&mine), &[SID_AND_ATTRIBUTES { Sid: nobody.as_mut_ptr().cast(), Attributes: 0 }])?;
++
++    let user = info(raw(&mine), TokenUser)?;
++    let groups = info(raw(&mine), TokenGroups)?;
++    let user = &*(user.as_ptr() as *const TOKEN_USER);
++    let groups = &*(groups.as_ptr() as *const TOKEN_GROUPS);
++    let mut restricted = known(WinRestrictedCodeSid)?;
++    let mut same = vec![
++        SID_AND_ATTRIBUTES { Sid: user.User.Sid, Attributes: 0 },
++        SID_AND_ATTRIBUTES { Sid: restricted.as_mut_ptr().cast(), Attributes: 0 },
++    ];
++    // SAFETY of the slice: the system wrote that many entries.
++    for g in std::slice::from_raw_parts(groups.Groups.as_ptr(), groups.GroupCount as usize) {
++        // Enabled groups; not the integrity label, not deny-only ones.
++        if g.Attributes & 0x4 != 0 && g.Attributes & 0x30 == 0 {
++            same.push(SID_AND_ATTRIBUTES { Sid: g.Sid, Attributes: 0 });
++        }
++    }
++    let wide = restrict(raw(&mine), &same)?;
++    let mut load = null_mut();
++    if DuplicateTokenEx(raw(&wide), TOKEN_IMPERSONATE | TOKEN_QUERY, null(), SecurityImpersonation, TokenImpersonation, &mut load) == 0 {
++        return None;
++    }
++    Some((shut, owned(load)?))
++}
 +
 +/// Why the last decoder could not start, or how it ended; for the test.
 +pub static LAST_ERROR: AtomicU32 = AtomicU32::new(0);
@@ -10999,7 +11043,7 @@ index 0000000..3d71ef6
 +unsafe fn start(memory: u64) -> Option<Child> {
 +    let (input, in_child) = pipe(true)?;
 +    let (output, out_child) = pipe(false)?;
-+    let token = weak_token()?;
++    let (token, load) = tokens()?;
 +    let mut exe: Vec<u16> = std::env::current_exe().ok()?.as_os_str().encode_wide().collect();
 +    exe.push(0);
 +    let mut line: Vec<u16> = "preview ".encode_utf16().chain(FLAG.encode_utf16()).chain([0]).collect();
@@ -11007,25 +11051,12 @@ index 0000000..3d71ef6
 +    // Only these two handles cross: the window holds open disks.
 +    let handles = [raw(&in_child), raw(&out_child)];
 +    let mut size = 0;
-+    let name: Vec<u16> = CONTAINER.encode_utf16().chain([0]).collect();
-+    let mut sid: PSID = null_mut();
-+    // Windows starts nothing in a container it has no profile for. Creating it
-+    // fails from the second time on, and then the name alone gives the SID.
-+    let made_now = CreateAppContainerProfile(name.as_ptr(), name.as_ptr(), name.as_ptr(), null(), 0, &mut sid);
-+    let derived = if made_now >= 0 { 0 } else { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
-+    if derived < 0 {
-+        LAST_ERROR.store(derived as u32, Relaxed);
-+        return None;
-+    }
-+    let box_in = SECURITY_CAPABILITIES { AppContainerSid: sid, Capabilities: null_mut(), CapabilityCount: 0, Reserved: 0 };
-+    InitializeProcThreadAttributeList(null_mut(), 2, 0, &mut size);
++    InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size);
 +    let mut store = vec![0usize; size.div_ceil(size_of::<usize>())];
 +    let list: LPPROC_THREAD_ATTRIBUTE_LIST = store.as_mut_ptr().cast();
-+    if InitializeProcThreadAttributeList(list, 2, 0, &mut size) == 0 { return None }
++    if InitializeProcThreadAttributeList(list, 1, 0, &mut size) == 0 { return None }
 +    let listed = UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
-+        handles.as_ptr().cast::<c_void>(), size_of_val(&handles), null_mut(), null())
-+        & UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
-+            (&raw const box_in).cast::<c_void>(), size_of_val(&box_in), null_mut(), null());
++        handles.as_ptr().cast::<c_void>(), size_of_val(&handles), null_mut(), null());
 +    let mut si: STARTUPINFOEXW = zeroed();
 +    si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
 +    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_FORCEOFFFEEDBACK;
@@ -11043,7 +11074,6 @@ index 0000000..3d71ef6
 +        LAST_ERROR.store(GetLastError(), Relaxed);
 +    }
 +    DeleteProcThreadAttributeList(list);
-+    FreeSid(sid);
 +    if !made { return None }
 +    let (process, thread) = (owned(pi.hProcess)?, owned(pi.hThread)?);
 +    // Nothing runs before the limits are on.
@@ -11052,7 +11082,7 @@ index 0000000..3d71ef6
 +        (AssignProcessToJobObject(raw(&job), raw(&process)) != 0).then_some(job)
 +    });
 +    match held {
-+        Some(job) if ResumeThread(raw(&thread)) != u32::MAX => Some(Child { process, job, input, output }),
++        Some(job) if SetThreadToken(&raw(&thread), raw(&load)) != 0 && ResumeThread(raw(&thread)) != u32::MAX => Some(Child { process, job, input, output }),
 +        _ => {
 +            TerminateProcess(raw(&process), 3);
 +            None

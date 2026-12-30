@@ -50,25 +50,26 @@ jobs:
         shell: cmd
         run: |
           "%USERPROFILE%\Downloads\portatil\probe.exe" previa\samples
-      - name: Where it matters - workspace copy from cmd, as Administrator
+      - name: The real program as the decoder, without and as Administrator
         if: always()
-        continue-on-error: true
         shell: cmd
         run: |
-          rfs\probe\target\release\probe.exe previa\samples
-      - name: Where it matters - user folder copy from bash, as Administrator
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          "$USERPROFILE/Downloads/portatil/probe.exe" previa/samples
-      - name: Where it matters - user folder copy, opened to all app packages
-        if: always()
-        continue-on-error: true
-        shell: cmd
-        run: |
-          icacls "%USERPROFILE%\Downloads\portatil\probe.exe" /grant *S-1-15-2-1:(RX)
+          copy rfs\target\small\RawFSManager.exe "%USERPROFILE%\Downloads\portatil\"
+          set "PROBE_EXE=%USERPROFILE%\Downloads\portatil\RawFSManager.exe"
+          echo "%USERPROFILE%\Downloads\portatil\probe.exe" "%CD%\previa\samples" ^> "%CD%\real.txt" 2^>^&1 > real.cmd
+          runas /trustlevel:0x20000 "cmd /c \"%CD%\real.cmd\""
+          powershell -Command "Start-Sleep 60; Get-Content real.txt; if (-not (Select-String -Quiet '^0 failed' real.txt)) { exit 1 }"
+          if errorlevel 1 (set BAD=1) else (set BAD=0)
           "%USERPROFILE%\Downloads\portatil\probe.exe" previa\samples
+          if errorlevel 1 set BAD=1
+          exit /b %BAD%
+      - name: Nothing left on the computer
+        if: always()
+        shell: pwsh
+        run: |
+          $p = Join-Path $env:LOCALAPPDATA 'Packages\rawfsmanager.preview'
+          if (Test-Path $p) { throw "left behind: $p" }
+          "no profile folder"
       - name: The test window
         if: always()
         shell: pwsh

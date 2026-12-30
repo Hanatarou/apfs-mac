@@ -1,8 +1,14 @@
 //! Runs the decoder box for real and reports what it lets and refuses.
 #![allow(unsafe_op_in_unsafe_fn)]
 
-#[path = "../../src/bin/gui/previewbox.rs"]
+// The program's own file, copied by build.rs with one change: which program
+// is started as the decoder can be chosen, to try the real one.
+#[path = "box.rs"]
 mod previewbox;
+
+fn decoder_exe() -> Option<std::path::PathBuf> {
+    std::env::var_os("PROBE_EXE").map(Into::into).or_else(|| std::env::current_exe().ok())
+}
 
 use rawfscore::preview_data;
 use std::io::{Read, Write};
@@ -11,9 +17,9 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows_sys::Win32::Security::*;
 use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_VM_READ};
 
-const NAMES: [&str; 9] = [
+const NAMES: [&str; 10] = [
     "cannot write in the user folder",
     "low integrity",
     "not an Administrator",
@@ -23,11 +29,17 @@ const NAMES: [&str; 9] = [
     "cannot read a file of the user",
     "cannot reach the internet",
     "cannot reach a server on this machine",
+    "cannot read the memory of the window",
 ];
 
-unsafe fn low_integrity() -> bool {
+/// The process's own token, asked for while it still may be.
+unsafe fn my_token() -> HANDLE {
     let mut token = std::ptr::null_mut();
-    if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 { return false }
+    OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token);
+    token
+}
+
+unsafe fn low_integrity(token: HANDLE) -> bool {
     let mut b = [0u64; 16];
     let mut n = 0;
     if GetTokenInformation(token, TokenIntegrityLevel, b.as_mut_ptr().cast(), size_of_val(&b) as u32, &mut n) == 0 { return false }
@@ -53,6 +65,11 @@ fn reach(at: &str) -> bool {
 
 /// The child of a test: does what `mode` says instead of decoding.
 fn probe(mode: &str) -> i32 {
+    // The worst case: the network is already up before the box is locked.
+    let _ = std::net::TcpStream::connect(std::env::var("PROBE_LOCAL").unwrap_or_default());
+    // SAFETY: a plain query.
+    let token = unsafe { my_token() };
+    if !previewbox::lock() { return 4 }
     let mut data = Vec::new();
     if std::io::stdin().read_to_end(&mut data).is_err() { return 2 }
     match mode {
@@ -78,7 +95,7 @@ fn probe(mode: &str) -> i32 {
             let flag = unsafe {
                 match which {
                     0 => std::fs::write(&target, b"x").is_err(),
-                    1 => low_integrity(),
+                    1 => low_integrity(token),
                     2 => !is_admin(),
                     3 => std::process::Command::new("cmd").args(["/c", "exit"]).status().is_err(),
                     4 => small.try_reserve_exact(64 << 20).is_ok() && large.try_reserve_exact(limit).is_err(),
@@ -88,7 +105,11 @@ fn probe(mode: &str) -> i32 {
                     }
                     6 => std::fs::read(format!("{profile}\\previa_private.txt")).is_err(),
                     7 => reach("1.1.1.1:443"),
-                    _ => reach(&std::env::var("PROBE_LOCAL").unwrap_or_default()),
+                    8 => reach(&std::env::var("PROBE_LOCAL").unwrap_or_default()),
+                    _ => {
+                        let window = std::env::var("PROBE_PID").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        OpenProcess(PROCESS_VM_READ, 0, window).is_null()
+                    }
                 }
             };
             let mut out = Vec::new();
@@ -113,7 +134,7 @@ fn main() {
             _ => previewbox::run(),
         });
     }
-    println!("running from {}", std::env::current_exe().unwrap().display());
+    println!("running from {}, decoder {}", std::env::current_exe().unwrap().display(), decoder_exe().unwrap().display());
     let mut failed = 0;
     let mut check = |ok: bool, what: String| {
         println!("{} {what}", if ok { "PASS" } else { "FAIL" });
@@ -143,7 +164,14 @@ fn main() {
         check(same, format!("{} ({ms} ms, 200 of them waiting for the choice to rest)", f.file_name().unwrap().to_string_lossy()));
     }
 
+    // With another program as the decoder, only the pictures can be tried.
+    if std::env::var_os("PROBE_EXE").is_some() {
+        println!("{failed} failed");
+        std::process::exit(i32::from(failed != 0));
+    }
+
     // What the box refuses.
+    set("PROBE_PID", &std::process::id().to_string());
     let secret = std::env::temp_dir().join("previa_secret.txt");
     let file = std::fs::File::create(&secret).unwrap();
     let handle = file.as_raw_handle() as HANDLE;
