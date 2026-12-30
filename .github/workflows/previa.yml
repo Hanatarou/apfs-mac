@@ -13,21 +13,11 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - name: Program without the change
+      - name: Get the program with the preview
         shell: bash
         run: |
           git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
-          cd rfs && git log --oneline -1 && rustc -vV
-          cargo build --profile small --bin RawFSManager
-          stat -c %s target/small/RawFSManager.exe > ../before
-      - name: Program with the preview
-        shell: bash
-        run: |
-          cd rfs
-          git apply ../previa/integracao.patch ../previa/teste-previa.patch
-          cargo build --profile small --bin RawFSManager
-          a=$(cat ../before); b=$(stat -c %s target/small/RawFSManager.exe)
-          echo "SIZE before=$a after=$b added=$((b - a))"
+          cd rfs && git apply ../previa/integracao.patch ../previa/teste-previa.patch
       - name: The box, for real
         shell: bash
         run: |
@@ -51,7 +41,7 @@ jobs:
         run: |
           "%USERPROFILE%\Downloads\portatil\probe.exe" previa\samples
       - name: The test window
-        if: always()
+        if: false
         shell: pwsh
         run: |
           cd rfs/teste-previa

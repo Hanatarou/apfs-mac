@@ -10863,10 +10863,10 @@ index 96310bf..0c54cd9 100644
                  }
 diff --git a/src/bin/gui/previewbox.rs b/src/bin/gui/previewbox.rs
 new file mode 100644
-index 0000000..513cbe4
+index 0000000..5bf815e
 --- /dev/null
 +++ b/src/bin/gui/previewbox.rs
-@@ -0,0 +1,232 @@
+@@ -0,0 +1,235 @@
 +//! Pictures are decoded in a second copy of the program (`--preview`) that may
 +//! not do much: no privileges, not Administrator, low integrity, one process,
 +//! a ceiling on memory, a time limit, and it inherits the two pipes only. The
@@ -10890,7 +10890,7 @@ index 0000000..513cbe4
 +use windows_sys::Win32::Security::Isolation::{CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName};
 +use windows_sys::Win32::System::JobObjects::*;
 +use windows_sys::Win32::System::Pipes::CreatePipe;
-+use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
++use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX, GetSystemDirectoryW};
 +use windows_sys::Win32::System::Threading::*;
 +
 +/// The word on the command line that makes the program the decoder.
@@ -11033,9 +11033,12 @@ index 0000000..513cbe4
 +    si.StartupInfo.hStdOutput = handles[1];
 +    si.lpAttributeList = list;
 +    let mut pi: PROCESS_INFORMATION = zeroed();
++    // Not the folder the window was started from: the decoder may not be let in.
++    let mut home = [0u16; 261];
++    if GetSystemDirectoryW(home.as_mut_ptr(), 260) == 0 { return None }
 +    let made = listed != 0 && CreateProcessAsUserW(raw(&token), exe.as_ptr(), line.as_mut_ptr(), null(), null(), 1,
 +        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
-+        null(), null(), &si.StartupInfo, &mut pi) != 0;
++        null(), home.as_ptr(), &si.StartupInfo, &mut pi) != 0;
 +    if !made {
 +        LAST_ERROR.store(GetLastError(), Relaxed);
 +    }

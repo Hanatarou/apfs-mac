@@ -158,13 +158,17 @@ fn main() {
     check(std::net::TcpStream::connect("1.1.1.1:443").is_ok(), "(control) the window reaches the internet".into());
     set("PROBE_LOCAL", &local);
     set("PROBE", "look");
-    match previewbox::decode(vec![0; 16], &|| false) {
+    let looked = Instant::now();
+    let answer = previewbox::decode(vec![0; 16], &|| false);
+    println!("  the look took {} ms", looked.elapsed().as_millis());
+    match answer {
         Some(p) => {
             for (i, name) in NAMES.iter().enumerate() {
                 check(p.bgrx.get(4 * i) == Some(&1), (*name).to_string());
             }
         }
-        None => check(false, "the probe did not answer".into()),
+        None => check(false, format!("the probe did not answer (error {} exit {:#x})",
+            previewbox::LAST_ERROR.load(std::sync::atomic::Ordering::Relaxed), previewbox::LAST_EXIT.load(std::sync::atomic::Ordering::Relaxed))),
     }
 
     for (mode, what, most) in [("crash", "a crashing decoder gives nothing", 5), ("flood", "too much output is refused", 15), ("sleep", "a hung decoder is ended at the time limit", 12)] {
