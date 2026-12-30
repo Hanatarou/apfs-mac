@@ -40,6 +40,25 @@ jobs:
         shell: cmd
         run: |
           "%USERPROFILE%\Downloads\portatil\probe.exe" previa\samples
+      - name: Where it matters - workspace copy from cmd, as Administrator
+        if: always()
+        continue-on-error: true
+        shell: cmd
+        run: |
+          rfs\probe\target\release\probe.exe previa\samples
+      - name: Where it matters - user folder copy from bash, as Administrator
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          "$USERPROFILE/Downloads/portatil/probe.exe" previa/samples
+      - name: Where it matters - user folder copy, opened to all app packages
+        if: always()
+        continue-on-error: true
+        shell: cmd
+        run: |
+          icacls "%USERPROFILE%\Downloads\portatil\probe.exe" /grant *S-1-15-2-1:(RX)
+          "%USERPROFILE%\Downloads\portatil\probe.exe" previa\samples
       - name: The test window
         if: false
         shell: pwsh

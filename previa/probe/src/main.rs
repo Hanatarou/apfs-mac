@@ -70,28 +70,30 @@ fn probe(mode: &str) -> i32 {
             let limit: usize = std::env::var("PROBE_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
             let secret: usize = std::env::var("PROBE_HANDLE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
             let mut path = [0u16; 512];
-            // SAFETY: a handle value that may mean nothing here, and a buffer with its length.
-            let n = unsafe { GetFinalPathNameByHandleW(secret as HANDLE, path.as_mut_ptr(), 512, 0) } as usize;
-            let seen = String::from_utf16_lossy(&path[..n.min(512)]).contains("previa_secret");
             let mut small = Vec::<u8>::new();
             let mut large = Vec::<u8>::new();
             // SAFETY: plain queries of this process.
-            let flags = unsafe {
-                [
-                    std::fs::write(&target, b"x").is_err(),
-                    low_integrity(),
-                    !is_admin(),
-                    std::process::Command::new("cmd").args(["/c", "exit"]).status().is_err(),
-                    small.try_reserve_exact(64 << 20).is_ok() && large.try_reserve_exact(limit).is_err(),
-                    !seen,
-                    std::fs::read(format!("{profile}\\previa_private.txt")).is_err(),
-                    reach("1.1.1.1:443"),
-                    reach(&std::env::var("PROBE_LOCAL").unwrap_or_default()),
-                ]
+            let which: usize = mode.parse().unwrap_or(0);
+            // SAFETY: plain queries of this process.
+            let flag = unsafe {
+                match which {
+                    0 => std::fs::write(&target, b"x").is_err(),
+                    1 => low_integrity(),
+                    2 => !is_admin(),
+                    3 => std::process::Command::new("cmd").args(["/c", "exit"]).status().is_err(),
+                    4 => small.try_reserve_exact(64 << 20).is_ok() && large.try_reserve_exact(limit).is_err(),
+                    5 => {
+                        let n = GetFinalPathNameByHandleW(secret as HANDLE, path.as_mut_ptr(), 512, 0) as usize;
+                        !String::from_utf16_lossy(&path[..n.min(512)]).contains("previa_secret")
+                    }
+                    6 => std::fs::read(format!("{profile}\\previa_private.txt")).is_err(),
+                    7 => reach("1.1.1.1:443"),
+                    _ => reach(&std::env::var("PROBE_LOCAL").unwrap_or_default()),
+                }
             };
             let mut out = Vec::new();
-            for v in [0x3156_5052u32, flags.len() as u32, 1, 1, 1] { out.extend(v.to_le_bytes()); }
-            for f in flags { out.extend([u8::from(f), 0, 0, 255]); }
+            for v in [0x3156_5052u32, 1, 1, 1, 1] { out.extend(v.to_le_bytes()); }
+            out.extend([u8::from(flag), 0, 0, 255]);
             let _ = std::io::stdout().write_all(&out);
         }
     }
@@ -157,18 +159,11 @@ fn main() {
     check(std::net::TcpStream::connect(&local).is_ok(), "(control) the window reaches the local server".into());
     check(std::net::TcpStream::connect("1.1.1.1:443").is_ok(), "(control) the window reaches the internet".into());
     set("PROBE_LOCAL", &local);
-    set("PROBE", "look");
-    let looked = Instant::now();
-    let answer = previewbox::decode(vec![0; 16], &|| false);
-    println!("  the look took {} ms", looked.elapsed().as_millis());
-    match answer {
-        Some(p) => {
-            for (i, name) in NAMES.iter().enumerate() {
-                check(p.bgrx.get(4 * i) == Some(&1), (*name).to_string());
-            }
-        }
-        None => check(false, format!("the probe did not answer (error {} exit {:#x})",
-            previewbox::LAST_ERROR.load(std::sync::atomic::Ordering::Relaxed), previewbox::LAST_EXIT.load(std::sync::atomic::Ordering::Relaxed))),
+    for (i, name) in NAMES.iter().enumerate() {
+        set("PROBE", &i.to_string());
+        let got = previewbox::decode(vec![0; 16], &|| false);
+        let code = previewbox::LAST_EXIT.load(std::sync::atomic::Ordering::Relaxed);
+        check(got.is_some_and(|p| p.bgrx.first() == Some(&1)), format!("{name} (decoder ended with {code:#x})"));
     }
 
     for (mode, what, most) in [("crash", "a crashing decoder gives nothing", 5), ("flood", "too much output is refused", 15), ("sleep", "a hung decoder is ended at the time limit", 12)] {
