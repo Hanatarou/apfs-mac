@@ -20,14 +20,18 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $app = Join-Path $Out 'app'; New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item $Exe $app\RawFSManager.exe -Force
 $script:p = $null
-function Rect([switch]$fg) { $h = $script:p.MainWindowHandle; if ($fg) { $h = [W]::GetForegroundWindow() }; $r = New-Object W+RECT; [W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) | Out-Null; $r }
+function Rect([switch]$fg) {
+  $h = $script:hwnd; if ($fg) { $h = [W]::GetForegroundWindow() }
+  $r = New-Object W+RECT; [W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) | Out-Null
+  if ($r.R - $r.L -le 0) { Write-Host "no rect for window $h"; $r = $script:rect }
+  $r }
 function DClick($x, $y) { At $x $y; Down; Up; Down; Up; Start-Sleep -Milliseconds 900 }
 function Yes { Keys '{TAB}'; Keys ' '; Start-Sleep 2 }
 function Start-App($theme = 'light', $w = 990, $h = 693, $preview = 0) {
   Stop-App
   "[settings]`r`nTheme=$theme`r`nShowPreview=$preview`r`nWindowLeft=10`r`nWindowTop=10`r`nWindowWidth=$w`r`nWindowHeight=$h`r`n" | Set-Content -NoNewline $app\RawFSManager.ini
   $script:p = Start-Process $app\RawFSManager.exe -PassThru
-  Start-Sleep 5; $script:p.Refresh(); [W]::SetForegroundWindow($script:p.MainWindowHandle) | Out-Null; Start-Sleep 1
+  Start-Sleep 5; $script:p.Refresh(); $script:hwnd = $script:p.MainWindowHandle; [W]::SetForegroundWindow($script:hwnd) | Out-Null; Start-Sleep 1; $script:rect = Rect
 }
 function Stop-App { if ($script:p -and -not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force; Start-Sleep 1 } }
 function Shot($name, [switch]$fg) {
@@ -37,7 +41,7 @@ function Shot($name, [switch]$fg) {
   $b.Save("$Out\$name.png"); $g.Dispose(); $b.Dispose()
   Write-Host "SHOT $name alive=$(-not $script:p.HasExited)"
 }
-function At($x, $y) { $r = Rect; [W]::SetCursorPos($r.L + $x, $r.T + $y) | Out-Null; Start-Sleep -Milliseconds 120 }
+function At($x, $y) { $r = $script:rect; [W]::SetCursorPos($r.L + $x, $r.T + $y) | Out-Null; Start-Sleep -Milliseconds 120 }
 function Down { [W]::mouse_event(2,0,0,0,[IntPtr]::Zero) }
 function Up { [W]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
 function Click($x, $y) { At $x $y; Down; Up; Start-Sleep -Milliseconds 600 }

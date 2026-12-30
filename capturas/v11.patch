@@ -12367,10 +12367,10 @@ index dcd479f..efb0c4f 100644
          })
 diff --git a/src/app_copy.rs b/src/app_copy.rs
 new file mode 100644
-index 0000000..736eea6
+index 0000000..e2efe89
 --- /dev/null
 +++ b/src/app_copy.rs
-@@ -0,0 +1,339 @@
+@@ -0,0 +1,342 @@
 +//! Moving and copying inside the open volume: paste, duplicate and drop. A
 +//! copy keeps the permissions, the owner, the extended attributes, symbolic
 +//! links and the hard links among the files copied together. The dates are
@@ -12605,7 +12605,10 @@ index 0000000..736eea6
 +            at += n as u64;
 +        }
 +        held.rewind().map_err(FsError::Io)?;
++        // The entry is counted once, by the batch: not again here.
++        let counted = p.files_done.load(Ordering::Relaxed);
 +        self.write_file(to, size, &mut held, p)?;
++        p.files_done.store(counted, Ordering::Relaxed);
 +        Ok(true)
 +    }
 +
@@ -13867,7 +13870,7 @@ index 3e967ce..a629a22 100644
  }
  
 diff --git a/src/bin/gui/filelist.rs b/src/bin/gui/filelist.rs
-index 0488df5..67cfa0d 100644
+index 0488df5..6ad21e4 100644
 --- a/src/bin/gui/filelist.rs
 +++ b/src/bin/gui/filelist.rs
 @@ -815,7 +815,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
@@ -13878,7 +13881,7 @@ index 0488df5..67cfa0d 100644
 +        // DLGC_WANTTAB | DLGC_WANTARROWS, and Enter itself (DLGC_WANTMESSAGE):
 +        // otherwise the message loop takes it for a dialog's default button.
 +        WM_GETDLGCODE => {
-+            let msg = lp as *const windows_sys::Win32::UI::WindowsAndMessaging::MSG;
++            let msg = lp as *const MSG;
 +            if !msg.is_null() && (*msg).message == WM_KEYDOWN && (*msg).wParam == 13 { 4 | 2 | 1 } else { 2 | 1 }
 +        }
          WM_VSCROLL => {
