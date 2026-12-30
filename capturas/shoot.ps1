@@ -31,7 +31,7 @@ function Rect([switch]$fg) {
   $r }
 function DClick($x, $y) { At $x $y; Down; Up; Down; Up; Start-Sleep -Milliseconds 900 }
 function Yes { Keys '{TAB}'; Keys ' '; Start-Sleep 2 }
-function Start-App($theme = 'light', $w = 990, $h = 693, $preview = 0) {
+function Start-App($theme = 'light', $w = 1004, $h = 700, $preview = 0) {
   Stop-App
   Get-Process SystemProperties*, rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
   (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
@@ -60,7 +60,7 @@ function At($x, $y, [switch]$moving) {
   if ($owner -ne $script:p.Id) {
     $who = (Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName
     Write-Host "POINT $x,$y is over $who ($owner), program is $($script:p.Id)"
-    if (-not $moving) { Screen 'error-screen'; throw "not clicking a window that is not the program's" }
+    if (-not $moving) { Screen "error-$x-$y"; throw "not clicking a window that is not the program's" }
   }
 }
 function Down { [W]::mouse_event(2,0,0,0,[IntPtr]::Zero) }
@@ -74,7 +74,6 @@ function Drag($x1, $y1, $x2, $y2, [switch]$Ctrl, $hold = '') {
   for ($i = 1; $i -le 20; $i++) { At ([int]($x1 + ($x2 - $x1) * $i / 20)) ([int]($y1 + ($y2 - $y1) * $i / 20)) -moving; [W]::mouse_event(1,1,0,0,[IntPtr]::Zero) }
   Start-Sleep -Milliseconds 500
   if ($hold) { Shot $hold }
-  Screen "drag-$y1-$y2"
   Up; Start-Sleep -Milliseconds 300
   if ($Ctrl) { [W]::keybd_event(0x11,0,2,[IntPtr]::Zero) }
   Start-Sleep 1
@@ -86,4 +85,4 @@ function Fresh($name) { Copy-Item "$Disks\$name" "$app\..\$name" -Force; (Resolv
 Stop-App
 Get-ChildItem $app\log -ErrorAction SilentlyContinue | Copy-Item -Destination $Out
 Remove-Item $app -Recurse -Force
-Get-ChildItem $Out -File | Where-Object Extension -in '.img','.vhdx' | Remove-Item -Force
+Get-ChildItem $Out -File | Where-Object Extension -in '.img','.vhdx','.vhd' | Remove-Item -Force
