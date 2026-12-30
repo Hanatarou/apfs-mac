@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 345befa..67f3065 100644
+index 345befa..242936c 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -4,6 +4,27 @@ All notable changes to Raw FS Manager are listed here. The format follows
+@@ -4,6 +4,31 @@ All notable changes to Raw FS Manager are listed here. The format follows
  [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
  [Semantic Versioning](https://semver.org/).
  
@@ -26,6 +26,10 @@ index 345befa..67f3065 100644
 +  option: the journal is applied in memory only, and a notice says when the
 +  files are shown as stored on disk. The **Read dirty volume** switch is gone.
 +- The **Write** switch moved next to the volume selector.
++
++### Fixed
++- Enter on a selected folder or file of the list did nothing.
++- A window wider than the screen now stays inside it.
 +
  ## [1.0.1.0]
  
@@ -13863,10 +13867,24 @@ index 3e967ce..a629a22 100644
  }
  
 diff --git a/src/bin/gui/filelist.rs b/src/bin/gui/filelist.rs
-index 0488df5..b02ec56 100644
+index 0488df5..67cfa0d 100644
 --- a/src/bin/gui/filelist.rs
 +++ b/src/bin/gui/filelist.rs
-@@ -980,6 +980,12 @@ unsafe fn on_double_click(hwnd: HWND, lp: LPARAM) {
+@@ -815,7 +815,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
+             redraw(hwnd);
+             0
+         }
+-        WM_GETDLGCODE => 2 | 1, // DLGC_WANTTAB | DLGC_WANTARROWS
++        // DLGC_WANTTAB | DLGC_WANTARROWS, and Enter itself (DLGC_WANTMESSAGE):
++        // otherwise the message loop takes it for a dialog's default button.
++        WM_GETDLGCODE => {
++            let msg = lp as *const windows_sys::Win32::UI::WindowsAndMessaging::MSG;
++            if !msg.is_null() && (*msg).message == WM_KEYDOWN && (*msg).wParam == 13 { 4 | 2 | 1 } else { 2 | 1 }
++        }
+         WM_VSCROLL => {
+             on_scroll_bar(hwnd, VERT, wp & 0xffff);
+             0
+@@ -980,6 +985,12 @@ unsafe fn on_double_click(hwnd: HWND, lp: LPARAM) {
      }
  }
  
@@ -13879,7 +13897,7 @@ index 0488df5..b02ec56 100644
  /// The keys of the list.
  unsafe fn on_key(hwnd: HWND, vk: u16) {
      slow_cancel(hwnd);
-@@ -1000,6 +1006,10 @@ unsafe fn on_key(hwnd: HWND, vk: u16) {
+@@ -1000,6 +1011,10 @@ unsafe fn on_key(hwnd: HWND, vk: u16) {
              after_nav(hwnd);
          }
          VK_DELETE => appwin::do_command(appwin::CMD_DELETE),
@@ -14245,6 +14263,19 @@ index 03adf28..2a9cb04 100644
              .map_err(|e| e.to_string());
          flush();
          notify();
+diff --git a/src/bin/gui/shell.rs b/src/bin/gui/shell.rs
+index 20bc232..1b8337b 100644
+--- a/src/bin/gui/shell.rs
++++ b/src/bin/gui/shell.rs
+@@ -533,7 +533,7 @@ pub unsafe fn place_centered(hwnd: HWND, owner: HWND, wd: i32, ht: i32) {
+         if !owner.is_null() && IsIconic(owner) == 0 {
+             GetWindowRect(owner, &mut or);
+         }
+-        let (tw, tht) = (wd + fw, (ht + fh).min(a.bottom - a.top));
++        let (tw, tht) = ((wd + fw).min(a.right - a.left), (ht + fh).min(a.bottom - a.top));
+         let x = (or.left + (or.right - or.left - tw) / 2).min(a.right - tw).max(a.left);
+         let y = (or.top + (or.bottom - or.top - tht) / 2).min(a.bottom - tht).max(a.top);
+         SetWindowPos(hwnd, null_mut(), x, y, tw, tht, SWP_NOZORDER);
 diff --git a/src/bin/gui/topbar.rs b/src/bin/gui/topbar.rs
 index a7f0a1a..3bd96ae 100644
 --- a/src/bin/gui/topbar.rs

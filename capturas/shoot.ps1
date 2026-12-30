@@ -6,6 +6,7 @@ using System; using System.Runtime.InteropServices;
 public static class W {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, uint d, IntPtr e);
@@ -14,11 +15,14 @@ public static class W {
 }
 "@
 [W]::SetProcessDPIAware() | Out-Null
+Set-DisplayResolution -Width 1600 -Height 1000 -Force -ErrorAction SilentlyContinue | Out-Null
 New-Item -ItemType Directory -Force $Out | Out-Null
 $app = Join-Path $Out 'app'; New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item $Exe $app\RawFSManager.exe -Force
 $script:p = $null
-function Rect { $r = New-Object W+RECT; [W]::DwmGetWindowAttribute($script:p.MainWindowHandle, 9, [ref]$r, 16) | Out-Null; $r }
+function Rect([switch]$fg) { $h = $script:p.MainWindowHandle; if ($fg) { $h = [W]::GetForegroundWindow() }; $r = New-Object W+RECT; [W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) | Out-Null; $r }
+function DClick($x, $y) { At $x $y; Down; Up; Down; Up; Start-Sleep -Milliseconds 900 }
+function Yes { Keys '{TAB}'; Keys ' '; Start-Sleep 2 }
 function Start-App($theme = 'light', $w = 990, $h = 693, $preview = 0) {
   Stop-App
   "[settings]`r`nTheme=$theme`r`nShowPreview=$preview`r`nWindowLeft=10`r`nWindowTop=10`r`nWindowWidth=$w`r`nWindowHeight=$h`r`n" | Set-Content -NoNewline $app\RawFSManager.ini
@@ -26,8 +30,8 @@ function Start-App($theme = 'light', $w = 990, $h = 693, $preview = 0) {
   Start-Sleep 5; $script:p.Refresh(); [W]::SetForegroundWindow($script:p.MainWindowHandle) | Out-Null; Start-Sleep 1
 }
 function Stop-App { if ($script:p -and -not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force; Start-Sleep 1 } }
-function Shot($name) {
-  Start-Sleep -Milliseconds 900; $r = Rect
+function Shot($name, [switch]$fg) {
+  Start-Sleep -Milliseconds 900; $r = Rect -fg:$fg
   $b = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
   $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($r.L, $r.T, 0, 0, $b.Size)
   $b.Save("$Out\$name.png"); $g.Dispose(); $b.Dispose()

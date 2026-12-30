@@ -1,23 +1,23 @@
-# First pass: look at the new layout and try the new actions.
+# Second pass: the new actions, one by one.
 $home_ = Fresh 'home.img'
-Start-App
-Shot 'a01-start'
-Open-Image $home_
-Shot 'a02-browse'
-Click 940 52; Shot 'a03-program-menu'; Keys '{ESC}'
-Click 60 197; Keys '{ENTER}'; Shot 'a04-documents'
-Keys '{F3}'; Click 100 293; Shot 'a05-preview-text'
-Keys '{BACKSPACE}'; Click 60 293; Keys '{ENTER}'; Click 100 229; Start-Sleep 3; Shot 'a06-preview-picture'
+Start-App; Open-Image $home_
+# Enter opens a folder
+Click 100 199; Keys '{ENTER}'; Shot 'b01-enter-documents'
+Keys '{F3}'; Click 100 295; Start-Sleep 2; Shot 'b02-preview-text'
+Keys '{BACKSPACE}'; DClick 100 295; Click 100 263; Start-Sleep 3; Shot 'b03-preview-picture'
 Keys '{F3}'; Keys '{BACKSPACE}'
-Click 835 52; Shot 'a07-write-ask'; Keys '{ENTER}'; Shot 'a07b-write-on'
-# copy and paste README.txt, then drag it onto Documents
-Click 60 421; Keys '^c'; Keys '^v'; Start-Sleep 3; Shot 'a08-pasted'
-Drag 60 421 60 231 -hold 'a09-drag-over'
-Shot 'a10-move-ask'; Keys '{ENTER}'; Start-Sleep 3; Shot 'a11-moved'
-RClick 300 295; Shot 'a12-context-menu'; Keys '{ESC}'
-Keys '^i'; Shot 'a13-volume-info'; Keys '{ESC}'
-Start-App dark; Open-Image $home_; Shot 'a14-dark'
-Start-App light 620 560; Open-Image $home_; Shot 'a15-narrow'
-# recovery window
-Start-App; Open-Image (Fresh 'deleted.img'); Shot 'a16-ufs'
-Click 940 52; Shot 'a17-menu-volume'
+Click 835 52; Shot 'b04-write-ask'; Yes; Shot 'b05-write-on'
+Click 100 425; Keys '^c'; Keys '^v'; Start-Sleep 3; Shot 'b06-pasted'
+Click 100 425; Keys '^x'; DClick 100 233; Keys '^v'; Start-Sleep 3; Shot 'b07-cut-pasted'
+Keys '{BACKSPACE}'
+Drag 100 425 100 233 -hold 'b08-drag-over'
+Shot 'b09-move-ask'; Yes; Shot 'b10-moved'
+Drag 100 297 100 233 -Ctrl; Shot 'b11-copy-ask'; Yes; Shot 'b12-copied'
+DClick 100 233; Shot 'b13-in-documents'
+# drop on the path at the top
+Drag 100 369 45 90 -hold 'b14-crumb-over'; Shot 'b15-crumb-ask'; Yes; Shot 'b16-crumb-moved'
+RClick 300 369; Shot 'b17-context-write'
+# recovery window with its preview
+Start-App; Open-Image (Fresh 'deleted.img'); Click 940 52; Click 840 270; Start-Sleep 6; Shot 'b18-recover' -fg
+$r = Rect -fg; Write-Host "RECOVER $($r.R - $r.L) x $($r.B - $r.T)"
+Keys '{DOWN}{DOWN}{DOWN}'; Start-Sleep 2; Shot 'b19-recover-preview' -fg
