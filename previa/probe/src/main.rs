@@ -1,0 +1,168 @@
+//! Runs the decoder box for real and reports what it lets and refuses.
+#![allow(unsafe_op_in_unsafe_fn)]
+
+#[path = "../../src/bin/gui/previewbox.rs"]
+mod previewbox;
+
+use rawfscore::preview_data;
+use std::io::{Read, Write};
+use std::os::windows::io::AsRawHandle;
+use std::time::{Duration, Instant};
+use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
+use windows_sys::Win32::Security::*;
+use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+const NAMES: [&str; 6] = [
+    "cannot write in the user folder",
+    "low integrity",
+    "not an Administrator",
+    "cannot start a process",
+    "memory ceiling holds",
+    "the window's open file did not cross",
+];
+
+unsafe fn low_integrity() -> bool {
+    let mut token = std::ptr::null_mut();
+    if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 { return false }
+    let mut b = [0u64; 16];
+    let mut n = 0;
+    if GetTokenInformation(token, TokenIntegrityLevel, b.as_mut_ptr().cast(), size_of_val(&b) as u32, &mut n) == 0 { return false }
+    let label = &*(b.as_ptr() as *const TOKEN_MANDATORY_LABEL);
+    let count = *GetSidSubAuthorityCount(label.Label.Sid);
+    let rid = *GetSidSubAuthority(label.Label.Sid, u32::from(count) - 1);
+    rid <= 0x1000
+}
+
+unsafe fn is_admin() -> bool {
+    let mut sid = [0u8; 68];
+    let mut n = sid.len() as u32;
+    let mut member = 0;
+    CreateWellKnownSid(WinBuiltinAdministratorsSid, std::ptr::null_mut(), sid.as_mut_ptr().cast(), &mut n);
+    CheckTokenMembership(std::ptr::null_mut(), sid.as_mut_ptr().cast(), &mut member);
+    member != 0
+}
+
+/// The child of a test: does what `mode` says instead of decoding.
+fn probe(mode: &str) -> i32 {
+    let mut data = Vec::new();
+    if std::io::stdin().read_to_end(&mut data).is_err() { return 2 }
+    match mode {
+        "sleep" => std::thread::sleep(Duration::from_secs(60)),
+        "crash" => panic!("on purpose"),
+        "flood" => {
+            let block = vec![0u8; 1 << 20];
+            for _ in 0..64 {
+                if std::io::stdout().write_all(&block).is_err() { break }
+            }
+        }
+        _ => {
+            let profile = std::env::var("USERPROFILE").unwrap_or_default();
+            let target = format!("{profile}\\previa_probe.txt");
+            let limit: usize = std::env::var("PROBE_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+            let secret: usize = std::env::var("PROBE_HANDLE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+            let mut path = [0u16; 512];
+            // SAFETY: a handle value that may mean nothing here, and a buffer with its length.
+            let n = unsafe { GetFinalPathNameByHandleW(secret as HANDLE, path.as_mut_ptr(), 512, 0) } as usize;
+            let seen = String::from_utf16_lossy(&path[..n.min(512)]).contains("previa_secret");
+            let mut small = Vec::<u8>::new();
+            let mut large = Vec::<u8>::new();
+            // SAFETY: plain queries of this process.
+            let flags = unsafe {
+                [
+                    std::fs::write(&target, b"x").is_err(),
+                    low_integrity(),
+                    !is_admin(),
+                    std::process::Command::new("cmd").args(["/c", "exit"]).status().is_err(),
+                    small.try_reserve_exact(64 << 20).is_ok() && large.try_reserve_exact(limit).is_err(),
+                    !seen,
+                ]
+            };
+            let mut out = Vec::new();
+            for v in [0x3156_5052u32, flags.len() as u32, 1, 1, 1] { out.extend(v.to_le_bytes()); }
+            for f in flags { out.extend([u8::from(f), 0, 0, 255]); }
+            let _ = std::io::stdout().write_all(&out);
+        }
+    }
+    0
+}
+
+fn set(name: &str, value: &str) {
+    // SAFETY: the program has one thread when this is called.
+    unsafe { std::env::set_var(name, value) };
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == previewbox::FLAG) {
+        std::process::exit(match std::env::var("PROBE") {
+            Ok(mode) if !mode.is_empty() => probe(&mode),
+            _ => previewbox::run(),
+        });
+    }
+    let mut failed = 0;
+    let mut check = |ok: bool, what: String| {
+        println!("{} {what}", if ok { "PASS" } else { "FAIL" });
+        failed += i32::from(!ok);
+    };
+    // SAFETY: a plain query.
+    println!("parent: administrator = {}, budget = {} MB", unsafe { is_admin() }, previewbox::budget() >> 20);
+
+    // Pictures: the box must give exactly what decoding here gives.
+    set("PROBE", "");
+    let dir = args.first().cloned().unwrap_or_else(|| "samples".into());
+    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    files.sort();
+    for f in &files {
+        let data = std::fs::read(f).unwrap();
+        let want = preview_data::answer(&data).and_then(preview_data::parse);
+        let began = Instant::now();
+        let got = previewbox::decode(data, &|| false);
+        let ms = began.elapsed().as_millis();
+        let same = match (&want, &got) {
+            (Some(a), Some(b)) => (a.w, a.h, a.full) == (b.w, b.h, b.full) && a.bgrx == b.bgrx,
+            _ => false,
+        };
+        check(same, format!("{} ({ms} ms, 200 of them waiting for the choice to rest)", f.file_name().unwrap().to_string_lossy()));
+    }
+
+    // What the box refuses.
+    let secret = std::env::temp_dir().join("previa_secret.txt");
+    let file = std::fs::File::create(&secret).unwrap();
+    let handle = file.as_raw_handle() as HANDLE;
+    // SAFETY: a handle we own.
+    unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
+    set("PROBE_HANDLE", &(handle as usize).to_string());
+    set("PROBE_LIMIT", &(previewbox::budget() + (1 << 30)).to_string());
+    set("PROBE", "look");
+    match previewbox::decode(vec![0; 16], &|| false) {
+        Some(p) => {
+            for (i, name) in NAMES.iter().enumerate() {
+                check(p.bgrx.get(4 * i) == Some(&1), (*name).to_string());
+            }
+        }
+        None => check(false, "the probe did not answer".into()),
+    }
+
+    for (mode, what, most) in [("crash", "a crashing decoder gives nothing", 5), ("flood", "too much output is refused", 15), ("sleep", "a hung decoder is ended at the time limit", 12)] {
+        set("PROBE", mode);
+        let began = Instant::now();
+        let got = previewbox::decode(vec![0; 16], &|| false);
+        let t = began.elapsed();
+        check(got.is_none() && t < Duration::from_secs(most), format!("{what} ({} ms)", t.as_millis()));
+    }
+    set("PROBE", "sleep");
+    let began = Instant::now();
+    let got = previewbox::decode(vec![0; 16], &|| began.elapsed() > Duration::from_secs(1));
+    check(got.is_none() && began.elapsed() < Duration::from_secs(3), format!("a new choice ends the decoder ({} ms)", began.elapsed().as_millis()));
+    let began = Instant::now();
+    let got = previewbox::decode(vec![0; 16], &|| true);
+    check(got.is_none() && began.elapsed() < Duration::from_millis(100), "a stale choice starts nothing".into());
+
+    // No decoder left behind.
+    let list = std::process::Command::new("tasklist").args(["/fi", "imagename eq probe.exe", "/fo", "csv", "/nh"]).output().unwrap();
+    let alive = String::from_utf8_lossy(&list.stdout).matches("probe.exe").count();
+    check(alive == 1, format!("no decoder left running ({alive} process)"));
+    println!("{failed} failed");
+    std::process::exit(i32::from(failed != 0));
+}

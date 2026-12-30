@@ -1,0 +1,199 @@
+diff --git a/teste-previa/Cargo.toml b/teste-previa/Cargo.toml
+new file mode 100644
+index 0000000..9b2d0a2
+--- /dev/null
++++ b/teste-previa/Cargo.toml
+@@ -0,0 +1,25 @@
++[package]
++name="previa"
++version="0.1.0"
++edition="2024"
++[lib]
++name="rawfscore"
++path="src/lib.rs"
++[[bin]]
++name="previa"
++path="src/main.rs"
++[dependencies]
++own={path="../crates/own"}
++[dependencies.windows-sys]
++version="0.101"
++features=["Win32_Foundation","Win32_Security","Win32_System_JobObjects","Win32_System_Pipes","Win32_System_SystemInformation","Win32_System_Threading","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_Shell","Win32_UI_Input_KeyboardAndMouse","Win32_System_LibraryLoader"]
++[profile.release]
++panic="abort"
++strip=true
++lto=true
++codegen-units=1
++overflow-checks=true
++[profile.release.package.own-hot]
++opt-level=3
++overflow-checks=false
++[workspace]
+diff --git a/teste-previa/src/lib.rs b/teste-previa/src/lib.rs
+new file mode 100644
+index 0000000..2e534df
+--- /dev/null
++++ b/teste-previa/src/lib.rs
+@@ -0,0 +1,4 @@
++//! The two files of the program's preview, taken as they are from the
++//! integrated copy.
++#[path = "../../src/preview_data.rs"]
++pub mod preview_data;
+diff --git a/teste-previa/src/main.rs b/teste-previa/src/main.rs
+new file mode 100644
+index 0000000..d85a7ca
+--- /dev/null
++++ b/teste-previa/src/main.rs
+@@ -0,0 +1,152 @@
++//! A window to try the preview alone: drop files on it, or give them on the
++//! command line; arrows change file. The title says what happened and how long
++//! it took.
++#![windows_subsystem = "windows"]
++#![allow(unsafe_op_in_unsafe_fn)]
++
++#[path = "../../src/bin/gui/previewbox.rs"]
++mod previewbox;
++
++use rawfscore::preview_data::{self, Picture};
++use std::cell::RefCell;
++use std::path::PathBuf;
++use std::ptr::{null, null_mut};
++use windows_sys::Win32::Foundation::*;
++use windows_sys::Win32::Graphics::Gdi::*;
++use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
++use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_LEFT, VK_RIGHT};
++use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
++use windows_sys::Win32::UI::WindowsAndMessaging::*;
++
++#[derive(Default)]
++struct State {
++    files: Vec<PathBuf>,
++    at: usize,
++    picture: Option<Picture>,
++    text: String,
++}
++
++thread_local!(static STATE: RefCell<State> = RefCell::default());
++
++fn wide(s: &str) -> Vec<u16> {
++    s.encode_utf16().chain([0]).collect()
++}
++
++/// Reads and shows the current file (on the window thread: this is a test).
++unsafe fn load(hwnd: HWND) {
++    let Some((path, n, of)) = STATE.with_borrow(|s| Some((s.files.get(s.at)?.clone(), s.at + 1, s.files.len()))) else { return };
++    let limit = previewbox::budget() / 3;
++    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
++    let began = std::time::Instant::now();
++    let data = if size <= limit { std::fs::read(&path).unwrap_or_default() } else { Vec::new() };
++    let name = path.to_string_lossy().into_owned();
++    let mut text = preview_data::as_text(&data[..data.len().min(65536)], 4096).unwrap_or_else(|| {
++        data.iter().take(256).enumerate().map(|(i, b)| format!("{}{b:02x}", if i % 16 == 0 { "\n" } else { " " })).collect()
++    });
++    text.truncate(text.char_indices().nth(8000).map_or(text.len(), |c| c.0));
++    let is_picture = preview_data::looks_like_picture(&name, &data);
++    let picture = is_picture.then(|| previewbox::decode(data, &|| false)).flatten();
++    let what = match &picture {
++        Some(p) => format!("{} x {}", p.full.0, p.full.1),
++        None if size > limit => "grande demais para a memória livre".into(),
++        None if is_picture => "imagem que não abriu".into(),
++        None => "texto ou hexadecimal".into(),
++    };
++    let title = wide(&format!("{n}/{of}  {name}  —  {what}  —  {} ms", began.elapsed().as_millis()));
++    SetWindowTextW(hwnd, title.as_ptr());
++    STATE.with_borrow_mut(|s| {
++        s.picture = picture;
++        s.text = text;
++    });
++    InvalidateRect(hwnd, null(), 1);
++}
++
++unsafe fn paint(hwnd: HWND) {
++    let mut ps: PAINTSTRUCT = std::mem::zeroed();
++    let dc = BeginPaint(hwnd, &mut ps);
++    let mut rc: RECT = std::mem::zeroed();
++    GetClientRect(hwnd, &mut rc);
++    STATE.with_borrow(|s| match &s.picture {
++        Some(p) => {
++            let (aw, ah, w, h) = (i64::from(rc.right), i64::from(rc.bottom), i64::from(p.w), i64::from(p.h));
++            let (mut dw, mut dh) = (w, h);
++            if dw > aw { (dw, dh) = (aw, h * aw / w); }
++            if dh > ah { (dw, dh) = (w * ah / h, ah); }
++            let mut info: BITMAPINFO = std::mem::zeroed();
++            info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
++            info.bmiHeader.biWidth = p.w as i32;
++            info.bmiHeader.biHeight = -(p.h as i32);
++            info.bmiHeader.biPlanes = 1;
++            info.bmiHeader.biBitCount = 32;
++            SetStretchBltMode(dc, HALFTONE);
++            SetBrushOrgEx(dc, 0, 0, null_mut());
++            StretchDIBits(dc, ((aw - dw) / 2) as i32, ((ah - dh) / 2) as i32, dw as i32, dh as i32, 0, 0, p.w as i32, p.h as i32, p.bgrx.as_ptr().cast(), &info, DIB_RGB_COLORS, SRCCOPY);
++        }
++        None => {
++            SelectObject(dc, GetStockObject(ANSI_FIXED_FONT));
++            let t = wide(if s.files.is_empty() { "Solte arquivos aqui. Setas trocam de arquivo." } else { &s.text });
++            DrawTextW(dc, t.as_ptr(), -1, &mut rc, DT_NOPREFIX | DT_EXPANDTABS);
++        }
++    });
++    EndPaint(hwnd, &ps);
++}
++
++unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
++    match msg {
++        WM_PAINT => paint(hwnd),
++        WM_SIZE => {
++            InvalidateRect(hwnd, null(), 1);
++        }
++        WM_DROPFILES => {
++            let drop = wp as HDROP;
++            let n = DragQueryFileW(drop, u32::MAX, null_mut(), 0);
++            let files = (0..n).filter_map(|i| {
++                let mut b = [0u16; 1024];
++                let len = DragQueryFileW(drop, i, b.as_mut_ptr(), b.len() as u32) as usize;
++                Some(PathBuf::from(String::from_utf16_lossy(b.get(..len)?)))
++            }).collect();
++            DragFinish(drop);
++            STATE.with_borrow_mut(|s| (s.files, s.at) = (files, 0));
++            load(hwnd);
++        }
++        WM_KEYDOWN if wp as u16 == VK_LEFT || wp as u16 == VK_RIGHT => {
++            STATE.with_borrow_mut(|s| {
++                let n = s.files.len().max(1);
++                s.at = (s.at + if wp as u16 == VK_RIGHT { 1 } else { n - 1 }) % n;
++            });
++            load(hwnd);
++        }
++        WM_DESTROY => PostQuitMessage(0),
++        _ => return DefWindowProcW(hwnd, msg, wp, lp),
++    }
++    0
++}
++
++fn main() {
++    let args: Vec<_> = std::env::args_os().skip(1).collect();
++    if args.first().is_some_and(|a| a == previewbox::FLAG) {
++        std::process::exit(previewbox::run());
++    }
++    // SAFETY: plain window set-up and message loop on this thread.
++    unsafe {
++        let class = wide("previa");
++        let mut wc: WNDCLASSW = std::mem::zeroed();
++        wc.lpfnWndProc = Some(proc);
++        wc.hInstance = GetModuleHandleW(null());
++        wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
++        wc.hbrBackground = (COLOR_WINDOW + 1) as usize as HBRUSH;
++        wc.lpszClassName = class.as_ptr();
++        RegisterClassW(&wc);
++        let title = wide("Teste da pré-visualização");
++        let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE,
++            CW_USEDEFAULT, CW_USEDEFAULT, 900, 700, null_mut(), null_mut(), wc.hInstance, null());
++        DragAcceptFiles(hwnd, 1);
++        STATE.with_borrow_mut(|s| s.files = args.into_iter().map(PathBuf::from).collect());
++        load(hwnd);
++        let mut m: MSG = std::mem::zeroed();
++        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
++            TranslateMessage(&m);
++            DispatchMessageW(&m);
++        }
++    }
++}

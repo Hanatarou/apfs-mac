@@ -1,0 +1,59 @@
+name: previa
+
+# The boxed picture decoder of the preview, built into RawFSManager and run on
+# a real Windows. Runs on a push to this branch only.
+on:
+  push:
+    branches: [previa-teste]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Program without the change
+        shell: bash
+        run: |
+          git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
+          cd rfs && git log --oneline -1 && rustc -vV
+          cargo build --profile small --bin RawFSManager
+          stat -c %s target/small/RawFSManager.exe > ../before
+      - name: Program with the preview
+        shell: bash
+        run: |
+          cd rfs
+          git apply ../previa/integracao.patch ../previa/teste-previa.patch
+          cargo build --profile small --bin RawFSManager
+          a=$(cat ../before); b=$(stat -c %s target/small/RawFSManager.exe)
+          echo "SIZE before=$a after=$b added=$((b - a))"
+      - name: The box, for real
+        shell: bash
+        run: |
+          cp -r previa/probe rfs/probe
+          cd rfs/probe && cargo build --release
+          ./target/release/probe.exe ../../previa/samples
+      - name: The same without Administrator rights
+        continue-on-error: true
+        shell: cmd
+        run: |
+          echo "%CD%\rfs\probe\target\release\probe.exe" "%CD%\previa\samples" ^> "%CD%\plain.txt" 2^>^&1 > plain.cmd
+          runas /trustlevel:0x20000 "cmd /c \"%CD%\plain.cmd\""
+          powershell -Command "Start-Sleep 120; Get-Content plain.txt"
+      - name: The test window
+        shell: pwsh
+        run: |
+          cd rfs/teste-previa
+          cargo build --release
+          $failed = 0
+          foreach ($f in Get-ChildItem ../../previa/samples) {
+            $p = Start-Process ./target/release/previa.exe -ArgumentList "`"$($f.FullName)`"" -PassThru
+            Start-Sleep 4
+            $p.Refresh()
+            $title = $p.MainWindowTitle
+            Write-Host "WINDOW $title"
+            if ($title -notmatch ' x ') { $failed++ }
+            Stop-Process -Id $p.Id -Force
+          }
+          if ($failed) { throw "$failed files did not open as pictures" }
