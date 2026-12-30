@@ -1,16 +1,25 @@
-# Second pass, from the drags on.
+# Why does the program end during a drag? Same drag, under a debugger.
 $home_ = Fresh 'home.img'
 Start-App; Open-Image $home_
 Click 835 52; Yes
-Drag 100 425 100 233 -hold 'b08-drag-over'
-Shot 'b09-move-ask'; Yes; Shot 'b10-moved'
-Drag 100 297 100 233 -Ctrl -hold 'b10b-ctrl-over'; Shot 'b11-copy-ask'; Yes; Shot 'b12-copied'
-DClick 100 233; Shot 'b13-in-documents'
-# drop on the path at the top
-Drag 100 369 45 90 -hold 'b14-crumb-over'; Shot 'b15-crumb-ask'; Yes; Shot 'b16-crumb-moved'
-RClick 300 369; Shot 'b17-context-write'
-# recovery window with its preview
-Start-App; Open-Image (Fresh 'deleted.img'); Click 940 52; Click 840 270; Start-Sleep 6; Shot 'b18-recover' -fg
-$r = Rect -fg; Write-Host "RECOVER $($r.R - $r.L) x $($r.B - $r.T)"
-Keys '{DOWN}{DOWN}{DOWN}'; Start-Sleep 2; Shot 'b19-recover-preview' -fg
-Keys '{UP}'; Start-Sleep 3; Shot 'b20-recover-picture' -fg
+$cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+Write-Host "CDB $(Test-Path $cdb)"
+Copy-Item rfs\target\small\RawFSManager.pdb $app\ -ErrorAction SilentlyContinue
+@'
+sxe -c ".ecxr; k 60; q" av
+sxe -c "k 60; q" c0000409
+sxe -c "k 60; q" c0000374
+sxe -c "k 60; q" c00000fd
+sxe -c "k 60; q" c0000005
+bp ntdll!NtTerminateProcess "k 60; g"
+g
+'@ | Set-Content "$app\cmds.txt"
+$d = Start-Process $cdb -ArgumentList "-p $($script:p.Id) -y `"$app`" -logo `"$Out\debugger.txt`" -cf `"$app\cmds.txt`"" -PassThru -WindowStyle Minimized
+Start-Sleep 8
+[W]::SetForegroundWindow($script:hwnd) | Out-Null; Start-Sleep 1
+try { Drag 100 425 100 233 -hold 'c01-drag' } catch { Write-Host "drag: $_" }
+Start-Sleep 8
+Write-Host "EXITED $($script:p.HasExited)"
+Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1001; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | Where-Object Message -match 'RawFS' | ForEach-Object { Write-Host "EVENT $($_.Message)" }
+if (-not $d.HasExited) { Stop-Process -Id $d.Id -Force }
+Get-Content "$Out\debugger.txt" | Select-String -NotMatch 'ModLoad' | ForEach-Object { Write-Host "DBG $_" }
