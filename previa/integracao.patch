@@ -10863,10 +10863,10 @@ index 96310bf..0c54cd9 100644
                  }
 diff --git a/src/bin/gui/previewbox.rs b/src/bin/gui/previewbox.rs
 new file mode 100644
-index 0000000..4f75947
+index 0000000..513cbe4
 --- /dev/null
 +++ b/src/bin/gui/previewbox.rs
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,232 @@
 +//! Pictures are decoded in a second copy of the program (`--preview`) that may
 +//! not do much: no privileges, not Administrator, low integrity, one process,
 +//! a ceiling on memory, a time limit, and it inherits the two pipes only. The
@@ -10887,7 +10887,7 @@ index 0000000..4f75947
 +use std::time::{Duration, Instant};
 +use windows_sys::Win32::Foundation::{HANDLE, GetLastError, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0};
 +use windows_sys::Win32::Security::*;
-+use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
++use windows_sys::Win32::Security::Isolation::{CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName};
 +use windows_sys::Win32::System::JobObjects::*;
 +use windows_sys::Win32::System::Pipes::CreatePipe;
 +use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -11009,7 +11009,10 @@ index 0000000..4f75947
 +    let mut size = 0;
 +    let name: Vec<u16> = CONTAINER.encode_utf16().chain([0]).collect();
 +    let mut sid: PSID = null_mut();
-+    let derived = DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid);
++    // Windows starts nothing in a container it has no profile for. Creating it
++    // fails from the second time on, and then the name alone gives the SID.
++    let made_now = CreateAppContainerProfile(name.as_ptr(), name.as_ptr(), name.as_ptr(), null(), 0, &mut sid);
++    let derived = if made_now >= 0 { 0 } else { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
 +    if derived < 0 {
 +        LAST_ERROR.store(derived as u32, Relaxed);
 +        return None;
