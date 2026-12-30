@@ -47,11 +47,21 @@ function Shot($name, [switch]$fg) {
   $b.Save("$Out\$name.png"); $g.Dispose(); $b.Dispose()
   Write-Host "SHOT $name alive=$(-not $script:p.HasExited)"
 }
-function At($x, $y) {
+function Screen($name) {
+  $a = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $b = New-Object System.Drawing.Bitmap $a.Width, $a.Height
+  $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$Out\$name.png"); $g.Dispose(); $b.Dispose()
+  Write-Host "SCREEN $name $($a.Width)x$($a.Height)"
+}
+function At($x, $y, [switch]$moving) {
   $r = $script:rect; [W]::SetCursorPos($r.L + $x, $r.T + $y) | Out-Null; Start-Sleep -Milliseconds 120
   $pt = New-Object W+POINT; $pt.X = $r.L + $x; $pt.Y = $r.T + $y; $owner = 0
   [W]::GetWindowThreadProcessId([W]::WindowFromPoint($pt), [ref]$owner) | Out-Null
-  if ($owner -ne $script:p.Id) { throw "the point $x,$y belongs to process $owner, not to the program" }
+  if ($owner -ne $script:p.Id) {
+    $who = (Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName
+    Write-Host "POINT $x,$y is over $who ($owner), program is $($script:p.Id)"
+    if (-not $moving) { Screen 'error-screen'; throw "not clicking a window that is not the program's" }
+  }
 }
 function Down { [W]::mouse_event(2,0,0,0,[IntPtr]::Zero) }
 function Up { [W]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
@@ -61,9 +71,10 @@ function Keys($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -
 function Drag($x1, $y1, $x2, $y2, [switch]$Ctrl, $hold = '') {
   At $x1 $y1; Down; Start-Sleep -Milliseconds 200
   if ($Ctrl) { [W]::keybd_event(0x11,0,0,[IntPtr]::Zero) }
-  for ($i = 1; $i -le 20; $i++) { At ([int]($x1 + ($x2 - $x1) * $i / 20)) ([int]($y1 + ($y2 - $y1) * $i / 20)); [W]::mouse_event(1,1,0,0,[IntPtr]::Zero) }
+  for ($i = 1; $i -le 20; $i++) { At ([int]($x1 + ($x2 - $x1) * $i / 20)) ([int]($y1 + ($y2 - $y1) * $i / 20)) -moving; [W]::mouse_event(1,1,0,0,[IntPtr]::Zero) }
   Start-Sleep -Milliseconds 500
   if ($hold) { Shot $hold }
+  Screen "drag-$y1-$y2"
   Up; Start-Sleep -Milliseconds 300
   if ($Ctrl) { [W]::keybd_event(0x11,0,2,[IntPtr]::Zero) }
   Start-Sleep 1
