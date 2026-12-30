@@ -7,6 +7,10 @@ public static class W {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, uint d, IntPtr e);
@@ -15,7 +19,7 @@ public static class W {
 }
 "@
 [W]::SetProcessDPIAware() | Out-Null
-Set-DisplayResolution -Width 1600 -Height 1000 -Force -ErrorAction SilentlyContinue | Out-Null
+try { Set-DisplayResolution -Width 1600 -Height 1024 -Force | Out-Null } catch { Write-Host "resolution: $_" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $app = Join-Path $Out 'app'; New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item $Exe $app\RawFSManager.exe -Force
@@ -29,10 +33,11 @@ function DClick($x, $y) { At $x $y; Down; Up; Down; Up; Start-Sleep -Millisecond
 function Yes { Keys '{TAB}'; Keys ' '; Start-Sleep 2 }
 function Start-App($theme = 'light', $w = 990, $h = 693, $preview = 0) {
   Stop-App
+  Get-Process SystemProperties*, rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
   (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
   "[settings]`r`nTheme=$theme`r`nShowPreview=$preview`r`nWindowLeft=10`r`nWindowTop=10`r`nWindowWidth=$w`r`nWindowHeight=$h`r`n" | Set-Content -NoNewline $app\RawFSManager.ini
   $script:p = Start-Process $app\RawFSManager.exe -PassThru
-  Start-Sleep 5; $script:p.Refresh(); $script:hwnd = $script:p.MainWindowHandle; [W]::SetForegroundWindow($script:hwnd) | Out-Null; Start-Sleep 1; $script:rect = Rect
+  Start-Sleep 5; $script:p.Refresh(); $script:hwnd = $script:p.MainWindowHandle; [W]::SetForegroundWindow($script:hwnd) | Out-Null; Start-Sleep 1; [W]::SetWindowPos($script:hwnd, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null; $script:rect = Rect
 }
 function Stop-App { Get-ChildItem $app\log -ErrorAction SilentlyContinue | Copy-Item -Destination $Out; if ($script:p -and -not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force; Start-Sleep 1 } }
 function Shot($name, [switch]$fg) {
@@ -42,7 +47,12 @@ function Shot($name, [switch]$fg) {
   $b.Save("$Out\$name.png"); $g.Dispose(); $b.Dispose()
   Write-Host "SHOT $name alive=$(-not $script:p.HasExited)"
 }
-function At($x, $y) { $r = $script:rect; [W]::SetCursorPos($r.L + $x, $r.T + $y) | Out-Null; Start-Sleep -Milliseconds 120 }
+function At($x, $y) {
+  $r = $script:rect; [W]::SetCursorPos($r.L + $x, $r.T + $y) | Out-Null; Start-Sleep -Milliseconds 120
+  $pt = New-Object W+POINT; $pt.X = $r.L + $x; $pt.Y = $r.T + $y; $owner = 0
+  [W]::GetWindowThreadProcessId([W]::WindowFromPoint($pt), [ref]$owner) | Out-Null
+  if ($owner -ne $script:p.Id) { throw "the point $x,$y belongs to process $owner, not to the program" }
+}
 function Down { [W]::mouse_event(2,0,0,0,[IntPtr]::Zero) }
 function Up { [W]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
 function Click($x, $y) { At $x $y; Down; Up; Start-Sleep -Milliseconds 600 }

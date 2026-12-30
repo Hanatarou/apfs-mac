@@ -13,3 +13,4 @@ RClick 300 369; Shot 'b17-context-write'
 Start-App; Open-Image (Fresh 'deleted.img'); Click 940 52; Click 840 270; Start-Sleep 6; Shot 'b18-recover' -fg
 $r = Rect -fg; Write-Host "RECOVER $($r.R - $r.L) x $($r.B - $r.T)"
 Keys '{DOWN}{DOWN}{DOWN}'; Start-Sleep 2; Shot 'b19-recover-preview' -fg
+Keys '{UP}'; Start-Sleep 3; Shot 'b20-recover-picture' -fg
