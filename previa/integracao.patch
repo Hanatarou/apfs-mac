@@ -4458,10 +4458,10 @@ index 0000000..285b84f
 +}
 diff --git a/crates/own/src/lib.rs b/crates/own/src/lib.rs
 new file mode 100644
-index 0000000..e8beb7c
+index 0000000..d95d160
 --- /dev/null
 +++ b/crates/own/src/lib.rs
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,27 @@
 +//! Image decoders for the preview. Input is hostile: every read is checked,
 +//! sizes are capped before allocating, and nothing may panic.
 +use own_codecs::base;
@@ -4470,30 +4470,15 @@ index 0000000..e8beb7c
 +
 +pub fn decode(d: &[u8]) -> Option<Img> {
 +    // A drawing starts with text or a gzip header, never with a raster magic.
-+    if matches!(d.first(), Some(b'<' | b' ' | b'\t' | b'\r' | b'\n' | 0xef | 0x1f)) && svg::is_svg(d) { return match FONTS.get() { Some(f) => svg::render(d, None, &|_| None, f), None => svg::render(d, None, &|_| None, &system_fonts(d)) } }
++    if matches!(d.first(), Some(b'<' | b' ' | b'\t' | b'\r' | b'\n' | 0xef | 0x1f)) && svg::is_svg(d) { return svg::render(d, None, &|_| None, &system_fonts(d)) }
 +    own_codecs::decode(d)
 +}
 +
 +/// A few Windows fonts, read only for a drawing that has text. Hosts that
 +/// want more families call `svg::render` with their own set.
 +fn system_fonts(d: &[u8]) -> svg::Fonts {
-+    if wants_fonts(d) { read_fonts() } else { svg::Fonts::default() }
-+}
-+
-+static FONTS: std::sync::OnceLock<svg::Fonts> = std::sync::OnceLock::new();
-+
-+/// True when drawing `d` may need the system's fonts.
-+pub fn wants_fonts(d: &[u8]) -> bool {
-+    d.starts_with(&[0x1f, 0x8b]) || (matches!(d.first(), Some(b'<' | b' ' | b'\t' | b'\r' | b'\n' | 0xef)) && d.windows(5).any(|w| w == b"<text"))
-+}
-+
-+/// Reads the fonts now, for a process that will not be able to later.
-+pub fn preload_fonts() {
-+    FONTS.get_or_init(read_fonts);
-+}
-+
-+fn read_fonts() -> svg::Fonts {
 +    let mut fonts = svg::Fonts::default();
++    if !d.windows(5).any(|w| w == b"<text") && !d.starts_with(&[0x1f, 0x8b]) { return fonts }
 +    let Some(windows) = std::env::var_os("WINDIR") else { return fonts };
 +    let Ok(mut dir) = windows.into_string() else { return fonts };
 +    dir.push_str("\\Fonts\\");
@@ -10898,19 +10883,18 @@ index 96310bf..0c54cd9 100644
                  }
 diff --git a/src/bin/gui/previewbox.rs b/src/bin/gui/previewbox.rs
 new file mode 100644
-index 0000000..f0c1f9c
+index 0000000..c1f8187
 --- /dev/null
 +++ b/src/bin/gui/previewbox.rs
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,248 @@
 +//! Pictures are decoded in a second copy of the program (`--preview`) that may
-+//! not do much. It lives in an AppContainer with no capability (no network),
-+//! starts with a copy of the user's token without Administrator to load
-+//! itself, then drops to one that opens nothing (`lock`) before the first byte
-+//! of the file is read. Low integrity, one process, a ceiling on memory, a
-+//! time limit, and it inherits the two pipes only. The file goes in, plain
-+//! pixels come out, and those are checked again here. The AppContainer's
-+//! profile is all that is written to the computer, and `cleanup` removes it.
-+//! If the box cannot be set up, nothing is decoded.
++//! not do much. It lives in an AppContainer with no capability (no network, no
++//! files of the user), without privileges or Administrator, at low integrity,
++//! one process, a ceiling on memory, a time limit, and it inherits the two
++//! pipes only. The file goes in, plain pixels come out, and those are checked
++//! again here. The AppContainer's profile is all that is written to the
++//! computer, and `cleanup` removes it. If the box cannot be set up, nothing is
++//! decoded.
 +
 +#![allow(unsafe_op_in_unsafe_fn)]
 +
@@ -10935,28 +10919,6 @@ index 0000000..f0c1f9c
 +/// The word on the command line that makes the program the decoder.
 +pub const FLAG: &str = "--preview";
 +
-+/// The AppContainer the decoder lives in.
-+const CONTAINER: &str = "RawFSManager.preview";
-+
-+// Not in windows-sys.
-+#[link(name = "kernelbase", kind = "raw-dylib")]
-+unsafe extern "system" {
-+    fn CreateAppContainerToken(of: HANDLE, capabilities: *const SECURITY_CAPABILITIES, out: *mut HANDLE) -> i32;
-+}
-+
-+fn container() -> Vec<u16> { CONTAINER.encode_utf16().chain([0]).collect() }
-+
-+/// Removes the AppContainer's profile (a folder and registry keys of the
-+/// user). Called when the program closes, and when it opens in case it did not
-+/// get to close last time. The next preview makes it again.
-+pub fn cleanup() -> i32 {
-+    // SAFETY: a name that ends in zero.
-+    unsafe { DeleteAppContainerProfile(container().as_ptr()) }
-+}
-+
-+/// Said after `FLAG` when the file is a drawing with text.
-+const FONTS: &str = "fonts";
-+
 +/// Time a decoder has, from start to the last byte.
 +const TIME: Duration = Duration::from_secs(10);
 +/// How long the choice has to rest before a decoder is started: going through
@@ -10978,22 +10940,12 @@ index 0000000..f0c1f9c
 +
 +/// The decoder process: the file comes on standard input until it closes.
 +pub fn run() -> i32 {
-+    // What must be read from the disk is read before the box is locked.
-+    if std::env::args().any(|a| a == FONTS) { preview_data::preload_fonts() }
-+    if !lock() { return 3 }
 +    let mut data = Vec::new();
 +    if std::io::stdin().lock().read_to_end(&mut data).is_err() { return 2 }
 +    let Some(out) = preview_data::answer(&data) else { return 1 };
 +    let mut pipe = std::io::stdout().lock();
 +    if pipe.write_all(&out).and_then(|()| pipe.flush()).is_err() { return 2 }
 +    0
-+}
-+
-+/// Gives up the token the process was loaded with: what is left is the one it
-+/// was created with, which opens nothing. There is no way back.
-+pub fn lock() -> bool {
-+    // SAFETY: takes no argument.
-+    unsafe { RevertToSelf() != 0 }
 +}
 +
 +// ------------------------------------------------------------------- window
@@ -11006,79 +10958,42 @@ index 0000000..f0c1f9c
 +
 +fn raw(h: &OwnedHandle) -> HANDLE { h.as_raw_handle() as HANDLE }
 +
-+/// A well known SID, in its own buffer.
-+unsafe fn known(kind: WELL_KNOWN_SID_TYPE) -> Option<[u32; 17]> {
-+    let mut sid = [0u32; 17];
-+    let mut n = size_of_val(&sid) as u32;
-+    (CreateWellKnownSid(kind, null_mut(), sid.as_mut_ptr().cast(), &mut n) != 0).then_some(sid)
-+}
-+
-+/// What `GetTokenInformation` says about `class`, aligned.
-+unsafe fn info(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>> {
-+    let mut n = 0;
-+    GetTokenInformation(token, class, null_mut(), 0, &mut n);
-+    let mut b = vec![0u64; (n as usize).div_ceil(8)];
-+    (n != 0 && GetTokenInformation(token, class, b.as_mut_ptr().cast(), n, &mut n) != 0).then_some(b)
-+}
-+
-+/// `of` without privileges and Administrator, limited to what `only` also may.
-+unsafe fn restrict(of: HANDLE, only: &[SID_AND_ATTRIBUTES]) -> Option<OwnedHandle> {
-+    let mut admins = known(WinBuiltinAdministratorsSid)?;
-+    let deny = SID_AND_ATTRIBUTES { Sid: admins.as_mut_ptr().cast(), Attributes: 0 };
-+    let mut out = null_mut();
-+    let none: *const LUID_AND_ATTRIBUTES = null();
-+    if CreateRestrictedToken(of, DISABLE_MAX_PRIVILEGE, 1, &deny, 0, none, only.len() as u32, only.as_ptr(), &mut out) == 0 { return None }
-+    let out = owned(out)?;
-+    let mut low = known(WinLowLabelSid)?;
-+    let label = TOKEN_MANDATORY_LABEL { Label: SID_AND_ATTRIBUTES { Sid: low.as_mut_ptr().cast(), Attributes: 0x20 } };
-+    let size = size_of::<TOKEN_MANDATORY_LABEL>() as u32 + GetLengthSid(low.as_mut_ptr().cast());
-+    if SetTokenInformation(raw(&out), TokenIntegrityLevel, (&raw const label).cast(), size) == 0 { return None }
-+    Some(out)
-+}
-+
-+/// The two tokens of a decoder: the one it is created with, limited to the
-+/// SID nothing is granted to, and the one its first thread loads it with,
-+/// limited to what the user has anyway (Windows lets a restricted process
-+/// borrow only another restricted token); `start` puts that one in the box.
-+unsafe fn tokens() -> Option<(OwnedHandle, OwnedHandle)> {
++/// This user's token without privileges and Administrator, at low integrity.
++unsafe fn weak_token() -> Option<OwnedHandle> {
 +    let mut mine = null_mut();
 +    if OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT, &mut mine) == 0 {
 +        return None;
 +    }
 +    let mine = owned(mine)?;
-+
-+    let mut nobody = known(WinNullSid)?;
-+    let shut = restrict(raw(&mine), &[SID_AND_ATTRIBUTES { Sid: nobody.as_mut_ptr().cast(), Attributes: 0 }])?;
-+
-+    let user = info(raw(&mine), TokenUser)?;
-+    let groups = info(raw(&mine), TokenGroups)?;
-+    let user = &*(user.as_ptr() as *const TOKEN_USER);
-+    let groups = &*(groups.as_ptr() as *const TOKEN_GROUPS);
-+    let mut restricted = known(WinRestrictedCodeSid)?;
-+    let mut same = vec![
-+        SID_AND_ATTRIBUTES { Sid: user.User.Sid, Attributes: 0 },
-+        SID_AND_ATTRIBUTES { Sid: restricted.as_mut_ptr().cast(), Attributes: 0 },
-+    ];
-+    // SAFETY of the slice: the system wrote that many entries.
-+    for g in std::slice::from_raw_parts(groups.Groups.as_ptr(), groups.GroupCount as usize) {
-+        // Enabled groups; not the integrity label, not deny-only ones.
-+        if g.Attributes & 0x4 != 0 && g.Attributes & 0x30 == 0 {
-+            same.push(SID_AND_ATTRIBUTES { Sid: g.Sid, Attributes: 0 });
-+        }
-+    }
-+    Some((shut, restrict(raw(&mine), &same)?))
++    let mut admins = [0u8; 68];
++    let mut n = admins.len() as u32;
++    if CreateWellKnownSid(WinBuiltinAdministratorsSid, null_mut(), admins.as_mut_ptr().cast(), &mut n) == 0 { return None }
++    let deny = SID_AND_ATTRIBUTES { Sid: admins.as_mut_ptr().cast(), Attributes: 0 };
++    let mut weak = null_mut();
++    let none: *const LUID_AND_ATTRIBUTES = null();
++    if CreateRestrictedToken(raw(&mine), DISABLE_MAX_PRIVILEGE, 1, &deny, 0, none, 0, null(), &mut weak) == 0 { return None }
++    let weak = owned(weak)?;
++    let mut low = [0u8; 68];
++    let mut n = low.len() as u32;
++    if CreateWellKnownSid(WinLowLabelSid, null_mut(), low.as_mut_ptr().cast(), &mut n) == 0 { return None }
++    let label = TOKEN_MANDATORY_LABEL { Label: SID_AND_ATTRIBUTES { Sid: low.as_mut_ptr().cast(), Attributes: 0x20 } };
++    let size = size_of::<TOKEN_MANDATORY_LABEL>() as u32 + GetLengthSid(low.as_mut_ptr().cast());
++    if SetTokenInformation(raw(&weak), TokenIntegrityLevel, (&raw const label).cast(), size) == 0 { return None }
++    Some(weak)
 +}
 +
-+/// `of`, inside the box, to be borrowed by a thread.
-+unsafe fn loader(of: &OwnedHandle, box_in: &SECURITY_CAPABILITIES) -> Option<OwnedHandle> {
-+    let mut boxed = null_mut();
-+    if CreateAppContainerToken(raw(of), box_in, &mut boxed) == 0 { return None }
-+    let boxed = owned(boxed)?;
-+    let mut load = null_mut();
-+    if DuplicateTokenEx(raw(&boxed), TOKEN_IMPERSONATE | TOKEN_QUERY, null(), SecurityImpersonation, TokenImpersonation, &mut load) == 0 {
-+        return None;
-+    }
-+    owned(load)
++/// The AppContainer the decoder lives in: with no capability it has no
++/// network and reads only what Windows opens to every package.
++const CONTAINER: &str = "RawFSManager.preview";
++
++fn container() -> Vec<u16> { CONTAINER.encode_utf16().chain([0]).collect() }
++
++/// Removes the AppContainer's profile (a folder and registry keys of the
++/// user). Called when the program closes, and when it opens in case it did not
++/// get to close last time. The next preview makes it again.
++pub fn cleanup() -> i32 {
++    // SAFETY: a name that ends in zero.
++    unsafe { DeleteAppContainerProfile(container().as_ptr()) }
 +}
 +
 +/// Why the last decoder could not start, or how it ended; for the test.
@@ -11114,21 +11029,21 @@ index 0000000..f0c1f9c
 +
 +struct Child { process: OwnedHandle, job: OwnedHandle, input: File, output: File }
 +
-+unsafe fn start(memory: u64, fonts: bool) -> Option<Child> {
++unsafe fn start(memory: u64) -> Option<Child> {
 +    let (input, in_child) = pipe(true)?;
 +    let (output, out_child) = pipe(false)?;
-+    let (token, wide) = tokens()?;
++    let token = weak_token()?;
 +    let mut exe: Vec<u16> = std::env::current_exe().ok()?.as_os_str().encode_wide().collect();
 +    exe.push(0);
-+    let mut line: Vec<u16> = format!("preview {FLAG} {}", if fonts { FONTS } else { "" }).encode_utf16().chain([0]).collect();
++    let mut line: Vec<u16> = "preview ".encode_utf16().chain(FLAG.encode_utf16()).chain([0]).collect();
 +
 +    // Only these two handles cross: the window holds open disks.
 +    let handles = [raw(&in_child), raw(&out_child)];
 +    let mut size = 0;
-+    // Windows starts nothing in a container it has no profile for. Creating it
-+    // fails when it is there already, and then the name alone gives the SID.
 +    let name = container();
 +    let mut sid: PSID = null_mut();
++    // Windows starts nothing in a container it has no profile for. Creating it
++    // fails from the second time on, and then the name alone gives the SID.
 +    let made_now = CreateAppContainerProfile(name.as_ptr(), name.as_ptr(), name.as_ptr(), null(), 0, &mut sid);
 +    let derived = if made_now >= 0 { 0 } else { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
 +    if derived < 0 {
@@ -11136,8 +11051,6 @@ index 0000000..f0c1f9c
 +        return None;
 +    }
 +    let box_in = SECURITY_CAPABILITIES { AppContainerSid: sid, Capabilities: null_mut(), CapabilityCount: 0, Reserved: 0 };
-+    let load = loader(&wide, &box_in);
-+    if load.is_none() { LAST_ERROR.store(GetLastError(), Relaxed); }
 +    InitializeProcThreadAttributeList(null_mut(), 2, 0, &mut size);
 +    let mut store = vec![0usize; size.div_ceil(size_of::<usize>())];
 +    let list: LPPROC_THREAD_ATTRIBUTE_LIST = store.as_mut_ptr().cast();
@@ -11166,17 +11079,13 @@ index 0000000..f0c1f9c
 +    FreeSid(sid);
 +    if !made { return None }
 +    let (process, thread) = (owned(pi.hProcess)?, owned(pi.hThread)?);
-+    let Some(load) = load else {
-+        TerminateProcess(raw(&process), 3);
-+        return None;
-+    };
 +    // Nothing runs before the limits are on.
 +    let held = [true, false].into_iter().find_map(|ui| {
 +        let job = cage(memory, ui)?;
 +        (AssignProcessToJobObject(raw(&job), raw(&process)) != 0).then_some(job)
 +    });
 +    match held {
-+        Some(job) if SetThreadToken(&raw(&thread), raw(&load)) != 0 && ResumeThread(raw(&thread)) != u32::MAX => Some(Child { process, job, input, output }),
++        Some(job) if ResumeThread(raw(&thread)) != u32::MAX => Some(Child { process, job, input, output }),
 +        _ => {
 +            TerminateProcess(raw(&process), 3);
 +            None
@@ -11195,7 +11104,7 @@ index 0000000..f0c1f9c
 +    let memory = budget().checked_sub(data.len() as u64)?;
 +    if memory < 32 << 20 || stale() { return None }
 +    // SAFETY: handles are owned and buffers outlive the calls.
-+    let Child { process, job, mut input, output } = unsafe { start(memory, preview_data::wants_fonts(&data))? };
++    let Child { process, job, mut input, output } = unsafe { start(memory)? };
 +    let writer = std::thread::Builder::new().spawn(move || { let _ = input.write_all(&data); }).ok()?;
 +    let reader = std::thread::Builder::new().spawn(move || {
 +        let mut got = Vec::new();
@@ -11319,10 +11228,10 @@ index 0e344ce..cb2a8f7 100644
  #[warn(missing_docs)]
 diff --git a/src/preview_data.rs b/src/preview_data.rs
 new file mode 100644
-index 0000000..d8df1ca
+index 0000000..07712da
 --- /dev/null
 +++ b/src/preview_data.rs
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,113 @@
 +//! What the preview shows of a file, apart from any window: which files are
 +//! pictures or text, and the form in which a decoded picture travels from the
 +//! decoder process to the window.
@@ -11369,8 +11278,6 @@ index 0000000..d8df1ca
 +    let text = head.strip_prefix(b"\xef\xbb\xbf").unwrap_or(head).trim_ascii_start();
 +    text.first() == Some(&b'<') && text.windows(4).any(|w| w == b"<svg")
 +}
-+
-+pub use own::{preload_fonts, wants_fonts};
 +
 +/// Fits `img` in `SIDE`, over a light and dark checkerboard where it is clear.
 +fn shrink(img: &own::Img) -> (u32, u32, Vec<u8>) {
