@@ -24,7 +24,7 @@ sudo mkfs.btrfs -q -L lbm -d raid1 -m raid1 /dev/mapper/v1 /dev/mapper/v2
 mkdir -p m && sudo mount /dev/mapper/v1 m && sudo mkdir m/sub && sudo cp demo/README.txt m/sub/ && sudo umount m
 sudo cryptsetup close v1 && sudo cryptsetup close v2
 mkdir -p big/Documents big/Videos
-for i in $(seq -w 1 240); do yes "video frame $i" | head -c 12582912 > big/Videos/clip-$i.mp4; done
+for i in $(seq -w 1 240); do { yes "video frame $i" 2>/dev/null || true; } | head -c 12582912 > big/Videos/clip-$i.mp4; done
 mke2fs -q -t ext4 -d big -E root_owner=0:0 -L media "$out/media.img" 3600M
 xz -dc "$here/apfs-snap.img.xz" > "$out/mac-disk.img"
 # Files deleted from a copy of the demo disk, for the recovery window.
