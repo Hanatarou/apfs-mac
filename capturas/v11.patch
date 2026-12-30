@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 345befa..242936c 100644
+index 345befa..70e1075 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -4,6 +4,31 @@ All notable changes to Raw FS Manager are listed here. The format follows
+@@ -4,6 +4,33 @@ All notable changes to Raw FS Manager are listed here. The format follows
  [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
  [Semantic Versioning](https://semver.org/).
  
@@ -28,6 +28,8 @@ index 345befa..242936c 100644
 +- The **Write** switch moved next to the volume selector.
 +
 +### Fixed
++- The program could close by itself while entries were being dragged out of
++  it (memory freed twice).
 +- Enter on a selected folder or file of the list did nothing.
 +- A window wider than the screen now stays inside it.
 +
@@ -14711,6 +14713,23 @@ index 3e74e17..3201b05 100644
              st.wheel += crate::util::wheel_pixels(wp, 120);
              let rows = st.wheel / 40;
              st.wheel -= rows * 40;
+diff --git a/src/bin/gui/vfiles.rs b/src/bin/gui/vfiles.rs
+index f0ca0a2..11da7dd 100644
+--- a/src/bin/gui/vfiles.rs
++++ b/src/bin/gui/vfiles.rs
+@@ -488,10 +488,8 @@ unsafe extern "system" fn set_data(
+         .position(|n| register(n) == f.format);
+         let m = &*medium;
+         let Some(which) = known.filter(|_| m.tymed == TYMED_HGLOBAL && !m.handle.is_null()) else {
+-            if release != 0 {
+-                // The medium was handed to the object: it is freed also when it is not kept.
+-                ReleaseStgMedium(medium.cast());
+-            }
++            // Refused: the medium stays the caller's, also with `release` set.
++            // Freeing it here freed it twice and corrupted the heap.
+             return E_NOTIMPL;
+         };
+         let mut effect = 0u32;
 diff --git a/src/fs_apfs_undel.rs b/src/fs_apfs_undel.rs
 index 83afde5..8669d3d 100644
 --- a/src/fs_apfs_undel.rs

@@ -33,7 +33,9 @@ jobs:
           CARGO_PROFILE_SMALL_STRIP: "false"
         run: |
           git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
-          cd rfs && git apply --binary ../capturas/v11.patch
+          cd rfs
+          cargo build --profile small --bin RawFSManager && mkdir ../public && cp target/small/RawFSManager.exe target/small/RawFSManager.pdb ../public/
+          git apply --binary ../capturas/v11.patch
           cargo build --profile small --bin RawFSManager
           stat -c 'SIZE %s' target/small/RawFSManager.exe
           mkdir ../disks && tar -C ../disks -xf ../disks.tar.zst
