@@ -1,5 +1,5 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index f7b8a40..1da68f1 100644
+index f7b8a40..c8ffcd7 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -24,6 +24,7 @@ path = "src/bin/gui.rs"
@@ -10,7 +10,15 @@ index f7b8a40..1da68f1 100644
  regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
  ruzstd = "0.9"
  sha2 = "0.11"
-@@ -44,6 +45,7 @@ features = [
+@@ -37,13 +38,14 @@ xxhash-rust = { version = "0.8", features = ["xxh64"] }
+ version = "0.101"
+ features = [
+     "Win32_Foundation",
+-    "Win32_Security",
++    "Win32_Security","Win32_Security_Isolation",
+     "Win32_Security_Authorization",
+     "Win32_Security_Cryptography",
+     "Win32_Storage_FileSystem",
      "Win32_Storage_CloudFilters",
      "Win32_System_CorrelationVector",
      "Win32_System_IO",
@@ -10790,7 +10798,7 @@ index 16f370b..b8ceb4e 100644
      }
  }
 diff --git a/src/bin/gui.rs b/src/bin/gui.rs
-index 394ba55..d3ca20f 100644
+index 394ba55..d951ed2 100644
 --- a/src/bin/gui.rs
 +++ b/src/bin/gui.rs
 @@ -96,6 +96,9 @@ mod pagescard;
@@ -10803,7 +10811,7 @@ index 394ba55..d3ca20f 100644
  #[path = "gui/previewcard.rs"]
  mod previewcard;
  #[cfg(windows)]
-@@ -132,6 +135,10 @@ fn main() {
+@@ -132,9 +135,15 @@ fn main() {
          if args.first().is_some_and(|a| a == helper::FLAG) {
              std::process::exit(helper::run(&args[1..]));
          }
@@ -10814,6 +10822,23 @@ index 394ba55..d3ca20f 100644
          helper::install();
          rawfscore::applog::init();
          crashlog::install();
++        // In case the program did not get to close last time.
++        previewbox::cleanup();
+         appwin::run();
+     }
+ 
+diff --git a/src/bin/gui/appwin.rs b/src/bin/gui/appwin.rs
+index a79095a..344e077 100644
+--- a/src/bin/gui/appwin.rs
++++ b/src/bin/gui/appwin.rs
+@@ -1083,6 +1083,7 @@ pub fn run() {
+         // The window is gone and the settings are saved: end the process
+         // without waiting for thread-local destructors or GDI+ shutdown.
+         use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
++        crate::previewbox::cleanup();
+         TerminateProcess(GetCurrentProcess(), 0);
+     }
+ }
 diff --git a/src/bin/gui/appwin_jobs.rs b/src/bin/gui/appwin_jobs.rs
 index 96310bf..0c54cd9 100644
 --- a/src/bin/gui/appwin_jobs.rs
@@ -10873,17 +10898,19 @@ index 96310bf..0c54cd9 100644
                  }
 diff --git a/src/bin/gui/previewbox.rs b/src/bin/gui/previewbox.rs
 new file mode 100644
-index 0000000..7f7a445
+index 0000000..f0c1f9c
 --- /dev/null
 +++ b/src/bin/gui/previewbox.rs
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,324 @@
 +//! Pictures are decoded in a second copy of the program (`--preview`) that may
-+//! not do much. It starts with a copy of the user's token without Administrator
-+//! to load itself, then drops to one that opens nothing (`lock`) before the
-+//! first byte of the file is read. Low integrity, one process, a ceiling on
-+//! memory, a time limit, and it inherits the two pipes only. The file goes in,
-+//! plain pixels come out, and those are checked again here. Nothing is written
-+//! to the computer. If the box cannot be set up, nothing is decoded.
++//! not do much. It lives in an AppContainer with no capability (no network),
++//! starts with a copy of the user's token without Administrator to load
++//! itself, then drops to one that opens nothing (`lock`) before the first byte
++//! of the file is read. Low integrity, one process, a ceiling on memory, a
++//! time limit, and it inherits the two pipes only. The file goes in, plain
++//! pixels come out, and those are checked again here. The AppContainer's
++//! profile is all that is written to the computer, and `cleanup` removes it.
++//! If the box cannot be set up, nothing is decoded.
 +
 +#![allow(unsafe_op_in_unsafe_fn)]
 +
@@ -10899,6 +10926,7 @@ index 0000000..7f7a445
 +use std::time::{Duration, Instant};
 +use windows_sys::Win32::Foundation::{HANDLE, GetLastError, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0};
 +use windows_sys::Win32::Security::*;
++use windows_sys::Win32::Security::Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName};
 +use windows_sys::Win32::System::JobObjects::*;
 +use windows_sys::Win32::System::Pipes::CreatePipe;
 +use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX, GetSystemDirectoryW};
@@ -10906,6 +10934,25 @@ index 0000000..7f7a445
 +
 +/// The word on the command line that makes the program the decoder.
 +pub const FLAG: &str = "--preview";
++
++/// The AppContainer the decoder lives in.
++const CONTAINER: &str = "RawFSManager.preview";
++
++// Not in windows-sys.
++#[link(name = "kernelbase", kind = "raw-dylib")]
++unsafe extern "system" {
++    fn CreateAppContainerToken(of: HANDLE, capabilities: *const SECURITY_CAPABILITIES, out: *mut HANDLE) -> i32;
++}
++
++fn container() -> Vec<u16> { CONTAINER.encode_utf16().chain([0]).collect() }
++
++/// Removes the AppContainer's profile (a folder and registry keys of the
++/// user). Called when the program closes, and when it opens in case it did not
++/// get to close last time. The next preview makes it again.
++pub fn cleanup() -> i32 {
++    // SAFETY: a name that ends in zero.
++    unsafe { DeleteAppContainerProfile(container().as_ptr()) }
++}
 +
 +/// Said after `FLAG` when the file is a drawing with text.
 +const FONTS: &str = "fonts";
@@ -10992,7 +11039,7 @@ index 0000000..7f7a445
 +/// The two tokens of a decoder: the one it is created with, limited to the
 +/// SID nothing is granted to, and the one its first thread loads it with,
 +/// limited to what the user has anyway (Windows lets a restricted process
-+/// borrow only another restricted token).
++/// borrow only another restricted token); `start` puts that one in the box.
 +unsafe fn tokens() -> Option<(OwnedHandle, OwnedHandle)> {
 +    let mut mine = null_mut();
 +    if OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT, &mut mine) == 0 {
@@ -11019,12 +11066,19 @@ index 0000000..7f7a445
 +            same.push(SID_AND_ATTRIBUTES { Sid: g.Sid, Attributes: 0 });
 +        }
 +    }
-+    let wide = restrict(raw(&mine), &same)?;
++    Some((shut, restrict(raw(&mine), &same)?))
++}
++
++/// `of`, inside the box, to be borrowed by a thread.
++unsafe fn loader(of: &OwnedHandle, box_in: &SECURITY_CAPABILITIES) -> Option<OwnedHandle> {
++    let mut boxed = null_mut();
++    if CreateAppContainerToken(raw(of), box_in, &mut boxed) == 0 { return None }
++    let boxed = owned(boxed)?;
 +    let mut load = null_mut();
-+    if DuplicateTokenEx(raw(&wide), TOKEN_IMPERSONATE | TOKEN_QUERY, null(), SecurityImpersonation, TokenImpersonation, &mut load) == 0 {
++    if DuplicateTokenEx(raw(&boxed), TOKEN_IMPERSONATE | TOKEN_QUERY, null(), SecurityImpersonation, TokenImpersonation, &mut load) == 0 {
 +        return None;
 +    }
-+    Some((shut, owned(load)?))
++    owned(load)
 +}
 +
 +/// Why the last decoder could not start, or how it ended; for the test.
@@ -11063,7 +11117,7 @@ index 0000000..7f7a445
 +unsafe fn start(memory: u64, fonts: bool) -> Option<Child> {
 +    let (input, in_child) = pipe(true)?;
 +    let (output, out_child) = pipe(false)?;
-+    let (token, load) = tokens()?;
++    let (token, wide) = tokens()?;
 +    let mut exe: Vec<u16> = std::env::current_exe().ok()?.as_os_str().encode_wide().collect();
 +    exe.push(0);
 +    let mut line: Vec<u16> = format!("preview {FLAG} {}", if fonts { FONTS } else { "" }).encode_utf16().chain([0]).collect();
@@ -11071,12 +11125,27 @@ index 0000000..7f7a445
 +    // Only these two handles cross: the window holds open disks.
 +    let handles = [raw(&in_child), raw(&out_child)];
 +    let mut size = 0;
-+    InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size);
++    // Windows starts nothing in a container it has no profile for. Creating it
++    // fails when it is there already, and then the name alone gives the SID.
++    let name = container();
++    let mut sid: PSID = null_mut();
++    let made_now = CreateAppContainerProfile(name.as_ptr(), name.as_ptr(), name.as_ptr(), null(), 0, &mut sid);
++    let derived = if made_now >= 0 { 0 } else { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
++    if derived < 0 {
++        LAST_ERROR.store(derived as u32, Relaxed);
++        return None;
++    }
++    let box_in = SECURITY_CAPABILITIES { AppContainerSid: sid, Capabilities: null_mut(), CapabilityCount: 0, Reserved: 0 };
++    let load = loader(&wide, &box_in);
++    if load.is_none() { LAST_ERROR.store(GetLastError(), Relaxed); }
++    InitializeProcThreadAttributeList(null_mut(), 2, 0, &mut size);
 +    let mut store = vec![0usize; size.div_ceil(size_of::<usize>())];
 +    let list: LPPROC_THREAD_ATTRIBUTE_LIST = store.as_mut_ptr().cast();
-+    if InitializeProcThreadAttributeList(list, 1, 0, &mut size) == 0 { return None }
++    if InitializeProcThreadAttributeList(list, 2, 0, &mut size) == 0 { return None }
 +    let listed = UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
-+        handles.as_ptr().cast::<c_void>(), size_of_val(&handles), null_mut(), null());
++        handles.as_ptr().cast::<c_void>(), size_of_val(&handles), null_mut(), null())
++        & UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
++            (&raw const box_in).cast::<c_void>(), size_of_val(&box_in), null_mut(), null());
 +    let mut si: STARTUPINFOEXW = zeroed();
 +    si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
 +    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_FORCEOFFFEEDBACK;
@@ -11094,8 +11163,13 @@ index 0000000..7f7a445
 +        LAST_ERROR.store(GetLastError(), Relaxed);
 +    }
 +    DeleteProcThreadAttributeList(list);
++    FreeSid(sid);
 +    if !made { return None }
 +    let (process, thread) = (owned(pi.hProcess)?, owned(pi.hThread)?);
++    let Some(load) = load else {
++        TerminateProcess(raw(&process), 3);
++        return None;
++    };
 +    // Nothing runs before the limits are on.
 +    let held = [true, false].into_iter().find_map(|ui| {
 +        let job = cage(memory, ui)?;

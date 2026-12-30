@@ -121,6 +121,24 @@ fn probe(mode: &str) -> i32 {
     0
 }
 
+/// What of the profile is on the computer: its folder, its registry keys.
+fn left() -> (bool, bool) {
+    let folder = std::env::var("LOCALAPPDATA").map_or(false, |l| std::path::Path::new(&l).join("Packages\\rawfsmanager.preview").exists());
+    let keys = std::process::Command::new("reg")
+        .args(["query", "HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppContainer", "/s", "/f", "rawfsmanager.preview"])
+        .output().map_or(false, |o| o.status.success());
+    (folder, keys)
+}
+
+fn removed() -> bool {
+    let began = Instant::now();
+    let code = previewbox::cleanup();
+    let ms = began.elapsed().as_millis();
+    let now = left();
+    println!("  cleanup {code:#x} in {ms} ms, folder {}, keys {}", now.0, now.1);
+    code >= 0 && now == (false, false)
+}
+
 fn set(name: &str, value: &str) {
     // SAFETY: the program has one thread when this is called.
     unsafe { std::env::set_var(name, value) };
@@ -166,6 +184,7 @@ fn main() {
 
     // With another program as the decoder, only the pictures can be tried.
     if std::env::var_os("PROBE_EXE").is_some() {
+        check(removed(), "the profile is gone after cleanup".into());
         println!("{failed} failed");
         std::process::exit(i32::from(failed != 0));
     }
@@ -194,12 +213,7 @@ fn main() {
         // Asking about a handle that is not there ends a boxed process with
         // STATUS_INVALID_HANDLE: the file did not cross.
         let held = got.is_some_and(|p| p.bgrx.first() == Some(&1)) || (i == 5 && code == 0xc000_0008);
-        // The token does not close the network: said, not counted.
-        if i == 7 || i == 8 {
-            println!("{} {name} (decoder ended with {code:#x})", if held { "PASS" } else { "OPEN" });
-        } else {
-            check(held, format!("{name} (decoder ended with {code:#x})"));
-        }
+        check(held, format!("{name} (decoder ended with {code:#x})"));
     }
 
     for (mode, what, most) in [("crash", "a crashing decoder gives nothing", 5), ("flood", "too much output is refused", 15), ("sleep", "a hung decoder is ended at the time limit", 12)] {
@@ -221,6 +235,13 @@ fn main() {
     let list = std::process::Command::new("tasklist").args(["/fi", "imagename eq probe.exe", "/fo", "csv", "/nh"]).output().unwrap();
     let alive = String::from_utf8_lossy(&list.stdout).matches("probe.exe").count();
     check(alive == 1, format!("no decoder left running ({alive} process)"));
+    set("PROBE", "");
+    check(left() != (false, false), format!("(control) the profile is there while in use {:?}", left()));
+    check(removed(), "the profile is gone after cleanup".into());
+    let began = Instant::now();
+    let again = previewbox::decode(std::fs::read(&files[0]).unwrap(), &|| false);
+    check(again.is_some(), format!("a preview works again after cleanup ({} ms)", began.elapsed().as_millis()));
+    check(removed(), "and is removed again".into());
     println!("{failed} failed");
     std::process::exit(i32::from(failed != 0));
 }

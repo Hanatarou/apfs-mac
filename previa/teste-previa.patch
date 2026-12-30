@@ -1,6 +1,6 @@
 diff --git a/teste-previa/Cargo.toml b/teste-previa/Cargo.toml
 new file mode 100644
-index 0000000..9b2d0a2
+index 0000000..d6fc23d
 --- /dev/null
 +++ b/teste-previa/Cargo.toml
 @@ -0,0 +1,25 @@
@@ -18,7 +18,7 @@ index 0000000..9b2d0a2
 +own={path="../crates/own"}
 +[dependencies.windows-sys]
 +version="0.101"
-+features=["Win32_Foundation","Win32_Security","Win32_System_JobObjects","Win32_System_Pipes","Win32_System_SystemInformation","Win32_System_Threading","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_Shell","Win32_UI_Input_KeyboardAndMouse","Win32_System_LibraryLoader"]
++features=["Win32_Foundation","Win32_Security","Win32_Security_Isolation","Win32_System_JobObjects","Win32_System_Pipes","Win32_System_SystemInformation","Win32_System_Threading","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_Shell","Win32_UI_Input_KeyboardAndMouse","Win32_System_LibraryLoader"]
 +[profile.release]
 +panic="abort"
 +strip=true
@@ -41,10 +41,10 @@ index 0000000..2e534df
 +pub mod preview_data;
 diff --git a/teste-previa/src/main.rs b/teste-previa/src/main.rs
 new file mode 100644
-index 0000000..d85a7ca
+index 0000000..be46706
 --- /dev/null
 +++ b/teste-previa/src/main.rs
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,154 @@
 +//! A window to try the preview alone: drop files on it, or give them on the
 +//! command line; arrows change file. The title says what happened and how long
 +//! it took.
@@ -189,11 +189,13 @@ index 0000000..d85a7ca
 +            CW_USEDEFAULT, CW_USEDEFAULT, 900, 700, null_mut(), null_mut(), wc.hInstance, null());
 +        DragAcceptFiles(hwnd, 1);
 +        STATE.with_borrow_mut(|s| s.files = args.into_iter().map(PathBuf::from).collect());
++        previewbox::cleanup();
 +        load(hwnd);
 +        let mut m: MSG = std::mem::zeroed();
 +        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
 +            TranslateMessage(&m);
 +            DispatchMessageW(&m);
 +        }
++        previewbox::cleanup();
 +    }
 +}

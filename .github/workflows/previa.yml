@@ -63,13 +63,6 @@ jobs:
           "%USERPROFILE%\Downloads\portatil\probe.exe" previa\samples
           if errorlevel 1 set BAD=1
           exit /b %BAD%
-      - name: Nothing left on the computer
-        if: always()
-        shell: pwsh
-        run: |
-          $p = Join-Path $env:LOCALAPPDATA 'Packages\rawfsmanager.preview'
-          if (Test-Path $p) { throw "left behind: $p" }
-          "no profile folder"
       - name: The test window
         if: always()
         shell: pwsh
@@ -87,3 +80,37 @@ jobs:
             Stop-Process -Id $p.Id -Force
           }
           if ($failed) { throw "$failed files did not open as pictures" }
+      - name: Nothing left after the windows open, close and are killed
+        if: always()
+        shell: pwsh
+        run: |
+          $key = 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer'
+          function Left {
+            $f = Test-Path (Join-Path $env:LOCALAPPDATA 'Packages\rawfsmanager.preview')
+            reg query $key /s /f rawfsmanager.preview *> $null
+            "folder=$f keys=$($LASTEXITCODE -eq 0)"
+          }
+          $bad = 0
+          function Want($what, $value) {
+            $now = Left
+            Write-Host "TRACE $what -> $now"
+            if ($now -ne $value) { $script:bad++ }
+          }
+          $png = (Resolve-Path previa/samples/a.png).Path
+          $view = (Resolve-Path rfs/teste-previa/target/release/previa.exe).Path
+          $real = (Resolve-Path rfs/target/small/RawFSManager.exe).Path
+          $p = Start-Process $view -ArgumentList "`"$png`"" -PassThru; Start-Sleep 4
+          Want 'test window open' 'folder=True keys=True'
+          $null = $p.CloseMainWindow(); Start-Sleep 3
+          Want 'test window closed' 'folder=False keys=False'
+          $p = Start-Process $view -ArgumentList "`"$png`"" -PassThru; Start-Sleep 4
+          Stop-Process -Id $p.Id -Force; Start-Sleep 2
+          Want 'test window killed' 'folder=True keys=True'
+          $p = Start-Process $real -PassThru; Start-Sleep 8
+          Want 'RawFSManager opened afterwards' 'folder=False keys=False'
+          $p.Refresh(); $null = $p.CloseMainWindow(); Start-Sleep 5
+          Write-Host "TRACE RawFSManager exited: $($p.HasExited)"
+          Want 'RawFSManager closed' 'folder=False keys=False'
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if ($bad) { exit 1 }
+          exit 0
