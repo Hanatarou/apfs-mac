@@ -34,14 +34,24 @@ jobs:
           cp -r previa/probe rfs/probe
           cd rfs/probe && cargo build --release
           ./target/release/probe.exe ../../previa/samples
-      - name: The same without Administrator rights
+      - name: Portable, in a folder of the user, without Administrator rights
+        if: always()
         continue-on-error: true
         shell: cmd
         run: |
-          echo "%CD%\rfs\probe\target\release\probe.exe" "%CD%\previa\samples" ^> "%CD%\plain.txt" 2^>^&1 > plain.cmd
+          mkdir "%USERPROFILE%\Downloads\portatil"
+          copy rfs\probe\target\release\probe.exe "%USERPROFILE%\Downloads\portatil\"
+          icacls "%USERPROFILE%\Downloads\portatil\probe.exe"
+          echo "%USERPROFILE%\Downloads\portatil\probe.exe" "%CD%\previa\samples" ^> "%CD%\plain.txt" 2^>^&1 > plain.cmd
           runas /trustlevel:0x20000 "cmd /c \"%CD%\plain.cmd\""
-          powershell -Command "Start-Sleep 120; Get-Content plain.txt"
+          powershell -Command "Start-Sleep 90; Get-Content plain.txt"
+      - name: Portable, in a folder of the user, as Administrator
+        if: always()
+        shell: cmd
+        run: |
+          "%USERPROFILE%\Downloads\portatil\probe.exe" previa\samples
       - name: The test window
+        if: always()
         shell: pwsh
         run: |
           cd rfs/teste-previa

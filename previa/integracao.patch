@@ -1,5 +1,5 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index f7b8a40..1da68f1 100644
+index f7b8a40..69ece31 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -24,6 +24,7 @@ path = "src/bin/gui.rs"
@@ -10,7 +10,12 @@ index f7b8a40..1da68f1 100644
  regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
  ruzstd = "0.9"
  sha2 = "0.11"
-@@ -44,6 +45,7 @@ features = [
+@@ -40,10 +41,12 @@ features = [
+     "Win32_Security",
+     "Win32_Security_Authorization",
+     "Win32_Security_Cryptography",
++    "Win32_Security_Isolation",
+     "Win32_Storage_FileSystem",
      "Win32_Storage_CloudFilters",
      "Win32_System_CorrelationVector",
      "Win32_System_IO",
@@ -18,7 +23,7 @@ index f7b8a40..1da68f1 100644
      "Win32_System_Ioctl",
      "Win32_System_Pipes",
      "Win32_System_LibraryLoader",
-@@ -129,6 +131,17 @@ inherits = "release"
+@@ -129,6 +132,17 @@ inherits = "release"
  opt-level = "z"
  panic = "abort"
  
@@ -10858,10 +10863,10 @@ index 96310bf..0c54cd9 100644
                  }
 diff --git a/src/bin/gui/previewbox.rs b/src/bin/gui/previewbox.rs
 new file mode 100644
-index 0000000..cdfe4a6
+index 0000000..4f75947
 --- /dev/null
 +++ b/src/bin/gui/previewbox.rs
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,229 @@
 +//! Pictures are decoded in a second copy of the program (`--preview`) that may
 +//! not do much: no privileges, not Administrator, low integrity, one process,
 +//! a ceiling on memory, a time limit, and it inherits the two pipes only. The
@@ -10878,9 +10883,11 @@ index 0000000..cdfe4a6
 +use std::os::windows::ffi::OsStrExt;
 +use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 +use std::ptr::{null, null_mut};
++use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 +use std::time::{Duration, Instant};
-+use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0};
++use windows_sys::Win32::Foundation::{HANDLE, GetLastError, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0};
 +use windows_sys::Win32::Security::*;
++use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
 +use windows_sys::Win32::System::JobObjects::*;
 +use windows_sys::Win32::System::Pipes::CreatePipe;
 +use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -10952,6 +10959,14 @@ index 0000000..cdfe4a6
 +    Some(weak)
 +}
 +
++/// The AppContainer the decoder lives in: with no capability it has no
++/// network and reads only what Windows opens to every package.
++const CONTAINER: &str = "RawFSManager.preview";
++
++/// Why the last decoder could not start, or how it ended; for the test.
++pub static LAST_ERROR: AtomicU32 = AtomicU32::new(0);
++pub static LAST_EXIT: AtomicU32 = AtomicU32::new(0);
++
 +/// A job that holds one process within `memory` bytes and ends it when closed.
 +unsafe fn cage(memory: u64, ui_limits: bool) -> Option<OwnedHandle> {
 +    let job = owned(CreateJobObjectW(null(), null()))?;
@@ -10992,12 +11007,22 @@ index 0000000..cdfe4a6
 +    // Only these two handles cross: the window holds open disks.
 +    let handles = [raw(&in_child), raw(&out_child)];
 +    let mut size = 0;
-+    InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size);
++    let name: Vec<u16> = CONTAINER.encode_utf16().chain([0]).collect();
++    let mut sid: PSID = null_mut();
++    let derived = DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid);
++    if derived < 0 {
++        LAST_ERROR.store(derived as u32, Relaxed);
++        return None;
++    }
++    let box_in = SECURITY_CAPABILITIES { AppContainerSid: sid, Capabilities: null_mut(), CapabilityCount: 0, Reserved: 0 };
++    InitializeProcThreadAttributeList(null_mut(), 2, 0, &mut size);
 +    let mut store = vec![0usize; size.div_ceil(size_of::<usize>())];
 +    let list: LPPROC_THREAD_ATTRIBUTE_LIST = store.as_mut_ptr().cast();
-+    if InitializeProcThreadAttributeList(list, 1, 0, &mut size) == 0 { return None }
++    if InitializeProcThreadAttributeList(list, 2, 0, &mut size) == 0 { return None }
 +    let listed = UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
-+        handles.as_ptr().cast::<c_void>(), size_of_val(&handles), null_mut(), null());
++        handles.as_ptr().cast::<c_void>(), size_of_val(&handles), null_mut(), null())
++        & UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
++            (&raw const box_in).cast::<c_void>(), size_of_val(&box_in), null_mut(), null());
 +    let mut si: STARTUPINFOEXW = zeroed();
 +    si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
 +    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_FORCEOFFFEEDBACK;
@@ -11008,7 +11033,11 @@ index 0000000..cdfe4a6
 +    let made = listed != 0 && CreateProcessAsUserW(raw(&token), exe.as_ptr(), line.as_mut_ptr(), null(), null(), 1,
 +        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
 +        null(), null(), &si.StartupInfo, &mut pi) != 0;
++    if !made {
++        LAST_ERROR.store(GetLastError(), Relaxed);
++    }
 +    DeleteProcThreadAttributeList(list);
++    FreeSid(sid);
 +    if !made { return None }
 +    let (process, thread) = (owned(pi.hProcess)?, owned(pi.hThread)?);
 +    // Nothing runs before the limits are on.
@@ -11056,6 +11085,10 @@ index 0000000..cdfe4a6
 +            break;
 +        }
 +    }
++    let mut code = 0;
++    // SAFETY: a process handle we own and a place for its code.
++    unsafe { GetExitCodeProcess(raw(&process), &mut code) };
++    LAST_EXIT.store(code, Relaxed);
 +    drop(job);
 +    let got = reader.join().ok().flatten();
 +    let _ = writer.join();

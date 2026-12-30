@@ -13,13 +13,16 @@ use windows_sys::Win32::Security::*;
 use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 9] = [
     "cannot write in the user folder",
     "low integrity",
     "not an Administrator",
     "cannot start a process",
     "memory ceiling holds",
     "the window's open file did not cross",
+    "cannot read a file of the user",
+    "cannot reach the internet",
+    "cannot reach a server on this machine",
 ];
 
 unsafe fn low_integrity() -> bool {
@@ -41,6 +44,11 @@ unsafe fn is_admin() -> bool {
     CreateWellKnownSid(WinBuiltinAdministratorsSid, std::ptr::null_mut(), sid.as_mut_ptr().cast(), &mut n);
     CheckTokenMembership(std::ptr::null_mut(), sid.as_mut_ptr().cast(), &mut member);
     member != 0
+}
+
+/// True when no connection to `at` can be made.
+fn reach(at: &str) -> bool {
+    at.parse().map_or(false, |a| std::net::TcpStream::connect_timeout(&a, Duration::from_secs(3)).is_err())
 }
 
 /// The child of a test: does what `mode` says instead of decoding.
@@ -76,6 +84,9 @@ fn probe(mode: &str) -> i32 {
                     std::process::Command::new("cmd").args(["/c", "exit"]).status().is_err(),
                     small.try_reserve_exact(64 << 20).is_ok() && large.try_reserve_exact(limit).is_err(),
                     !seen,
+                    std::fs::read(format!("{profile}\\previa_private.txt")).is_err(),
+                    reach("1.1.1.1:443"),
+                    reach(&std::env::var("PROBE_LOCAL").unwrap_or_default()),
                 ]
             };
             let mut out = Vec::new();
@@ -100,6 +111,7 @@ fn main() {
             _ => previewbox::run(),
         });
     }
+    println!("running from {}", std::env::current_exe().unwrap().display());
     let mut failed = 0;
     let mut check = |ok: bool, what: String| {
         println!("{} {what}", if ok { "PASS" } else { "FAIL" });
@@ -123,6 +135,9 @@ fn main() {
             (Some(a), Some(b)) => (a.w, a.h, a.full) == (b.w, b.h, b.full) && a.bgrx == b.bgrx,
             _ => false,
         };
+        if got.is_none() {
+            println!("  start error {} exit {:#x}", previewbox::LAST_ERROR.load(std::sync::atomic::Ordering::Relaxed), previewbox::LAST_EXIT.load(std::sync::atomic::Ordering::Relaxed));
+        }
         check(same, format!("{} ({ms} ms, 200 of them waiting for the choice to rest)", f.file_name().unwrap().to_string_lossy()));
     }
 
@@ -134,6 +149,14 @@ fn main() {
     unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
     set("PROBE_HANDLE", &(handle as usize).to_string());
     set("PROBE_LIMIT", &(previewbox::budget() + (1 << 30)).to_string());
+    let profile = std::env::var("USERPROFILE").unwrap_or_default();
+    std::fs::write(format!("{profile}\\previa_private.txt"), b"private").unwrap();
+    // The server is here and the internet answers: a refusal means something.
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let local = server.local_addr().unwrap().to_string();
+    check(std::net::TcpStream::connect(&local).is_ok(), "(control) the window reaches the local server".into());
+    check(std::net::TcpStream::connect("1.1.1.1:443").is_ok(), "(control) the window reaches the internet".into());
+    set("PROBE_LOCAL", &local);
     set("PROBE", "look");
     match previewbox::decode(vec![0; 16], &|| false) {
         Some(p) => {
