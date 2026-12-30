@@ -4450,10 +4450,10 @@ index 0000000..285b84f
 +}
 diff --git a/crates/own/src/lib.rs b/crates/own/src/lib.rs
 new file mode 100644
-index 0000000..d95d160
+index 0000000..e8beb7c
 --- /dev/null
 +++ b/crates/own/src/lib.rs
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,42 @@
 +//! Image decoders for the preview. Input is hostile: every read is checked,
 +//! sizes are capped before allocating, and nothing may panic.
 +use own_codecs::base;
@@ -4462,15 +4462,30 @@ index 0000000..d95d160
 +
 +pub fn decode(d: &[u8]) -> Option<Img> {
 +    // A drawing starts with text or a gzip header, never with a raster magic.
-+    if matches!(d.first(), Some(b'<' | b' ' | b'\t' | b'\r' | b'\n' | 0xef | 0x1f)) && svg::is_svg(d) { return svg::render(d, None, &|_| None, &system_fonts(d)) }
++    if matches!(d.first(), Some(b'<' | b' ' | b'\t' | b'\r' | b'\n' | 0xef | 0x1f)) && svg::is_svg(d) { return match FONTS.get() { Some(f) => svg::render(d, None, &|_| None, f), None => svg::render(d, None, &|_| None, &system_fonts(d)) } }
 +    own_codecs::decode(d)
 +}
 +
 +/// A few Windows fonts, read only for a drawing that has text. Hosts that
 +/// want more families call `svg::render` with their own set.
 +fn system_fonts(d: &[u8]) -> svg::Fonts {
++    if wants_fonts(d) { read_fonts() } else { svg::Fonts::default() }
++}
++
++static FONTS: std::sync::OnceLock<svg::Fonts> = std::sync::OnceLock::new();
++
++/// True when drawing `d` may need the system's fonts.
++pub fn wants_fonts(d: &[u8]) -> bool {
++    d.starts_with(&[0x1f, 0x8b]) || (matches!(d.first(), Some(b'<' | b' ' | b'\t' | b'\r' | b'\n' | 0xef)) && d.windows(5).any(|w| w == b"<text"))
++}
++
++/// Reads the fonts now, for a process that will not be able to later.
++pub fn preload_fonts() {
++    FONTS.get_or_init(read_fonts);
++}
++
++fn read_fonts() -> svg::Fonts {
 +    let mut fonts = svg::Fonts::default();
-+    if !d.windows(5).any(|w| w == b"<text") && !d.starts_with(&[0x1f, 0x8b]) { return fonts }
 +    let Some(windows) = std::env::var_os("WINDIR") else { return fonts };
 +    let Ok(mut dir) = windows.into_string() else { return fonts };
 +    dir.push_str("\\Fonts\\");
@@ -10858,10 +10873,10 @@ index 96310bf..0c54cd9 100644
                  }
 diff --git a/src/bin/gui/previewbox.rs b/src/bin/gui/previewbox.rs
 new file mode 100644
-index 0000000..eb0a67a
+index 0000000..7f7a445
 --- /dev/null
 +++ b/src/bin/gui/previewbox.rs
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,275 @@
 +//! Pictures are decoded in a second copy of the program (`--preview`) that may
 +//! not do much. It starts with a copy of the user's token without Administrator
 +//! to load itself, then drops to one that opens nothing (`lock`) before the
@@ -10892,6 +10907,9 @@ index 0000000..eb0a67a
 +/// The word on the command line that makes the program the decoder.
 +pub const FLAG: &str = "--preview";
 +
++/// Said after `FLAG` when the file is a drawing with text.
++const FONTS: &str = "fonts";
++
 +/// Time a decoder has, from start to the last byte.
 +const TIME: Duration = Duration::from_secs(10);
 +/// How long the choice has to rest before a decoder is started: going through
@@ -10913,6 +10931,8 @@ index 0000000..eb0a67a
 +
 +/// The decoder process: the file comes on standard input until it closes.
 +pub fn run() -> i32 {
++    // What must be read from the disk is read before the box is locked.
++    if std::env::args().any(|a| a == FONTS) { preview_data::preload_fonts() }
 +    if !lock() { return 3 }
 +    let mut data = Vec::new();
 +    if std::io::stdin().lock().read_to_end(&mut data).is_err() { return 2 }
@@ -11040,13 +11060,13 @@ index 0000000..eb0a67a
 +
 +struct Child { process: OwnedHandle, job: OwnedHandle, input: File, output: File }
 +
-+unsafe fn start(memory: u64) -> Option<Child> {
++unsafe fn start(memory: u64, fonts: bool) -> Option<Child> {
 +    let (input, in_child) = pipe(true)?;
 +    let (output, out_child) = pipe(false)?;
 +    let (token, load) = tokens()?;
 +    let mut exe: Vec<u16> = std::env::current_exe().ok()?.as_os_str().encode_wide().collect();
 +    exe.push(0);
-+    let mut line: Vec<u16> = "preview ".encode_utf16().chain(FLAG.encode_utf16()).chain([0]).collect();
++    let mut line: Vec<u16> = format!("preview {FLAG} {}", if fonts { FONTS } else { "" }).encode_utf16().chain([0]).collect();
 +
 +    // Only these two handles cross: the window holds open disks.
 +    let handles = [raw(&in_child), raw(&out_child)];
@@ -11101,7 +11121,7 @@ index 0000000..eb0a67a
 +    let memory = budget().checked_sub(data.len() as u64)?;
 +    if memory < 32 << 20 || stale() { return None }
 +    // SAFETY: handles are owned and buffers outlive the calls.
-+    let Child { process, job, mut input, output } = unsafe { start(memory)? };
++    let Child { process, job, mut input, output } = unsafe { start(memory, preview_data::wants_fonts(&data))? };
 +    let writer = std::thread::Builder::new().spawn(move || { let _ = input.write_all(&data); }).ok()?;
 +    let reader = std::thread::Builder::new().spawn(move || {
 +        let mut got = Vec::new();
@@ -11225,10 +11245,10 @@ index 0e344ce..cb2a8f7 100644
  #[warn(missing_docs)]
 diff --git a/src/preview_data.rs b/src/preview_data.rs
 new file mode 100644
-index 0000000..07712da
+index 0000000..d8df1ca
 --- /dev/null
 +++ b/src/preview_data.rs
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,115 @@
 +//! What the preview shows of a file, apart from any window: which files are
 +//! pictures or text, and the form in which a decoded picture travels from the
 +//! decoder process to the window.
@@ -11275,6 +11295,8 @@ index 0000000..07712da
 +    let text = head.strip_prefix(b"\xef\xbb\xbf").unwrap_or(head).trim_ascii_start();
 +    text.first() == Some(&b'<') && text.windows(4).any(|w| w == b"<svg")
 +}
++
++pub use own::{preload_fonts, wants_fonts};
 +
 +/// Fits `img` in `SIDE`, over a light and dark checkerboard where it is clear.
 +fn shrink(img: &own::Img) -> (u32, u32, Vec<u8>) {
