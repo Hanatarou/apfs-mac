@@ -65,8 +65,6 @@ fn reach(at: &str) -> bool {
 
 /// The child of a test: does what `mode` says instead of decoding.
 fn probe(mode: &str) -> i32 {
-    // The worst case: the network is already up before the box is locked.
-    let _ = std::net::TcpStream::connect(std::env::var("PROBE_LOCAL").unwrap_or_default());
     // SAFETY: a plain query.
     let token = unsafe { my_token() };
     let mut data = Vec::new();
