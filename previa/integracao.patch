@@ -10863,7 +10863,7 @@ index 96310bf..0c54cd9 100644
                  }
 diff --git a/src/bin/gui/previewbox.rs b/src/bin/gui/previewbox.rs
 new file mode 100644
-index 0000000..5bf815e
+index 0000000..3d71ef6
 --- /dev/null
 +++ b/src/bin/gui/previewbox.rs
 @@ -0,0 +1,235 @@
@@ -11037,7 +11037,7 @@ index 0000000..5bf815e
 +    let mut home = [0u16; 261];
 +    if GetSystemDirectoryW(home.as_mut_ptr(), 260) == 0 { return None }
 +    let made = listed != 0 && CreateProcessAsUserW(raw(&token), exe.as_ptr(), line.as_mut_ptr(), null(), null(), 1,
-+        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
++        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | DETACHED_PROCESS | BELOW_NORMAL_PRIORITY_CLASS,
 +        null(), home.as_ptr(), &si.StartupInfo, &mut pi) != 0;
 +    if !made {
 +        LAST_ERROR.store(GetLastError(), Relaxed);
