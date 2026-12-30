@@ -1,0 +1,59 @@
+# Drives Raw FS Manager with the mouse and keyboard and takes the screenshots.
+param([string]$Exe, [string]$Disks, [string]$Out)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class W {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, uint d, IntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int n);
+}
+"@
+[W]::SetProcessDPIAware() | Out-Null
+New-Item -ItemType Directory -Force $Out | Out-Null
+$app = Join-Path $Out 'app'; New-Item -ItemType Directory -Force $app | Out-Null
+Copy-Item $Exe $app\RawFSManager.exe -Force
+$script:p = $null
+function Rect { $r = New-Object W+RECT; [W]::DwmGetWindowAttribute($script:p.MainWindowHandle, 9, [ref]$r, 16) | Out-Null; $r }
+function Start-App($theme = 'light', $w = 990, $h = 693, $preview = 0) {
+  Stop-App
+  "[settings]`r`nTheme=$theme`r`nShowPreview=$preview`r`nWindowLeft=10`r`nWindowTop=10`r`nWindowWidth=$w`r`nWindowHeight=$h`r`n" | Set-Content -NoNewline $app\RawFSManager.ini
+  $script:p = Start-Process $app\RawFSManager.exe -PassThru
+  Start-Sleep 5; $script:p.Refresh(); [W]::SetForegroundWindow($script:p.MainWindowHandle) | Out-Null; Start-Sleep 1
+}
+function Stop-App { if ($script:p -and -not $script:p.HasExited) { Stop-Process -Id $script:p.Id -Force; Start-Sleep 1 } }
+function Shot($name) {
+  Start-Sleep -Milliseconds 900; $r = Rect
+  $b = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+  $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($r.L, $r.T, 0, 0, $b.Size)
+  $b.Save("$Out\$name.png"); $g.Dispose(); $b.Dispose()
+  Write-Host "SHOT $name alive=$(-not $script:p.HasExited)"
+}
+function At($x, $y) { $r = Rect; [W]::SetCursorPos($r.L + $x, $r.T + $y) | Out-Null; Start-Sleep -Milliseconds 120 }
+function Down { [W]::mouse_event(2,0,0,0,[IntPtr]::Zero) }
+function Up { [W]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
+function Click($x, $y) { At $x $y; Down; Up; Start-Sleep -Milliseconds 600 }
+function RClick($x, $y) { At $x $y; [W]::mouse_event(8,0,0,0,[IntPtr]::Zero); [W]::mouse_event(16,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 600 }
+function Keys($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 700 }
+function Drag($x1, $y1, $x2, $y2, [switch]$Ctrl, $hold = '') {
+  At $x1 $y1; Down; Start-Sleep -Milliseconds 200
+  if ($Ctrl) { [W]::keybd_event(0x11,0,0,[IntPtr]::Zero) }
+  for ($i = 1; $i -le 20; $i++) { At ([int]($x1 + ($x2 - $x1) * $i / 20)) ([int]($y1 + ($y2 - $y1) * $i / 20)); [W]::mouse_event(1,1,0,0,[IntPtr]::Zero) }
+  Start-Sleep -Milliseconds 500
+  if ($hold) { Shot $hold }
+  Up; Start-Sleep -Milliseconds 300
+  if ($Ctrl) { [W]::keybd_event(0x11,0,2,[IntPtr]::Zero) }
+  Start-Sleep 1
+}
+function Open-Image($path) { Keys '^l'; Keys ($path -replace '([+^%~(){}\[\]])', '{$1}'); Keys '{ENTER}'; Start-Sleep 3 }
+function Fresh($name) { Copy-Item "$Disks\$name" "$app\..\$name" -Force; (Resolve-Path "$app\..\$name").Path }
+
+. $PSScriptRoot\steps.ps1
+Stop-App
+Get-ChildItem $app\log -ErrorAction SilentlyContinue | Copy-Item -Destination $Out
+Remove-Item $app -Recurse -Force
+Get-ChildItem $Out -File | Where-Object Extension -in '.img','.vhdx' | Remove-Item -Force

@@ -1,0 +1,42 @@
+name: capturas
+
+# Screenshots of RawFSManager on a real Windows, with made-up test disks.
+on:
+  push:
+    branches: [previa-teste]
+
+jobs:
+  disks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q cryptsetup btrfs-progs gdisk qemu-utils e2fsprogs python3-pil
+          git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
+          bash capturas/disks.sh "$PWD/rfs" "$PWD/disks"
+          tar -C disks -cf - . | zstd -q > disks.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: disks, path: disks.tar.zst, retention-days: 3 }
+  shots:
+    needs: disks
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: disks }
+      - name: Build
+        shell: bash
+        run: |
+          git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
+          cd rfs && git apply --binary ../capturas/v11.patch
+          cargo build --profile small --bin RawFSManager
+          stat -c 'SIZE %s' target/small/RawFSManager.exe
+          mkdir ../disks && tar -C ../disks -xf ../disks.tar.zst
+      - name: Screenshots
+        shell: pwsh
+        run: ./capturas/shoot.ps1 -Exe rfs/target/small/RawFSManager.exe -Disks "$PWD/disks" -Out "$PWD/out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: out, retention-days: 7 }
