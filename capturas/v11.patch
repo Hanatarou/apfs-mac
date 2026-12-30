@@ -12361,6 +12361,351 @@ index dcd479f..efb0c4f 100644
              roots,
              reader: None,
          })
+diff --git a/src/app_copy.rs b/src/app_copy.rs
+new file mode 100644
+index 0000000..736eea6
+--- /dev/null
++++ b/src/app_copy.rs
+@@ -0,0 +1,339 @@
++//! Moving and copying inside the open volume: paste, duplicate and drop. A
++//! copy keeps the permissions, the owner, the extended attributes, symbolic
++//! links and the hard links among the files copied together. The dates are
++//! those of the copy.
++
++use std::collections::{HashMap, HashSet};
++use std::io::{Read, Seek, Write};
++
++use super::*;
++
++/// Files up to this size are held in memory between reading and writing;
++/// larger ones go through a temporary file of the computer.
++const IN_MEMORY: u64 = 64 << 20;
++
++/// The piece read at a time.
++const CHUNK: usize = 1 << 20;
++
++/// What tells two names of one file apart from two files: the number of the
++/// file and everything its record says (numbers repeat across datasets).
++type Same = (u64, u64, u32, String);
++
++fn same_of(e: &Entry) -> Same {
++    (e.inode, e.size, e.mode, format!("{:?}", e.times))
++}
++
++/// Whether `inner` is `outer` or something below it.
++fn within(inner: &str, outer: &str) -> bool {
++    inner == outer || inner.strip_prefix(outer.trim_end_matches('/')).is_some_and(|rest| rest.starts_with('/'))
++}
++
++impl Task {
++    /// Moves (`cut`) or copies the entries `sources` (full paths) into
++    /// `folder`.
++    pub(super) fn transfer(&mut self, sources: &[String], folder: &str, cut: bool, p: &Progress) {
++        let folder = self.typed_path(folder);
++        let folder = folder.trim_end_matches('/');
++        let folder = if folder.is_empty() { "/" } else { folder };
++        p.files_total.store(sources.len() as u64, Ordering::Relaxed);
++        let mut links = HashMap::new();
++        let (mut done, mut skipped) = (0u64, 0u64);
++        let mut failed: Option<String> = None;
++        self.for_batch(sources, p, |task, k, from| {
++            let (parent, name) = conflict::split(from);
++            let more = Following::when(k + 1 < sources.len());
++            let result = if cut {
++                if parent == folder {
++                    return ControlFlow::Continue(());
++                }
++                p.set_current(from);
++                let to = join_path(folder, &name);
++                match task.move_one(from, &to, more) {
++                    Ok(Moved::Cancelled) => Ok(false),
++                    Ok(Moved::Skipped) => {
++                        skipped += 1;
++                        task.note(LogKind::Info, "ui.log_skipped", &[from]);
++                        return ControlFlow::Continue(());
++                    }
++                    Ok(Moved::Nothing) => return ControlFlow::Continue(()),
++                    Ok(moved) => {
++                        match moved {
++                            Moved::Replaced => task.note(LogKind::Ok, "ui.log_replaced", &[&to]),
++                            Moved::KeptBoth(kept) => task.note(LogKind::Ok, "ui.log_kept_both", &[from, &kept]),
++                            _ => task.note(LogKind::Ok, "ui.log_changed", &[from]),
++                        }
++                        Ok(true)
++                    }
++                    Err(e) => Err(e),
++                }
++            } else {
++                task.copy_entry(from, folder, more, p, &mut links)
++            };
++            match result {
++                Ok(true) => done += 1,
++                Ok(false) => {
++                    task.status = task.lang.tr("ui.cancelled");
++                    return ControlFlow::Break(());
++                }
++                Err(e) => {
++                    task.note_error("ui.log_change", &[from, &e], &e);
++                    failed.get_or_insert_with(|| e.to_string());
++                    if volume_failed(&e) {
++                        return ControlFlow::Break(());
++                    }
++                }
++            }
++            ControlFlow::Continue(())
++        });
++        self.reload = done > 0 || failed.is_some() || !cut;
++        match failed {
++            Some(why) => self.status = self.say("ui.log_change", &[&folder, &why]),
++            None if done > 0 => self.status = self.say("ui.copied_done", &[&done, &folder]),
++            None if skipped > 0 => self.status = self.lang.tr("ui.cancelled"),
++            None => {}
++        }
++    }
++
++    /// Copies one entry, with what is below it, into `folder`. Copied into its
++    /// own folder it gets the next free name. `Ok(false)`: the user cancelled.
++    fn copy_entry(
++        &mut self,
++        from: &str,
++        folder: &str,
++        more: Following,
++        p: &Progress,
++        links: &mut HashMap<Same, String>,
++    ) -> FsResult<bool> {
++        let entry = self.target.as_fs().lookup(from)?;
++        let (parent, name) = conflict::split(from);
++        if entry.is_dir && !entry.is_symlink && within(folder, from) {
++            return Err(FsError::WriteRefused("a folder cannot be copied into itself".into()));
++        }
++        let to = if parent == folder {
++            let fs = self.target.as_fs();
++            let taken: HashSet<String> = fs.list(folder)?.into_iter().map(|e| e.name).collect();
++            join_path(folder, &conflict::free_name(&name, entry.is_dir, |n| Ok(taken.contains(n)))?)
++        } else {
++            join_path(folder, &name)
++        };
++        // Folders are walked from a list, so a deep tree cannot exhaust the
++        // stack; their permissions are set once they are filled.
++        let mut stack = vec![(from.to_string(), to, entry, 0u32)];
++        let mut folders = Vec::new();
++        let mut first = true;
++        while let Some((from, to, entry, depth)) = stack.pop() {
++            if p.cancelled() {
++                return Ok(false);
++            }
++            p.set_current(&to);
++            if entry.is_dir && !entry.is_symlink {
++                if depth > MAX_DEPTH {
++                    return Err(FsError::Corrupt("folders nested too deep".into()));
++                }
++                let children = self.target.as_fs().list(&from)?;
++                if let Err(e) = self.mkdir(&to) {
++                    // A folder that is already there receives the contents.
++                    if !self.target.as_fs().lookup(&to).is_ok_and(|e| e.is_dir) {
++                        return Err(e);
++                    }
++                }
++                for child in children {
++                    if child.name != "." && child.name != ".." {
++                        let below = (join_path(&from, &child.name), join_path(&to, &child.name));
++                        stack.push((below.0, below.1, child, depth + 1));
++                    }
++                }
++                folders.push((from, to));
++                continue;
++            }
++            let kind = entry.mode & 0o170000;
++            if !entry.is_symlink && kind != 0 && kind != 0o100000 {
++                // Devices, pipes and sockets have no content to copy.
++                self.note(LogKind::Info, "ui.log_skipped", &[&from]);
++                continue;
++            }
++            if let Some(made) = links.get(&same_of(&entry)).cloned()
++                && self.link_again(&made, &to).is_ok()
++            {
++                continue;
++            }
++            // Only the entry pasted is asked about; inside a copied folder that
++            // already existed, the same question applies to each file.
++            let size = if entry.is_symlink { 0 } else { entry.size };
++            let following = if first && stack.is_empty() { more } else { Following::More };
++            first = false;
++            let to = match self.land(&from, size, &to, following)? {
++                Landed::Write(path) => path,
++                Landed::Skipped => continue,
++                Landed::Cancelled => return Ok(false),
++            };
++            if entry.is_symlink {
++                let target = self.link_of(&from)?;
++                with_engine!(&mut self.target, fs => fs.symlink(&to, &target))?;
++            } else {
++                if !self.copy_data(&from, &to, size, p)? {
++                    return Ok(false);
++                }
++                if entry.inode != 0 {
++                    links.insert(same_of(&entry), to.clone());
++                }
++            }
++            self.copy_record(&from, &to, entry.is_symlink);
++            self.note(LogKind::Ok, "ui.log_copied", &[&from, &to]);
++        }
++        for (from, to) in folders.iter().rev() {
++            self.copy_record(from, to, false);
++        }
++        if !folders.is_empty() {
++            self.note(LogKind::Ok, "ui.log_copied", &[&folders[0].0, &folders[0].1]);
++        }
++        Ok(true)
++    }
++
++    fn link_again(&mut self, existing: &str, new: &str) -> FsResult<()> {
++        with_engine!(&mut self.target, fs => fs.hard_link(existing, new))
++    }
++
++    /// Where a symbolic link points.
++    fn link_of(&self, path: &str) -> FsResult<String> {
++        match &self.target {
++            Target::Ext4(fs) => fs.read_symlink(path),
++            Target::Other(fs) => fs.link_target(path),
++            Target::Btrfs(fs) => Ok(String::from_utf8_lossy(&fs.read_file_all(path, 1 << 16)?).into_owned()),
++            Target::Away(_) => Err(FsError::NotAFile(path.to_string())),
++        }
++    }
++
++    /// The content of the file `from` into `to`. `Ok(false)`: cancelled.
++    fn copy_data(&mut self, from: &str, to: &str, size: u64, p: &Progress) -> FsResult<bool> {
++        // Sharing the blocks takes no room; where it cannot be done (or the
++        // name is taken) the content is copied.
++        if size > 0
++            && self.target.as_fs().lookup(to).is_err()
++            && let Target::Other(fs) = &mut self.target
++            && fs.supports_reflink()
++            && fs.reflink(from, to).is_ok()
++        {
++            return Ok(true);
++        }
++        let mut held = Held::new(size).map_err(FsError::Io)?;
++        let mut chunk = vec![0u8; CHUNK.min(usize::try_from(size).unwrap_or(CHUNK))];
++        let mut at = 0u64;
++        while at < size {
++            if p.cancelled() {
++                return Ok(false);
++            }
++            let want = chunk.len().min(usize::try_from(size - at).unwrap_or(chunk.len()));
++            let n = self.target.as_fs().read_file(from, at, &mut chunk[..want])?;
++            if n == 0 {
++                return Err(FsError::Corrupt(format!("{from}: shorter than its size")));
++            }
++            held.write_all(&chunk[..n]).map_err(FsError::Io)?;
++            at += n as u64;
++        }
++        held.rewind().map_err(FsError::Io)?;
++        self.write_file(to, size, &mut held, p)?;
++        Ok(true)
++    }
++
++    /// Owner, permissions and extended attributes of `from` onto `to`. What
++    /// the format does not take is told in the log; the content stays.
++    fn copy_record(&mut self, from: &str, to: &str, link: bool) {
++        let caps = with_engine!(&mut self.target, fs => Ok::<_, FsError>(fs.property_caps()));
++        let Ok(caps) = caps else { return };
++        let read = with_engine!(&mut self.target, fs => fs.ownership(from));
++        let attrs = if caps.xattrs {
++            with_engine!(&mut self.target, fs => fs.attributes(from))
++        } else {
++            Ok(Vec::new())
++        };
++        let mut lost: Option<FsError> = None;
++        match read {
++            Ok((mode, uid, gid)) => {
++                if caps.owner
++                    && let Err(e) = with_engine!(&mut self.target, fs => fs.set_owner(to, uid, gid))
++                    && !link
++                {
++                    lost = Some(e);
++                }
++                // After the owner, which clears the set-id bits.
++                if caps.modes
++                    && !link
++                    && let Err(e) = with_engine!(&mut self.target, fs => fs.set_permissions(to, mode & 0o7777))
++                {
++                    lost = Some(e);
++                }
++            }
++            Err(e) => lost = Some(e),
++        }
++        match attrs {
++            Ok(attrs) => {
++                for (name, value) in attrs {
++                    if let Err(e) = with_engine!(&mut self.target, fs => fs.set_attribute(to, &name, Some(&value))) {
++                        lost = Some(e);
++                    }
++                }
++            }
++            Err(e) => lost = Some(e),
++        }
++        if let Some(e) = lost {
++            self.note(LogKind::Info, "ui.log_copy_partial", &[&to, &e]);
++        }
++    }
++}
++
++/// A file's content between its reading and its writing.
++enum Held {
++    Memory(std::io::Cursor<Vec<u8>>),
++    File(std::fs::File),
++}
++
++impl Held {
++    fn new(size: u64) -> std::io::Result<Held> {
++        if size <= IN_MEMORY {
++            let room = usize::try_from(size).unwrap_or(0);
++            return Ok(Held::Memory(std::io::Cursor::new(Vec::with_capacity(room))));
++        }
++        let mut name = [0u8; 8];
++        crate::sysrand::fill(&mut name)?;
++        let path = std::env::temp_dir().join(format!("rawfs-copy-{:016x}.tmp", u64::from_le_bytes(name)));
++        let mut how = std::fs::OpenOptions::new();
++        how.read(true).write(true).create_new(true);
++        // Gone when the handle is closed, however the program ends.
++        #[cfg(windows)]
++        std::os::windows::fs::OpenOptionsExt::custom_flags(&mut how, 0x0400_0000);
++        let file = how.open(&path)?;
++        #[cfg(not(windows))]
++        std::fs::remove_file(&path)?;
++        Ok(Held::File(file))
++    }
++
++    fn rewind(&mut self) -> std::io::Result<()> {
++        match self {
++            Held::Memory(m) => m.rewind(),
++            Held::File(f) => f.rewind(),
++        }
++    }
++}
++
++impl Read for Held {
++    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
++        match self {
++            Held::Memory(m) => m.read(buf),
++            Held::File(f) => f.read(buf),
++        }
++    }
++}
++
++impl Write for Held {
++    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
++        match self {
++            Held::Memory(m) => m.write(buf),
++            Held::File(f) => f.write(buf),
++        }
++    }
++
++    fn flush(&mut self) -> std::io::Result<()> {
++        Ok(())
++    }
++}
 diff --git a/src/app_extract.rs b/src/app_extract.rs
 index 7bbd904..16ddeaf 100644
 --- a/src/app_extract.rs
@@ -14062,6 +14407,163 @@ index a7f0a1a..3bd96ae 100644
                      Hit::Command(c) => appwin::do_command(c),
                      Hit::SearchBox => {
                          let h = edit();
+diff --git a/src/bin/gui/undelpreview.rs b/src/bin/gui/undelpreview.rs
+new file mode 100644
+index 0000000..0095083
+--- /dev/null
++++ b/src/bin/gui/undelpreview.rs
+@@ -0,0 +1,151 @@
++//! The preview beside the list of recoverable files. Only the entry under the
++//! cursor is recovered, into memory, by a thread that keeps its own read-only
++//! handle of the volume; a picture is decoded in the boxed decoder.
++
++use crate::theme::{self, Gfx, Pal};
++use crate::{appwin, previewbox, previewcard};
++use rawfscore::app::{PictureWant, PreviewContent, UndelScan, UndelViewer};
++use rawfscore::sync_util::unpoisoned;
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++use std::sync::mpsc::{Sender, channel};
++use std::sync::{Arc, Mutex};
++use windows_sys::Win32::Foundation::{HWND, RECT};
++use windows_sys::Win32::Graphics::Gdi::HDC;
++use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
++
++/// A preview is ready.
++pub const WM_PREVIEWED: u32 = WM_APP + 74;
++
++/// Numbers the requests: an answer to any but the latest is dropped.
++static LATEST: AtomicU64 = AtomicU64::new(0);
++static ANSWER: Mutex<Option<(u64, PreviewContent)>> = Mutex::new(None);
++
++pub struct Pane {
++    ask: Sender<(usize, u64)>,
++    /// The entry last asked for.
++    asked: Option<usize>,
++    shown: Option<PreviewContent>,
++    /// Lines the text is scrolled by.
++    top: usize,
++    /// Where the card was last painted.
++    pub rect: RECT,
++}
++
++impl Pane {
++    /// Starts the reader of `scan`; it ends when the pane is dropped.
++    pub fn start(scan: Arc<UndelScan>, win: HWND) -> Pane {
++        let (ask, asked) = channel::<(usize, u64)>();
++        let lang = appwin::with_app(|app| app.ui.lang.clone());
++        let win = win as usize;
++        crate::util::spawn(move || {
++            let mut viewer = None;
++            while let Ok(mut request) = asked.recv() {
++                // Only the newest of those waiting matters.
++                while let Ok(newer) = asked.try_recv() {
++                    request = newer;
++                }
++                let (id, seq) = request;
++                let stale = move || LATEST.load(Relaxed) != seq;
++                // Going through the list with the arrows reads nothing on the way.
++                std::thread::sleep(std::time::Duration::from_millis(120));
++                if stale() {
++                    continue;
++                }
++                if viewer.is_none() {
++                    viewer = UndelViewer::open(&scan).ok();
++                }
++                let want = PictureWant { limit: previewbox::budget() / 3, stale: &stale };
++                let mut shown = match &viewer {
++                    Some(v) => v.preview(&scan, id, &lang, &want),
++                    None => PreviewContent::message(lang.tr("preview.read_error")),
++                };
++                if let Some(bytes) = shown.take_bytes()
++                    && let Some(picture) = previewbox::decode(bytes, &stale)
++                {
++                    shown.set_picture(picture);
++                }
++                if stale() {
++                    continue;
++                }
++                *unpoisoned(&ANSWER) = Some((seq, shown));
++                // SAFETY: posting to a window; one that has closed just never
++                // receives it.
++                unsafe { PostMessageW(win as HWND, WM_PREVIEWED, 0, 0) };
++            }
++        });
++        Pane { ask, asked: None, shown: None, top: 0, rect: RECT::default() }
++    }
++
++    /// The entry under the cursor; asks for it when it changed.
++    fn want(&mut self, id: Option<usize>) {
++        if id == self.asked {
++            return;
++        }
++        self.asked = id;
++        self.shown = None;
++        self.top = 0;
++        let seq = LATEST.fetch_add(1, Relaxed) + 1;
++        if let Some(id) = id {
++            let _ = self.ask.send((id, seq));
++        }
++    }
++
++    /// Takes the answer that arrived, if it is for what is asked now.
++    pub fn take(&mut self) {
++        if let Some((seq, shown)) = unpoisoned(&ANSWER).take()
++            && seq == LATEST.load(Relaxed)
++        {
++            self.shown = Some(shown);
++        }
++    }
++
++    /// Scrolls the text by `lines` (negative: up).
++    pub fn scroll(&mut self, lines: i32) {
++        self.top = self.top.saturating_add_signed(lines as isize);
++    }
++
++    /// Draws the card in `area` for the entry `id`.
++    #[allow(clippy::too_many_arguments)]
++    pub fn paint(&mut self, dc: HDC, g: &Gfx, pal: &Pal, f: &theme::Fonts, area: RECT, id: Option<usize>, title: &str) {
++        self.want(id);
++        self.rect = area;
++        g.round(&area, theme::s(6), Some(pal.card), Some(pal.line));
++        let pad = theme::s(10);
++        let head = RECT { left: area.left + pad, top: area.top, right: area.right - pad, bottom: area.top + theme::s(30) };
++        theme::text(dc, title, &head, f.semi, pal.ink, 0);
++        let body = RECT { left: area.left + pad, top: head.bottom, right: area.right - pad, bottom: area.bottom - pad };
++        let Some(shown) = &self.shown else {
++            return;
++        };
++        if let Some(p) = shown.picture() {
++            theme::text(dc, &format!("{} \u{d7} {}", p.full.0, p.full.1), &head, f.body, pal.dim, 2);
++            // SAFETY: a valid device context and a picture of the size it says.
++            unsafe { previewcard::draw_picture(dc, p, &body) };
++            return;
++        }
++        if shown.is_note() {
++            theme::paragraph(dc, shown.text(), &body, f.body, pal.dim);
++            return;
++        }
++        let (lh, _) = theme::measure(dc, "Ag", f.mono, None);
++        let lh = lh.max(theme::s(16));
++        let wrapped = theme::wrap_lines(dc, f.mono, shown.text(), body.right - body.left);
++        let fit = ((body.bottom - body.top) / lh).max(1) as usize;
++        self.top = self.top.min(wrapped.lines().count().saturating_sub(fit));
++        let mut y = body.top;
++        for line in wrapped.lines().skip(self.top).take(fit) {
++            // A blank line is never handed to GDI.
++            if !line.is_empty() {
++                theme::text_name(dc, line, &RECT { top: y, bottom: y + lh, ..body }, f.mono, pal.ink, 0);
++            }
++            y += lh;
++        }
++    }
++}
++
++impl Drop for Pane {
++    fn drop(&mut self) {
++        LATEST.fetch_add(1, Relaxed);
++        unpoisoned(&ANSWER).take();
++    }
++}
 diff --git a/src/bin/gui/undelwin.rs b/src/bin/gui/undelwin.rs
 index 3e74e17..3201b05 100644
 --- a/src/bin/gui/undelwin.rs
@@ -14806,6 +15308,250 @@ index a04f958..a1667ec 100644
              }
          });
          if let Err(out) = v {
+diff --git a/tests/all/copy_paste.rs b/tests/all/copy_paste.rs
+new file mode 100644
+index 0000000..2d65605
+--- /dev/null
++++ b/tests/all/copy_paste.rs
+@@ -0,0 +1,238 @@
++//! Paste, duplicate and cut through `App` and `Task`: the copy keeps content,
++//! permissions, owner, attributes, symbolic links and hard links, and the
++//! volume passes its file system's checker. A format whose tools are not
++//! installed is skipped.
++
++#![cfg(unix)]
++
++use crate::tools::have;
++use std::path::Path;
++use std::process::Command;
++
++use rawfscore::App;
++use rawfscore::app::{Progress, TaskOp};
++use rawfscore::disk::FileSource;
++use rawfscore::fs_btrfs::BtrfsFs;
++use rawfscore::fs_core::FileSystem;
++use rawfscore::fs_ext4::{Ext4Fs, OpenOptions};
++
++/// The calls that fill a volume, whatever the engine.
++macro_rules! fill {
++    ($fs:expr, $big:expr) => {{
++        $fs.make_dir("/src").unwrap();
++        $fs.make_dir("/src/deep").unwrap();
++        $fs.make_dir("/dest").unwrap();
++        $fs.write_from("/src/a.txt", 5000, &mut &[b'a'; 5000][..]).unwrap();
++        $fs.write_from("/src/deep/b.bin", $big as u64, &mut &pattern($big)[..]).unwrap();
++        $fs.write_from("/src/empty", 0, &mut std::io::empty()).unwrap();
++        $fs.set_permissions("/src/a.txt", 0o4751).unwrap();
++        $fs.set_owner("/src/a.txt", 1234, 4321).unwrap();
++        $fs.set_attribute("/src/a.txt", "user.note", Some(b"kept")).unwrap();
++        $fs.set_permissions("/src/deep", 0o500).unwrap();
++        $fs.symlink("/src/link", "a.txt").unwrap();
++        $fs.hard_link("/src/a.txt", "/src/again").unwrap();
++    }};
++}
++
++fn pattern(n: usize) -> Vec<u8> {
++    (0..n).map(|i| (i * 7 + i / 4096) as u8).collect()
++}
++
++fn transfer(app: &mut App, sources: &[&str], folder: &str, cut: bool) {
++    let sources = sources.iter().map(|s| s.to_string()).collect();
++    let mut task = app
++        .begin_task(TaskOp::Transfer { sources, folder: folder.into(), cut })
++        .expect("the task starts");
++    task.run(&Progress::default());
++    app.end_task(task, false);
++}
++
++fn source(path: &Path) -> Box<FileSource> {
++    Box::new(FileSource::open(path.to_str().unwrap()).unwrap())
++}
++
++fn writer(path: &Path) -> Box<FileSource> {
++    Box::new(FileSource::open_rw(path.to_str().unwrap()).unwrap())
++}
++
++fn blank(name: &str, size: u64, tool: &str, args: &[&str]) -> Option<std::path::PathBuf> {
++    if !have(tool) {
++        eprintln!("skipping: {tool} not installed");
++        return None;
++    }
++    let image = std::env::temp_dir().join(format!("rawfs-copy-{name}-{}.img", std::process::id()));
++    std::fs::File::create(&image).and_then(|f| f.set_len(size)).unwrap();
++    let made = Command::new(tool).args(args).arg(&image).output().expect(tool);
++    assert!(made.status.success(), "{tool}: {}", String::from_utf8_lossy(&made.stderr));
++    Some(image)
++}
++
++fn check(image: &Path, tool: &str, args: &[&str]) {
++    let out = Command::new(tool).args(args).arg(image).output().expect(tool);
++    assert!(
++        out.status.success(),
++        "{tool}:\n{}{}",
++        String::from_utf8_lossy(&out.stdout),
++        String::from_utf8_lossy(&out.stderr)
++    );
++}
++
++/// The work done on the filled volume, and what must be there afterwards.
++fn paste_around(image: &Path, big: usize, open: impl Fn() -> Look) {
++    let mut app = App::default();
++    app.source_path = image.to_string_lossy().into_owned();
++    app.write_mode = true;
++    app.open_source();
++    transfer(&mut app, &["/src"], "/dest", false);
++    // Duplicate, twice: the next free names.
++    transfer(&mut app, &["/src/a.txt"], "/src", false);
++    transfer(&mut app, &["/src/a.txt"], "/src", false);
++    // Cut and paste.
++    transfer(&mut app, &["/src/empty"], "/dest", true);
++    // A folder into itself is refused.
++    transfer(&mut app, &["/dest"], "/dest/src", false);
++    drop(app);
++    let v = open();
++    for root in ["/src", "/dest/src"] {
++        assert_eq!(v.read(&format!("{root}/a.txt")), vec![b'a'; 5000], "{root}");
++        assert_eq!(v.read(&format!("{root}/deep/b.bin")), pattern(big), "{root}");
++    }
++    assert_eq!(v.read("/src/a (2).txt"), vec![b'a'; 5000]);
++    assert_eq!(v.read("/src/a (3).txt"), vec![b'a'; 5000]);
++    assert!(v.has("/dest/empty") && !v.has("/src/empty"));
++    assert!(!v.has("/dest/src/dest"), "nothing was copied into itself");
++    for path in ["/dest/src/a.txt", "/src/a (2).txt"] {
++        assert_eq!(v.owner(path), (0o4751, 1234, 4321), "{path}");
++        assert_eq!(v.note(path).as_deref(), Some(&b"kept"[..]), "{path}");
++    }
++    assert_eq!(v.owner("/dest/src/deep").0, 0o500);
++    assert_eq!(v.link("/dest/src/link"), "a.txt");
++    assert_eq!(v.inode("/dest/src/a.txt"), v.inode("/dest/src/again"), "hard links stay one file");
++    assert_ne!(v.inode("/dest/src/a.txt"), v.inode("/src/a.txt"));
++}
++
++/// A volume read back, whatever the engine.
++struct Look {
++    fs: Box<dyn FileSystem>,
++    owner: Box<dyn Fn(&str) -> (u16, u32, u32)>,
++    attrs: Box<dyn Fn(&str) -> Vec<(String, Vec<u8>)>>,
++    link: Box<dyn Fn(&str) -> String>,
++}
++
++impl Look {
++    fn read(&self, p: &str) -> Vec<u8> {
++        self.fs.read_file_all(p, 1 << 28).unwrap_or_else(|e| panic!("{p}: {e}"))
++    }
++    fn has(&self, p: &str) -> bool {
++        self.fs.lookup(p).is_ok()
++    }
++    fn inode(&self, p: &str) -> u64 {
++        self.fs.lookup(p).unwrap().inode
++    }
++    fn owner(&self, p: &str) -> (u16, u32, u32) {
++        let (m, u, g) = (self.owner)(p);
++        (m & 0o7777, u, g)
++    }
++    fn note(&self, p: &str) -> Option<Vec<u8>> {
++        (self.attrs)(p).into_iter().find(|a| a.0 == "user.note").map(|a| a.1)
++    }
++    fn link(&self, p: &str) -> String {
++        (self.link)(p)
++    }
++}
++
++macro_rules! look {
++    ($open:expr, $link:ident) => {{
++        let (a, b) = ($open, std::rc::Rc::new($open));
++        let (o, t, l) = (b.clone(), b.clone(), b);
++        Look {
++            fs: Box::new(a),
++            owner: Box::new(move |p| o.ownership(p).unwrap()),
++            attrs: Box::new(move |p| t.attributes(p).unwrap()),
++            link: Box::new(move |p| l.$link(p).unwrap()),
++        }
++    }};
++}
++
++#[test]
++fn ext4_copies_keep_everything() {
++    // Past the size held in memory: the temporary file is used.
++    let big = 70 << 20;
++    let Some(image) = blank("ext4", 400 << 20, "mkfs.ext4", &["-q", "-F"]) else { return };
++    let rw = OpenOptions { allow_dirty: false, writable: true };
++    let ro = OpenOptions { allow_dirty: false, writable: false };
++    {
++        let mut fs = Ext4Fs::open(writer(&image), 0, &rw).unwrap();
++        fill!(fs, big);
++    }
++    paste_around(&image, big, || look!(Ext4Fs::open(source(&image), 0, &ro).unwrap(), read_symlink));
++    check(&image, "e2fsck", &["-fn"]);
++    let _ = std::fs::remove_file(image);
++}
++
++#[test]
++fn btrfs_copies_keep_everything() {
++    let big = 3 << 20;
++    let Some(image) = blank("btrfs", 400 << 20, "mkfs.btrfs", &["-q", "-f"]) else { return };
++    let how = |writable| rawfscore::fs_btrfs::OpenOptions { writable };
++    {
++        let mut fs = BtrfsFs::open_with_opts(writer(&image), 0, &how(true)).unwrap();
++        fill!(fs, big);
++    }
++    paste_around(&image, big, || {
++        let open = || BtrfsFs::open_with_opts(source(&image), 0, &how(false)).unwrap();
++        let (o, t, l) = (open(), open(), open());
++        Look {
++            fs: Box::new(open()),
++            owner: Box::new(move |p| o.ownership(p).unwrap()),
++            attrs: Box::new(move |p| t.attributes(p).unwrap()),
++            link: Box::new(move |p| String::from_utf8(l.read_file_all(p, 4096).unwrap()).unwrap()),
++        }
++    });
++    check(&image, "btrfs", &["check", "--readonly"]);
++    let _ = std::fs::remove_file(image);
++}
++
++/// An engine of the registry: filled, pasted around and judged.
++fn registry(kind: &'static str, image: std::path::PathBuf, big: usize, judge: (&str, &[&str])) {
++    let open = |path: &Path, writable: bool| {
++        let src = if writable { writer(path) } else { source(path) };
++        rawfscore::fs_engine::open(kind, src, 0, writable).unwrap().unwrap()
++    };
++    {
++        let mut fs = open(&image, true);
++        fill!(fs, big);
++    }
++    paste_around(&image, big, || {
++        let (a, o, t, l) = (open(&image, false), open(&image, false), open(&image, false), open(&image, false));
++        Look {
++            fs: a,
++            owner: Box::new(move |p| o.ownership(p).unwrap()),
++            attrs: Box::new(move |p| t.attributes(p).unwrap()),
++            link: Box::new(move |p| l.link_target(p).unwrap()),
++        }
++    });
++    check(&image, judge.0, judge.1);
++    let _ = std::fs::remove_file(image);
++}
++
++#[test]
++fn xfs_copies_keep_everything() {
++    if let Some(image) = blank("xfs", 400 << 20, "mkfs.xfs", &["-q", "-f"]) {
++        registry("xfs", image, 3 << 20, ("xfs_repair", &["-n", "-f"]));
++    }
++}
++
++#[test]
++fn f2fs_copies_keep_everything() {
++    if let Some(image) = blank("f2fs", 200 << 20, "mkfs.f2fs", &["-q", "-f", "-O", "extra_attr"]) {
++        registry("f2fs", image, 3 << 20, ("fsck.f2fs", &["--dry-run"]));
++    }
++}
++
++#[test]
++fn hfsplus_copies_keep_everything() {
++    if let Some(image) = blank("hfsplus", 100 << 20, "mkfs.hfsplus", &["-J"]) {
++        registry("hfsplus", image, 3 << 20, ("fsck.hfsplus", &["-f", "-n"]));
++    }
++}
 diff --git a/tests/all/ext4_journal.rs b/tests/all/ext4_journal.rs
 index 7c94776..6fc4021 100644
 --- a/tests/all/ext4_journal.rs
