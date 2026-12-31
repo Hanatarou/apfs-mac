@@ -86,7 +86,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: package }
       - shell: bash
-        run: unzip -q RawFSManager-windows-x64.zip -d pkg && mkdir disks && tar -C disks -xf disks.tar.zst
+        run: 7z x -y -opkg RawFSManager-windows-x64.zip >/dev/null && mkdir disks && tar -C disks -xf disks.tar.zst
       - shell: pwsh
         run: ./capturas/shoot.ps1 -Exe pkg/RawFSManager.exe -Disks "$PWD/disks" -Out "$PWD/shots"
       - uses: actions/upload-artifact@v4
