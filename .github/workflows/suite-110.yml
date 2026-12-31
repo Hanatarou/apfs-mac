@@ -27,8 +27,7 @@ jobs:
           rm -rf /tmp/rfs/.git && cp -a /tmp/rfs/. .
       # same key: what was built before is taken as it is
       - id: key
-        # the judges of the last run; apfsck alone is rebuilt in each lane
-        run: echo "key=suite-625d8b35b9ebc0fde235798799998ec8311eafb125ecc9cece6a0a741e02b060" >> "$GITHUB_OUTPUT"
+        run: echo "key=suite-${{ hashFiles('tools/install_judges.sh', 'tools/judge_ufs42.sh', 'tools/vm2/**', 'tools/suite.sh', '.github/workflows/suite.yml') }}" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -116,7 +115,6 @@ jobs:
           bash tools/install_judges.sh pyaff4
           sudo apt-get install -y linux-modules-extra-$(uname -r) || true
           sudo tar -xf /tmp/prepared.tar -C /
-          sudo bash tools/install_judges.sh apfsprogs
           sudo ldconfig
           [ ! -e /dev/kvm ] || sudo chmod 666 /dev/kvm
       - name: Lane
