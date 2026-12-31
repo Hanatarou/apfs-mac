@@ -793,12 +793,1616 @@ index 0000000..fb06da5
 +    }
 +    Some(out)
 +}
+diff --git a/crates/own/codecs/src/h264/deblock.rs b/crates/own/codecs/src/h264/deblock.rs
+new file mode 100644
+index 0000000..2dbc9f4
+--- /dev/null
++++ b/crates/own/codecs/src/h264/deblock.rs
+@@ -0,0 +1,112 @@
++//! The loop filter (8.7) of an intra picture: strength 4 on macroblock edges,
++//! 3 inside.
++
++use super::slice::{I8, chroma_qp};
++use super::{Frame, TABLES};
++use crate::base::Lim;
++use crate::hevc::decode::Plane;
++
++const T_ALPHA: usize = 2184;
++const T_BETA: usize = 2236;
++const T_TC: usize = 2288;
++
++/// What a slice header says about the filter.
++pub(crate) struct Params {
++    /// 1: off; 2: not across slice borders.
++    pub off: usize,
++    pub alpha: i32,
++    pub beta: i32,
++    pub chroma_offset: [i32; 2],
++}
++
++/// Filters one edge of `len` samples; `step` crosses it, `along` follows it.
++#[allow(clippy::too_many_arguments)]
++fn edge(p: &mut Plane, at: usize, step: usize, along: usize, len: usize, strong: bool, qp: i32, f: &Params, luma: bool) {
++    let a = qp.saturating_add(f.alpha).lim(0, 51) as usize;
++    let b = qp.saturating_add(f.beta).lim(0, 51) as usize;
++    let (alpha, beta) = (TABLES[T_ALPHA + a] as i32, TABLES[T_BETA + b] as i32);
++    let tc0 = TABLES[T_TC + 3 * a + 2] as i32;
++    for i in 0..len {
++        let o = at + i * along;
++        let px = &mut p.px;
++        let (p0, p1) = (px[o - step] as i32, px[o - 2 * step] as i32);
++        let (q0, q1) = (px[o] as i32, px[o + step] as i32);
++        if (p0 - q0).abs() >= alpha || (p1 - p0).abs() >= beta || (q1 - q0).abs() >= beta {
++            continue;
++        }
++        let (p2, q2) = if luma { (px[o - 3 * step] as i32, px[o + 2 * step] as i32) } else { (p0, q0) };
++        let (ap, aq) = (luma && (p2 - p0).abs() < beta, luma && (q2 - q0).abs() < beta);
++        if strong {
++            let deep = (p0 - q0).abs() < (alpha >> 2) + 2;
++            if ap && deep {
++                let p3 = px[o - 4 * step] as i32;
++                px[o - step] = ((p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3) as u16;
++                px[o - 2 * step] = ((p2 + p1 + p0 + q0 + 2) >> 2) as u16;
++                px[o - 3 * step] = ((2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3) as u16;
++            } else {
++                px[o - step] = ((2 * p1 + p0 + q1 + 2) >> 2) as u16;
++            }
++            if aq && deep {
++                let q3 = px[o + 3 * step] as i32;
++                px[o] = ((q2 + 2 * q1 + 2 * q0 + 2 * p0 + p1 + 4) >> 3) as u16;
++                px[o + step] = ((q2 + q1 + q0 + p0 + 2) >> 2) as u16;
++                px[o + 2 * step] = ((2 * q3 + 3 * q2 + q1 + q0 + p0 + 4) >> 3) as u16;
++            } else {
++                px[o] = ((2 * q1 + q0 + p1 + 2) >> 2) as u16;
++            }
++        } else {
++            let tc = if luma { tc0 + ap as i32 + aq as i32 } else { tc0 + 1 };
++            let d = ((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3).lim(-tc, tc);
++            px[o - step] = (p0 + d).lim(0, 255) as u16;
++            px[o] = (q0 - d).lim(0, 255) as u16;
++            let mean = (p0 + q0 + 1) >> 1;
++            if ap {
++                px[o - 2 * step] = (p1 + ((p2 + mean - 2 * p1) >> 1).lim(-tc0, tc0)) as u16;
++            }
++            if aq {
++                px[o + step] = (q1 + ((q2 + mean - 2 * q1) >> 1).lim(-tc0, tc0)) as u16;
++            }
++        }
++    }
++}
++
++pub(crate) fn apply(f: &mut Frame, slices: &[Params]) {
++    let w = f.mbs_w;
++    for at in 0..f.mbs.len() {
++        let mb = f.mbs[at];
++        let Some(params) = (mb.slice as usize).checked_sub(1).and_then(|i| slices.get(i)) else { continue };
++        if params.off == 1 {
++            continue;
++        }
++        let (x, y) = (at % w, at / w);
++        for across in [true, false] {
++            // the macroblock on the other side of the first edge
++            let other = if across { (x > 0).then(|| at - 1) } else { (y > 0).then(|| at - w) };
++            let other = other.map(|i| f.mbs[i]).filter(|o| o.slice != 0 && (params.off != 2 || o.slice == mb.slice));
++            let mean = |q: i32, p: i32| (p + q + 1) >> 1;
++            for plane in 0..3 {
++                let luma = plane == 0;
++                let p = &mut f.planes[plane];
++                if p.px.is_empty() {
++                    continue;
++                }
++                let side = if luma { 16 } else { 8 };
++                let at = y * side * p.w + x * side;
++                let (step, along) = if across { (1, p.w) } else { (p.w, 1) };
++                let qp = |v: u8| if luma { v as i32 } else { chroma_qp(v as i32, params.chroma_offset[plane - 1]) };
++                for e in (0..side).step_by(4) {
++                    let q = if e == 0 {
++                        let Some(o) = other else { continue };
++                        mean(qp(mb.qp), qp(o.qp))
++                    } else {
++                        if luma && mb.kind == I8 && e != 8 {
++                            continue;
++                        }
++                        qp(mb.qp)
++                    };
++                    edge(p, at + e * step, step, along, side, e == 0, q, params, luma);
++                }
++            }
++        }
++    }
++}
+diff --git a/crates/own/codecs/src/h264/intra.rs b/crates/own/codecs/src/h264/intra.rs
+new file mode 100644
+index 0000000..638ce99
+--- /dev/null
++++ b/crates/own/codecs/src/h264/intra.rs
+@@ -0,0 +1,179 @@
++//! Intra prediction (8.3).
++
++use crate::base::Lim;
++use crate::hevc::decode::Plane;
++
++/// Which neighbouring samples exist.
++#[derive(Clone, Copy)]
++pub(crate) struct Near {
++    pub left: bool,
++    pub top: bool,
++    pub corner: bool,
++    pub top_right: bool,
++}
++
++/// A 4x4 or 8x8 luma block of side `n`.
++pub(crate) fn block(p: &mut Plane, x0: usize, y0: usize, n: usize, mode: u8, near: Near) {
++    let w = p.w;
++    // top[i + 1] is sample i of the row above; left likewise; 0 is the corner
++    let (mut top, mut left) = ([128i32; 17], [128i32; 9]);
++    let corner = if near.corner { p.px[(y0 - 1) * w + x0 - 1] as i32 } else { 128 };
++    if near.top {
++        for i in 0..2 * n {
++            let i2 = if i < n || near.top_right { i } else { n - 1 };
++            top[i + 1] = p.px[(y0 - 1) * w + x0 + i2] as i32;
++        }
++    }
++    if near.left {
++        for i in 0..n {
++            left[i + 1] = p.px[(y0 + i) * w + x0 - 1] as i32;
++        }
++    }
++    (top[0], left[0]) = (corner, corner);
++    if n == 8 {
++        let (t, l) = (top, left);
++        if near.top {
++            top[1] = if near.corner { (corner + 2 * t[1] + t[2] + 2) >> 2 } else { (3 * t[1] + t[2] + 2) >> 2 };
++            for i in 2..16 {
++                top[i] = (t[i - 1] + 2 * t[i] + t[i + 1] + 2) >> 2;
++            }
++            top[16] = (t[15] + 3 * t[16] + 2) >> 2;
++        }
++        if near.left {
++            left[1] = if near.corner { (corner + 2 * l[1] + l[2] + 2) >> 2 } else { (3 * l[1] + l[2] + 2) >> 2 };
++            for i in 2..8 {
++                left[i] = (l[i - 1] + 2 * l[i] + l[i + 1] + 2) >> 2;
++            }
++            left[8] = (l[7] + 3 * l[8] + 2) >> 2;
++        }
++        if near.corner {
++            let c = match (near.top, near.left) {
++                (true, true) => (t[1] + 2 * corner + l[1] + 2) >> 2,
++                (true, false) => (3 * corner + t[1] + 2) >> 2,
++                (false, true) => (3 * corner + l[1] + 2) >> 2,
++                _ => corner,
++            };
++            (top[0], left[0]) = (c, c);
++        }
++    }
++    let shift = if n == 4 { 2 } else { 3 };
++    let dc = {
++        let sum = |a: &[i32]| a[1..=n].iter().sum::<i32>();
++        match (near.top, near.left) {
++            (true, true) => (sum(&top) + sum(&left) + n as i32) >> (shift + 1),
++            (true, false) => (sum(&top) + n as i32 / 2) >> shift,
++            (false, true) => (sum(&left) + n as i32 / 2) >> shift,
++            _ => 128,
++        }
++    };
++    let n = n as isize;
++    let t = |i: isize| top[(i + 1) as usize];
++    let l = |i: isize| left[(i + 1) as usize];
++    let two = |a: i32, b: i32| (a + b + 1) >> 1;
++    let three = |a: i32, b: i32, c: i32| (a + 2 * b + c + 2) >> 2;
++    for y in 0..n {
++        for x in 0..n {
++            let v = match mode {
++                0 => t(x),
++                1 => l(y),
++                3 => three(t(x + y), t(x + y + 1), t((x + y + 2).min(2 * n - 1))),
++                4 => match x - y {
++                    d if d > 0 => three(t(d - 2), t(d - 1), t(d)),
++                    0 => three(t(0), t(-1), l(0)),
++                    d => three(l(-d - 2), l(-d - 1), l(-d)),
++                },
++                5 => match 2 * x - y {
++                    z if z >= 0 && z % 2 == 0 => two(t(x - (y >> 1) - 1), t(x - (y >> 1))),
++                    z if z >= 0 => three(t(x - (y >> 1) - 2), t(x - (y >> 1) - 1), t(x - (y >> 1))),
++                    -1 => three(l(0), l(-1), t(0)),
++                    _ => three(l(y - 2 * x - 1), l(y - 2 * x - 2), l(y - 2 * x - 3)),
++                },
++                6 => match 2 * y - x {
++                    z if z >= 0 && z % 2 == 0 => two(l(y - (x >> 1) - 1), l(y - (x >> 1))),
++                    z if z >= 0 => three(l(y - (x >> 1) - 2), l(y - (x >> 1) - 1), l(y - (x >> 1))),
++                    -1 => three(l(0), l(-1), t(0)),
++                    _ => three(t(x - 2 * y - 1), t(x - 2 * y - 2), t(x - 2 * y - 3)),
++                },
++                7 => {
++                    let i = x + (y >> 1);
++                    if y % 2 == 0 { two(t(i), t(i + 1)) } else { three(t(i), t(i + 1), t(i + 2)) }
++                }
++                8 => {
++                    let (z, i) = (x + 2 * y, y + (x >> 1));
++                    if z > 2 * n - 3 {
++                        l(n - 1)
++                    } else if z == 2 * n - 3 {
++                        (l(n - 2) + 3 * l(n - 1) + 2) >> 2
++                    } else if z % 2 == 0 {
++                        two(l(i), l(i + 1))
++                    } else {
++                        three(l(i), l(i + 1), l(i + 2))
++                    }
++                }
++                _ => dc,
++            };
++            p.px[(y0 + y as usize) * w + x0 + x as usize] = v as u16;
++        }
++    }
++}
++
++/// A 16x16 luma or 8x8 chroma block.
++pub(crate) fn whole(p: &mut Plane, x0: usize, y0: usize, n: usize, mode: usize, near: Near) {
++    let w = p.w;
++    let (mut top, mut left) = ([128i32; 17], [128i32; 17]);
++    let corner = if near.corner { p.px[(y0 - 1) * w + x0 - 1] as i32 } else { 128 };
++    for i in 0..n {
++        if near.top {
++            top[i + 1] = p.px[(y0 - 1) * w + x0 + i] as i32;
++        }
++        if near.left {
++            left[i + 1] = p.px[(y0 + i) * w + x0 - 1] as i32;
++        }
++    }
++    (top[0], left[0]) = (corner, corner);
++    // Both kinds number their modes differently.
++    let mode = if n == 16 { [2, 1, 0, 3][mode & 3] } else { mode };
++    let (vertical, horizontal, plane) = (mode == 2, mode == 1, mode == 3);
++    let half = n / 2;
++    let (mut b, mut c, mut a) = (0, 0, 0);
++    if plane {
++        let k = if n == 16 { 5 } else { 34 };
++        let (mut h, mut v) = (0, 0);
++        for i in 0..half {
++            h += (i as i32 + 1) * (top[half + i + 1] - top[half - i - 1]);
++            v += (i as i32 + 1) * (left[half + i + 1] - left[half - i - 1]);
++        }
++        (b, c, a) = ((k * h + 32) >> 6, (k * v + 32) >> 6, 16 * (left[n] + top[n]));
++    }
++    // The mean is per 4x4 quarter for chroma, over everything for luma.
++    let side = if n == 16 { 16 } else { 4 };
++    let sum = |a: &[i32; 17], from: usize| a[from + 1..from + 1 + side].iter().sum::<i32>();
++    let shift = if n == 16 { 4 } else { 2 };
++    let mean = |qx: usize, qy: usize| {
++        let (t, l) = (sum(&top, qx), sum(&left, qy));
++        let one = |v: i32| (v + side as i32 / 2) >> shift;
++        match (near.top, near.left) {
++            (true, true) if (qx > 0) == (qy > 0) => (t + l + side as i32) >> (shift + 1),
++            (true, _) if qx > qy => one(t),
++            (_, true) => one(l),
++            (true, false) => one(t),
++            _ => 128,
++        }
++    };
++    let dc: [i32; 4] = std::array::from_fn(|q| if n == 16 { mean(0, 0) } else { mean(q % 2 * 4, q / 2 * 4) });
++    for y in 0..n {
++        for x in 0..n {
++            let v = if vertical {
++                top[x + 1]
++            } else if horizontal {
++                left[y + 1]
++            } else if plane {
++                let mid = half as i32 - 1;
++                ((a + b * (x as i32 - mid) + c * (y as i32 - mid) + 16) >> 5).lim(0, 255)
++            } else {
++                dc[if n == 16 { 0 } else { y / 4 * 2 + x / 4 }]
++            };
++            p.px[(y0 + y) * w + x0 + x] = v as u16;
++        }
++    }
++}
+diff --git a/crates/own/codecs/src/h264/mod.rs b/crates/own/codecs/src/h264/mod.rs
+new file mode 100644
+index 0000000..3d9270a
+--- /dev/null
++++ b/crates/own/codecs/src/h264/mod.rs
+@@ -0,0 +1,438 @@
++//! H.264 (AVC), intra pictures only: one key frame of a video. 8 bits, 4:2:0
++//! or grey, progressive; other forms are not decoded.
++
++mod deblock;
++mod intra;
++mod slice;
++
++use crate::base::{at, be};
++use crate::heic::{Yuv, paint_yuv};
++use crate::hevc::decode::Plane;
++use crate::hevc::params::Bits;
++use crate::Img;
++
++/// Constant tables of the standard, at these offsets.
++const TABLES: &[u8] = include_bytes!("tables.bin");
++const T_SCALE4: usize = 2444;
++const T_SCALE8: usize = 2460;
++/// Largest picture, in macroblocks (8192 x 4352).
++const MAX_MBS: usize = 512 * 272;
++
++#[derive(Clone)]
++struct Sps {
++    id: usize,
++    chroma: usize,
++    mbs_w: usize,
++    mbs_h: usize,
++    log2_frame_num: usize,
++    poc_type: usize,
++    log2_poc: usize,
++    delta_pic_zero: bool,
++    frame_only: bool,
++    crop: [usize; 4],
++    matrix: u8,
++    full_range: bool,
++    /// Scaling weights in raster order: 4x4 Y, Cb, Cr and 8x8 Y.
++    scale: Scale,
++    has_scale: bool,
++}
++
++#[derive(Clone)]
++pub(crate) struct Scale {
++    s4: [[u8; 16]; 3],
++    s8: [u8; 64],
++}
++
++struct Pps {
++    sps: usize,
++    cabac: bool,
++    bottom_field_order: bool,
++    qp: i32,
++    chroma_offset: [i32; 2],
++    deblock_control: bool,
++    redundant: bool,
++    transform8: bool,
++    scale: Scale,
++}
++
++/// The raster position of the `i`-th coefficient of an `n` x `n` block.
++pub(crate) fn zigzag(n: usize) -> Vec<usize> {
++    let mut out = Vec::with_capacity(n * n);
++    for d in 0..2 * n - 1 {
++        for k in 0..=d {
++            // odd diagonals run down, even ones up
++            let (x, y) = if d % 2 == 1 { (d - k.min(d), k) } else { (k, d - k) };
++            if x < n && y < n {
++                out.push(y * n + x);
++            }
++        }
++    }
++    out
++}
++
++/// The scaling lists of a parameter set; `fall` is what a missing list takes.
++fn scaling(b: &mut Bits, eight: bool, fall: &Scale) -> Option<Scale> {
++    let flat = |v: &mut [u8], at: usize, n: usize| v.copy_from_slice(&TABLES[at..at + n]);
++    let mut s = fall.clone();
++    let count = 6 + if eight { 2 } else { 0 };
++    for i in 0..count {
++        let n = if i < 6 { 16 } else { 64 };
++        let mut list = [0u8; 64];
++        let present = b.flag();
++        if present {
++            let zz = zigzag(if i < 6 { 4 } else { 8 });
++            let (mut last, mut next) = (8i32, 8i32);
++            for j in 0..n {
++                if next != 0 {
++                    next = (last + b.se()).rem_euclid(256);
++                    if j == 0 && next == 0 {
++                        flat(&mut list[..n], if i < 6 { T_SCALE4 } else { T_SCALE8 }, n);
++                        break;
++                    }
++                }
++                last = if next == 0 { last } else { next };
++                list[zz[j]] = last as u8;
++            }
++        }
++        // Only the intra lists matter here: 0..3 and 6.
++        match i {
++            0..=2 => {
++                if present {
++                    s.s4[i].copy_from_slice(&list[..16]);
++                } else if i > 0 {
++                    s.s4[i] = s.s4[i - 1];
++                }
++            }
++            6 if present => s.s8 = list,
++            _ => {}
++        }
++    }
++    Some(s)
++}
++
++/// The lists a sequence that sends some of them starts from.
++fn defaults() -> Scale {
++    let mut s = Scale { s4: [[0; 16]; 3], s8: [0; 64] };
++    for l in &mut s.s4 {
++        l.copy_from_slice(&TABLES[T_SCALE4..T_SCALE4 + 16]);
++    }
++    s.s8.copy_from_slice(&TABLES[T_SCALE8..T_SCALE8 + 64]);
++    s
++}
++
++/// A reader past the one byte NAL header.
++fn bits(nal: &[u8]) -> Bits {
++    let mut b = Bits::new(nal);
++    b.pos = 8;
++    b
++}
++
++fn sps(nal: &[u8]) -> Option<Sps> {
++    let mut b = bits(nal);
++    let profile = b.u(8);
++    b.u(16);
++    let id = b.ue();
++    let mut s = Sps {
++        id,
++        chroma: 1,
++        mbs_w: 0,
++        mbs_h: 0,
++        log2_frame_num: 0,
++        poc_type: 0,
++        log2_poc: 0,
++        delta_pic_zero: false,
++        frame_only: true,
++        crop: [0; 4],
++        matrix: 2,
++        full_range: false,
++        scale: Scale { s4: [[16; 16]; 3], s8: [16; 64] },
++        has_scale: false,
++    };
++    if matches!(profile, 100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135) {
++        s.chroma = b.ue();
++        if s.chroma > 1 || b.ue() != 0 || b.ue() != 0 || b.flag() {
++            return None; // 4:2:2, 4:4:4, more than 8 bits or lossless
++        }
++        s.has_scale = b.flag();
++        if s.has_scale {
++            s.scale = scaling(&mut b, true, &defaults())?;
++        }
++    }
++    s.log2_frame_num = b.ue() + 4;
++    s.poc_type = b.ue();
++    if s.poc_type == 0 {
++        s.log2_poc = b.ue() + 4;
++    } else if s.poc_type == 1 {
++        s.delta_pic_zero = b.flag();
++        b.se();
++        b.se();
++        let n = b.ue();
++        if n > 255 {
++            return None;
++        }
++        for _ in 0..n {
++            b.se();
++        }
++    }
++    b.ue();
++    b.flag();
++    s.mbs_w = b.ue().checked_add(1)?;
++    let units = b.ue().checked_add(1)?;
++    s.frame_only = b.flag();
++    s.mbs_h = units.checked_mul(2 - s.frame_only as usize)?;
++    if !s.frame_only && b.flag() {
++        return None; // field and frame macroblocks mixed
++    }
++    b.flag();
++    if b.flag() {
++        for c in &mut s.crop {
++            *c = b.ue().min(1 << 16);
++        }
++        if !s.frame_only {
++            s.crop[2] *= 2;
++            s.crop[3] *= 2;
++        }
++        if s.chroma == 0 {
++            // without chroma the crop counts luma samples
++            s.crop = s.crop.map(|c| c / 2);
++        }
++    }
++    if b.flag() {
++        // usability information: only the colour matters
++        if b.flag() && b.u(8) == 255 {
++            b.u(32);
++        }
++        if b.flag() {
++            b.flag();
++        }
++        if b.flag() {
++            b.u(3);
++            s.full_range = b.flag();
++            if b.flag() {
++                b.u(16);
++                s.matrix = b.u(8) as u8;
++            }
++        }
++    }
++    let fits = s.mbs_w.checked_mul(s.mbs_h).is_some_and(|n| n > 0 && n <= MAX_MBS);
++    (fits && s.mbs_w <= 1024 && s.mbs_h <= 1024 && s.log2_frame_num <= 16 && s.log2_poc <= 16).then_some(s)
++}
++
++fn pps(nal: &[u8], all: &[Sps]) -> Option<(usize, Pps)> {
++    let mut b = bits(nal);
++    let id = b.ue();
++    let sps = b.ue();
++    let seq = all.iter().find(|s| s.id == sps)?;
++    let cabac = b.flag();
++    let bottom_field_order = b.flag();
++    if b.ue() != 0 {
++        return None; // slice groups (baseline profile, never used by cameras)
++    }
++    b.ue();
++    b.ue();
++    b.u(3);
++    let qp = 26 + b.se();
++    b.se();
++    let cb = b.se();
++    let deblock_control = b.flag();
++    b.flag();
++    let redundant = b.flag();
++    let mut p = Pps {
++        sps,
++        cabac,
++        bottom_field_order,
++        qp,
++        chroma_offset: [cb, cb],
++        deblock_control,
++        redundant,
++        transform8: false,
++        scale: seq.scale.clone(),
++    };
++    // Anything before the stop bit is the part High profiles add.
++    if b.more() {
++        p.transform8 = b.flag();
++        if b.flag() {
++            // What a list not sent takes: the sequence's, if it sent lists.
++            let fall = if seq.has_scale { seq.scale.clone() } else { defaults() };
++            p.scale = scaling(&mut b, p.transform8, &fall)?;
++        }
++        p.chroma_offset[1] = b.se();
++    }
++    Some((id, p))
++}
++
++/// The decoded planes and what was noted about each macroblock.
++pub(crate) struct Frame {
++    pub planes: [Plane; 3],
++    pub mbs_w: usize,
++    pub mbs: Vec<slice::Mb>,
++}
++
++/// NAL units: from a length-prefixed sample and its `avcC`, or from a stream
++/// with start codes.
++fn units<'a>(config: &'a [u8], data: &'a [u8]) -> Option<Vec<&'a [u8]>> {
++    let mut all = Vec::new();
++    let mut wide = 4;
++    if config.first() == Some(&1) {
++        wide = (config.get(4)? & 3) as usize + 1;
++        let mut o = 5;
++        for kind in 0..2 {
++            let n = *config.get(o)? & if kind == 0 { 31 } else { 255 };
++            o += 1;
++            for _ in 0..n {
++                let len = be(config, o, 2)?;
++                all.push(at(config, o + 2, len)?);
++                o += 2 + len;
++            }
++        }
++    }
++    if data.starts_with(&[0, 0, 1]) || data.starts_with(&[0, 0, 0, 1]) {
++        for part in [config, data] {
++            if part.first() == Some(&1) {
++                continue;
++            }
++            let mut start = None;
++            let mut i = 0;
++            while i + 3 <= part.len() && all.len() < 4096 {
++                if part[i..i + 3] == [0, 0, 1] {
++                    if let Some(s) = start {
++                        all.push(&part[s..i]);
++                    }
++                    start = Some(i + 3);
++                    i += 3;
++                } else {
++                    i += 1;
++                }
++            }
++            if let Some(s) = start {
++                all.push(&part[s..]);
++            }
++        }
++    } else {
++        let mut o = 0;
++        while let Some(len) = be(data, o, wide) {
++            let Some(nal) = at(data, o + wide, len) else { break };
++            all.push(nal);
++            o += wide + len;
++        }
++    }
++    Some(all)
++}
++
++/// Decodes one intra coded picture.
++pub fn decode(config: &[u8], data: &[u8]) -> Option<Img> {
++    let (mut seqs, mut pics): (Vec<Sps>, Vec<(usize, Pps)>) = (Vec::new(), Vec::new());
++    let mut frame: Option<(Frame, Sps)> = None;
++    let mut slices = 0;
++    let mut filters: Vec<deblock::Params> = Vec::new();
++    for nal in units(config, data)? {
++        match nal.first().map_or(0, |b| b & 31) {
++            7 => {
++                let s = sps(nal)?;
++                seqs.retain(|x| x.id != s.id);
++                seqs.push(s);
++            }
++            8 => {
++                let (id, p) = pps(nal, &seqs)?;
++                pics.retain(|x| x.0 != id);
++                pics.push((id, p));
++            }
++            kind @ (1 | 5) => {
++                let mut b = bits(nal);
++                let first = b.ue();
++                if b.ue() % 5 != 2 {
++                    break; // not an intra slice: not a key frame
++                }
++                let id = b.ue();
++                let p = &pics.iter().find(|x| x.0 == id)?.1;
++                let s = seqs.iter().find(|x| x.id == p.sps)?;
++                b.u(s.log2_frame_num);
++                if !s.frame_only && b.flag() {
++                    return None; // one field
++                }
++                if kind == 5 {
++                    b.ue();
++                }
++                if s.poc_type == 0 {
++                    b.u(s.log2_poc);
++                    if p.bottom_field_order {
++                        b.se();
++                    }
++                } else if s.poc_type == 1 && !s.delta_pic_zero {
++                    b.se();
++                    if p.bottom_field_order {
++                        b.se();
++                    }
++                }
++                if p.redundant {
++                    b.ue();
++                }
++                if nal[0] & 0x60 != 0 {
++                    if kind == 5 {
++                        b.u(2);
++                    } else if b.flag() {
++                        for _ in 0..66 {
++                            let op = b.ue();
++                            if op == 0 {
++                                break;
++                            }
++                            if matches!(op, 1..=4 | 6) {
++                                b.ue();
++                            }
++                            if op == 3 {
++                                b.ue();
++                            }
++                        }
++                    }
++                }
++                let qp = p.qp + b.se();
++                let mut filter = deblock::Params { off: 0, alpha: 0, beta: 0, chroma_offset: p.chroma_offset };
++                if p.deblock_control {
++                    filter.off = b.ue();
++                    if filter.off != 1 {
++                        filter.alpha = 2 * b.se();
++                        filter.beta = 2 * b.se();
++                    }
++                }
++                if !(0..=51).contains(&qp) {
++                    return None;
++                }
++                if frame.is_none() {
++                    let (w, h) = (s.mbs_w * 16, s.mbs_h * 16);
++                    let chroma = if s.chroma == 0 { 0 } else { (w / 2) * (h / 2) };
++                    let plane = |w: usize, n: usize| Plane { w, px: vec![128; n], h: if w == 0 { 0 } else { n / w.max(1) } };
++                    let planes = [plane(w, w * h), plane(w / 2, chroma), plane(w / 2, chroma)];
++                    let mbs = vec![slice::Mb::default(); s.mbs_w * s.mbs_h];
++                    frame = Some((Frame { planes, mbs_w: s.mbs_w, mbs }, s.clone()));
++                }
++                let (f, seq) = frame.as_mut()?;
++                if first >= f.mbs.len() || slices >= 1024 || seq.mbs_w != s.mbs_w || seq.mbs_h != s.mbs_h {
++                    break;
++                }
++                slices += 1;
++                filters.push(filter);
++                // A damaged slice leaves what was decoded before it.
++                slice::decode(f, s, p, b, first, qp, slices as u16);
++            }
++            _ => {}
++        }
++    }
++    let (mut f, s) = frame?;
++    if !f.mbs.iter().any(|m| m.slice != 0) {
++        return None;
++    }
++    deblock::apply(&mut f, &filters);
++    let y = Yuv {
++        planes: &f.planes,
++        width: s.mbs_w * 16,
++        height: s.mbs_h * 16,
++        crop: s.crop,
++        chroma: s.chroma,
++        depth_y: 8,
++        depth_c: 8,
++        // Not said: HD pictures are BT.709, smaller ones BT.601.
++        matrix: if s.matrix == 2 && s.mbs_h > 36 { 1 } else { s.matrix },
++        full_range: s.full_range,
++    };
++    paint_yuv(&y, false)
++}
+diff --git a/crates/own/codecs/src/h264/slice.rs b/crates/own/codecs/src/h264/slice.rs
+new file mode 100644
+index 0000000..a09f67a
+--- /dev/null
++++ b/crates/own/codecs/src/h264/slice.rs
+@@ -0,0 +1,810 @@
++//! The macroblocks of an intra slice: syntax (CAVLC or CABAC), dequantization,
++//! transforms and reconstruction (H.264 7.3 to 9.3).
++
++use super::{Frame, Pps, Sps, TABLES, intra, zigzag};
++use crate::base::Lim;
++use crate::hevc::cabac::{Cabac, state};
++use crate::hevc::params::Bits;
++
++#[derive(Clone, Copy, Default)]
++pub(crate) struct Mb {
++    /// Slice the macroblock was decoded in; 0 before it is reached.
++    pub slice: u16,
++    pub kind: u8,
++    pub cbp: u8,
++    chroma_mode: u8,
++    pub qp: u8,
++    delta: bool,
++    /// Coded flags of the luma, Cb and Cr DC blocks.
++    dc: u8,
++    /// Prediction mode of each 4x4 block, in raster order.
++    modes: [u8; 16],
++    /// Coefficients of each 4x4 block: 16 luma, 4 Cb, 4 Cr.
++    nz: [u8; 24],
++}
++
++pub(crate) const I4: u8 = 0;
++pub(crate) const I8: u8 = 1;
++const I16: u8 = 2;
++const PCM: u8 = 3;
++
++// Offsets into the table file.
++const T_TOKEN: usize = 872;
++const T_DC_TOKEN: usize = 1416;
++const T_ZEROS: usize = 1456;
++const T_DC_ZEROS: usize = 1936;
++const T_RUN: usize = 1960;
++const T_V4: usize = 2524;
++const T_V8: usize = 2542;
++const T_V8_AT: usize = 2578;
++const T_SIG8: usize = 2594;
++const T_LAST8: usize = 2657;
++
++/// Coded block pattern of an intra macroblock by its code number.
++const CBP: [u8; 48] = [
++    47, 31, 15, 0, 23, 27, 29, 30, 7, 11, 13, 14, 39, 43, 45, 46, 16, 3, 5, 10, 12, 19, 21, 26, 28, 35, 37, 42, 44, 1, 2, 4, 8, 17, 18, 20, 24, 6, 9, 22, 25, 32, 33, 34, 36, 40, 38, 41,
++];
++const CBP_GREY: [u8; 16] = [15, 0, 7, 11, 13, 14, 3, 5, 10, 12, 1, 2, 4, 8, 6, 9];
++const QPC: [u8; 22] = [29, 30, 31, 32, 32, 33, 34, 34, 35, 35, 36, 36, 37, 37, 37, 38, 38, 38, 39, 39, 39, 39];
++
++pub(crate) fn chroma_qp(qp: i32, offset: i32) -> i32 {
++    let q = qp.saturating_add(offset).lim(0, 51);
++    if q < 30 { q } else { QPC[q as usize - 30] as i32 }
++}
++
++/// What the two kinds of entropy coding read from.
++enum Source<'a> {
++    Vlc(Bits),
++    Cabac(Cabac<'a>),
++}
++
++/// Block categories: luma DC, 16x16 AC, 4x4, chroma DC, chroma AC, 8x8.
++const CAT_DC: usize = 0;
++const CAT_AC: usize = 1;
++const CAT_4X4: usize = 2;
++const CAT_CDC: usize = 3;
++const CAT_CAC: usize = 4;
++const CAT_8X8: usize = 5;
++
++struct Slice<'a, 'f> {
++    f: &'f mut Frame,
++    src: Source<'a>,
++    pps: &'f Pps,
++    grey: bool,
++    id: u16,
++    qp: i32,
++    /// Whether the macroblock before changed the quantizer.
++    delta: bool,
++    x: usize,
++    y: usize,
++    at: usize,
++    /// The macroblock being decoded.
++    mb: Mb,
++    left: Option<Mb>,
++    top: Option<Mb>,
++    zz4: [u8; 16],
++    zz8: [u8; 64],
++}
++
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn decode(f: &mut Frame, sps: &Sps, pps: &Pps, b: Bits, first: usize, qp: i32, id: u16) -> Option<()> {
++    let mut zz4 = [0u8; 16];
++    let mut zz8 = [0u8; 64];
++    for (d, s) in zz4.iter_mut().zip(zigzag(4)) {
++        *d = s as u8;
++    }
++    for (d, s) in zz8.iter_mut().zip(zigzag(8)) {
++        *d = s as u8;
++    }
++    let data;
++    let src = if pps.cabac {
++        let pos = b.pos.div_ceil(8) * 8;
++        data = b.data();
++        let ctx = std::array::from_fn(|i| state(TABLES[2 * i] as i8 as i32, TABLES[2 * i + 1] as i8 as i32, qp));
++        Source::Cabac(Cabac::at(&data, pos, ctx))
++    } else {
++        Source::Vlc(b)
++    };
++    let total = f.mbs.len();
++    let mut s = Slice { f, src, pps, grey: sps.chroma == 0, id, qp, delta: false, x: 0, y: 0, at: 0, mb: Mb::default(), left: None, top: None, zz4, zz8 };
++    for at in first..total {
++        s.macroblock(at)?;
++        let end = match &mut s.src {
++            Source::Cabac(c) => c.terminate() || c.over(),
++            Source::Vlc(b) => !b.more(),
++        };
++        if end {
++            break;
++        }
++    }
++    Some(())
++}
++
++impl Slice<'_, '_> {
++    fn neighbour(&self, ok: bool, at: usize) -> Option<Mb> {
++        (ok && self.f.mbs[at].slice == self.id).then(|| self.f.mbs[at])
++    }
++
++    fn macroblock(&mut self, at: usize) -> Option<()> {
++        let w = self.f.mbs_w;
++        (self.x, self.y, self.at) = (at % w, at / w, at);
++        self.left = self.neighbour(self.x > 0, at.wrapping_sub(1));
++        self.top = self.neighbour(self.y > 0, at.wrapping_sub(w));
++        self.mb = Mb { slice: self.id, qp: self.qp as u8, ..Mb::default() };
++        let kind = self.mb_type()?;
++        if kind == 25 {
++            self.pcm();
++            self.delta = false;
++            self.f.mbs[at] = self.mb;
++            return Some(());
++        }
++        let mut mode16 = 0;
++        if kind == 0 {
++            self.mb.kind = I4;
++            if self.pps.transform8 && self.transform_flag() {
++                self.mb.kind = I8;
++            }
++            self.modes();
++        } else {
++            self.mb.kind = I16;
++            self.mb.modes = [2; 16];
++            let k = kind - 1;
++            mode16 = k % 4;
++            self.mb.cbp = (((k / 4) % 3) << 4) as u8 | if k >= 12 { 15 } else { 0 };
++        }
++        if !self.grey {
++            self.mb.chroma_mode = self.chroma_mode();
++        }
++        if kind == 0 {
++            self.mb.cbp = self.cbp()?;
++        }
++        if self.mb.cbp != 0 || self.mb.kind == I16 {
++            let d = self.qp_delta()?;
++            self.qp = (self.qp + d + 52).rem_euclid(52);
++            self.delta = d != 0;
++        } else {
++            self.delta = false;
++        }
++        self.mb.qp = self.qp as u8;
++        self.mb.delta = self.delta;
++        self.luma(mode16)?;
++        if !self.grey {
++            self.chroma()?;
++        }
++        self.f.mbs[at] = self.mb;
++        Some(())
++    }
++
++    fn mb_type(&mut self) -> Option<usize> {
++        let not_nxn = |m: &Option<Mb>| m.is_some_and(|m| m.kind >= I16) as usize;
++        let inc = not_nxn(&self.left) + not_nxn(&self.top);
++        match &mut self.src {
++            Source::Vlc(b) => {
++                let v = b.ue();
++                (v <= 25).then_some(v)
++            }
++            Source::Cabac(c) => {
++                if !c.decide(3 + inc) {
++                    return Some(0);
++                }
++                if c.terminate() {
++                    return Some(25);
++                }
++                let luma = c.decide(6) as usize;
++                let mut chroma = 0;
++                if c.decide(7) {
++                    chroma = 1 + c.decide(8) as usize;
++                }
++                let mode = (c.decide(9) as usize) << 1;
++                let mode = mode | c.decide(10) as usize;
++                Some(1 + mode + 4 * chroma + 12 * luma)
++            }
++        }
++    }
++
++    fn pcm(&mut self) {
++        self.mb.kind = PCM;
++        self.mb.qp = 0;
++        self.mb.cbp = 0x2f;
++        self.mb.dc = 7;
++        self.mb.nz = [16; 24];
++        self.mb.modes = [2; 16];
++        let (x, y, planes) = (self.x, self.y, if self.grey { 1 } else { 3 });
++        let mut samples = [0u16; 384];
++        let n = if self.grey { 256 } else { 384 };
++        match &mut self.src {
++            Source::Vlc(b) => {
++                b.pos = b.pos.div_ceil(8) * 8;
++                for v in &mut samples[..n] {
++                    *v = b.u(8) as u16;
++                }
++            }
++            Source::Cabac(c) => {
++                c.align();
++                for v in &mut samples[..n] {
++                    *v = c.raw(8) as u16;
++                }
++                c.restart();
++            }
++        }
++        let mut from = 0;
++        for (i, p) in self.f.planes.iter_mut().take(planes).enumerate() {
++            let side = if i == 0 { 16 } else { 8 };
++            for row in 0..side {
++                let to = (y * side + row) * p.w + x * side;
++                p.px[to..to + side].copy_from_slice(&samples[from..from + side]);
++                from += side;
++            }
++        }
++    }
++
++    fn transform_flag(&mut self) -> bool {
++        let inc = self.left.is_some_and(|m| m.kind == I8) as usize + self.top.is_some_and(|m| m.kind == I8) as usize;
++        match &mut self.src {
++            Source::Vlc(b) => b.flag(),
++            Source::Cabac(c) => c.decide(399 + inc),
++        }
++    }
++
++    /// Prediction mode of each block, from the one its neighbours suggest.
++    fn modes(&mut self) {
++        let step = if self.mb.kind == I8 { 2 } else { 1 };
++        for i in 0..16 / (step * step) {
++            let (bx, by) = if step == 2 { ((i % 2) * 2, (i / 2) * 2) } else { block_at(i) };
++            let a = if bx > 0 { Some(self.mb.modes[by * 4 + bx - 1]) } else { self.left.map(|m| if m.kind <= I8 { m.modes[by * 4 + 3] } else { 2 }) };
++            let b = if by > 0 { Some(self.mb.modes[by * 4 - 4 + bx]) } else { self.top.map(|m| if m.kind <= I8 { m.modes[12 + bx] } else { 2 }) };
++            let guess = match (a, b) {
++                (Some(a), Some(b)) => a.min(b),
++                _ => 2,
++            };
++            let mode = match &mut self.src {
++                Source::Vlc(b) => {
++                    if b.flag() {
++                        None
++                    } else {
++                        Some(b.u(3) as u8)
++                    }
++                }
++                Source::Cabac(c) => {
++                    if c.decide(68) {
++                        None
++                    } else {
++                        Some((0..3).fold(0, |v, k| v | (c.decide(69) as u8) << k))
++                    }
++                }
++            };
++            let mode = mode.map_or(guess, |r| if r < guess { r } else { r + 1 });
++            for dy in 0..step {
++                for dx in 0..step {
++                    self.mb.modes[(by + dy) * 4 + bx + dx] = mode;
++                }
++            }
++        }
++    }
++
++    fn chroma_mode(&mut self) -> u8 {
++        let other = |m: &Option<Mb>| m.is_some_and(|m| m.kind != PCM && m.chroma_mode != 0) as usize;
++        let inc = other(&self.left) + other(&self.top);
++        match &mut self.src {
++            Source::Vlc(b) => b.ue().min(3) as u8,
++            Source::Cabac(c) => {
++                let mut v = 0;
++                while v < 3 && c.decide(64 + if v == 0 { inc } else { 3 }) {
++                    v += 1;
++                }
++                v
++            }
++        }
++    }
++
++    fn cbp(&mut self) -> Option<u8> {
++        let grey = self.grey;
++        let (left, top) = (self.left, self.top);
++        match &mut self.src {
++            Source::Vlc(b) => {
++                let v = b.ue();
++                let c = if grey { *CBP_GREY.get(v)? } else { *CBP.get(v)? };
++                // the table keeps the chroma part above the four luma bits
++                Some((c & 15) | (c >> 4) << 4)
++            }
++            Source::Cabac(c) => {
++                let mut v = 0u8;
++                for i in 0..4 {
++                    // a neighbour 8x8 block without coefficients counts
++                    let empty = |m: Option<Mb>, bit: usize| m.is_some_and(|m| m.kind != PCM && m.cbp >> bit & 1 == 0) as usize;
++                    let a = if i % 2 == 1 { (v >> (i - 1) & 1 == 0) as usize } else { empty(left, i + 1) };
++                    let b = if i >= 2 { (v >> (i - 2) & 1 == 0) as usize } else { empty(top, i + 2) };
++                    v |= (c.decide(73 + a + 2 * b) as u8) << i;
++                }
++                if !grey {
++                    let has = |m: Option<Mb>, least: u8| m.is_some_and(|m| m.kind == PCM || m.cbp >> 4 >= least) as usize;
++                    if c.decide(77 + has(left, 1) + 2 * has(top, 1)) {
++                        v |= if c.decide(81 + has(left, 2) + 2 * has(top, 2)) { 32 } else { 16 };
++                    }
++                }
++                Some(v)
++            }
++        }
++    }
++
++    fn qp_delta(&mut self) -> Option<i32> {
++        let before = self.delta as usize;
++        match &mut self.src {
++            Source::Vlc(b) => Some(b.se()).filter(|d| (-26..=25).contains(d)),
++            Source::Cabac(c) => {
++                let mut v = 0;
++                while c.decide(if v == 0 { 60 + before } else if v == 1 { 62 } else { 63 }) {
++                    v += 1;
++                    if v > 52 {
++                        return None;
++                    }
++                }
++                Some(if v % 2 == 1 { (v + 1) / 2 } else { -(v / 2) })
++            }
++        }
++    }
++
++    /// Coefficients of one block, in scan order. `which` is the 4x4 block for
++    /// the neighbour tests: 0..16 luma, 16..24 chroma, 24..27 the DC blocks.
++    fn residual(&mut self, cat: usize, which: usize, out: &mut [i32]) -> Option<u8> {
++        // The neighbouring block to the left and the one above.
++        let (a, b) = self.beside(which);
++        match &mut self.src {
++            Source::Vlc(v) => {
++                let count = |n: Option<(Mb, usize)>| n.map(|(m, i)| m.nz[i]);
++                let near = |n: Option<(Mb, usize)>| if which >= 24 { None } else { count(n) };
++                let nc = match (cat, near(a), near(b)) {
++                    (CAT_CDC, ..) => -1,
++                    // the DC block counts like the first 4x4 block
++                    (CAT_DC, ..) => average(self.left.map(|m| m.nz[3]), self.top.map(|m| m.nz[12])),
++                    (_, a, b) => average(a, b),
++                };
++                cavlc(v, nc, out)
++            }
++            Source::Cabac(c) => {
++                if cat != CAT_8X8 {
++                    let coded = |n: Option<(Mb, usize)>| match n {
++                        None => 1,
++                        Some((m, i)) if i >= 24 => (m.dc >> (i - 24) & 1) as usize,
++                        Some((m, i)) => (m.nz[i] != 0) as usize,
++                    };
++                    let inc = coded(a) + 2 * coded(b);
++                    if !c.decide(85 + 4 * cat + inc) {
++                        return Some(0);
++                    }
++                }
++                cabac_block(c, cat, out)
++            }
++        }
++    }
++
++    /// The blocks left of and above block `which`, with their macroblock. A
++    /// missing macroblock is `None`.
++    fn beside(&self, which: usize) -> (Option<(Mb, usize)>, Option<(Mb, usize)>) {
++        let here = |i| Some((self.mb, i));
++        let (l, t) = (self.left, self.top);
++        if which >= 24 {
++            (l.map(|m| (m, which)), t.map(|m| (m, which)))
++        } else if which >= 16 {
++            let (base, i) = (which & !3, which & 3);
++            (
++                if i % 2 == 1 { here(which - 1) } else { l.map(|m| (m, base + i + 1)) },
++                if i >= 2 { here(which - 2) } else { t.map(|m| (m, base + i + 2)) },
++            )
++        } else {
++            (
++                if which % 4 > 0 { here(which - 1) } else { l.map(|m| (m, which + 3)) },
++                if which >= 4 { here(which - 4) } else { t.map(|m| (m, which + 12)) },
++            )
++        }
++    }
++
++    /// Weighted, scaled value of coefficient `level` at raster place `p` of a
++    /// 4x4 block, before the shift by the quantizer.
++    fn scale4(&self, plane: usize, qp: i32, p: usize, level: i32) -> i64 {
++        let v = TABLES[T_V4 + (qp % 6) as usize * 3 + (p & 1) + (p >> 2 & 1)] as i64;
++        (level as i64 * v * self.pps.scale.s4[plane][p] as i64) << (qp / 6)
++    }
++
++    /// Predicts, then adds the residual of, the luma of the macroblock.
++    fn luma(&mut self, mode16: usize) -> Option<()> {
++        let (x0, y0, qp) = (self.x * 16, self.y * 16, self.qp);
++        let cabac = self.pps.cabac;
++        let c = if self.y > 0 && self.x + 1 < self.f.mbs_w { self.neighbour(true, self.at + 1 - self.f.mbs_w) } else { None };
++        let d = self.neighbour(self.x > 0 && self.y > 0, self.at.wrapping_sub(self.f.mbs_w + 1));
++        let near = intra::Near { left: self.left.is_some(), top: self.top.is_some(), corner: d.is_some(), top_right: c.is_some() };
++        match self.mb.kind {
++            I16 => {
++                intra::whole(&mut self.f.planes[0], x0, y0, 16, mode16, near);
++                let mut list = [0i32; 16];
++                let count = self.residual(CAT_DC, 24, &mut list)?;
++                self.mb.dc |= (count != 0) as u8;
++                let mut dc = [0i32; 16];
++                for (i, &v) in list.iter().enumerate() {
++                    dc[self.zz4[i] as usize] = v;
++                }
++                hadamard(&mut dc);
++                for v in &mut dc {
++                    *v = ((self.scale4(0, qp, 0, *v) + 32) >> 6).lim(-(1 << 24), 1 << 24) as i32;
++                }
++                for i in 0..16 {
++                    let (bx, by) = block_at(i);
++                    let r = by * 4 + bx;
++                    let mut block = [0i32; 16];
++                    if self.mb.cbp & 15 != 0 {
++                        let mut list = [0i32; 15];
++                        self.mb.nz[r] = self.residual(CAT_AC, r, &mut list)?;
++                        for (k, &v) in list.iter().enumerate() {
++                            if v != 0 {
++                                let p = self.zz4[k + 1] as usize;
++                                block[p] = ((self.scale4(0, qp, p, v) + 8) >> 4) as i32;
++                            }
++                        }
++                    }
++                    block[0] = dc[r];
++                    add4(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, &mut block);
++                }
++            }
++            I4 => {
++                for i in 0..16 {
++                    let (bx, by) = block_at(i);
++                    let r = by * 4 + bx;
++                    let top = if by > 0 { true } else { near.top };
++                    let top_right = if by == 0 { if bx < 3 { near.top } else { near.top_right } } else { bx < 3 && i != 3 && i != 11 };
++                    let here = intra::Near {
++                        left: bx > 0 || near.left,
++                        top,
++                        corner: match (bx > 0, by > 0) {
++                            (true, true) => true,
++                            (true, false) => near.top,
++                            (false, true) => near.left,
++                            (false, false) => near.corner,
++                        },
++                        top_right,
++                    };
++                    intra::block(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, 4, self.mb.modes[r], here);
++                    if self.mb.cbp >> (i / 4) & 1 != 0 {
++                        let mut list = [0i32; 16];
++                        self.mb.nz[r] = self.residual(CAT_4X4, r, &mut list)?;
++                        if self.mb.nz[r] != 0 {
++                            let mut block = [0i32; 16];
++                            for (k, &v) in list.iter().enumerate() {
++                                if v != 0 {
++                                    let p = self.zz4[k] as usize;
++                                    block[p] = ((self.scale4(0, qp, p, v) + 8) >> 4) as i32;
++                                }
++                            }
++                            add4(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, &mut block);
++                        }
++                    }
++                }
++            }
++            _ => {
++                for i in 0..4 {
++                    let (bx, by) = (i % 2, i / 2);
++                    let here = intra::Near {
++                        left: bx > 0 || near.left,
++                        top: by > 0 || near.top,
++                        corner: match (bx > 0, by > 0) {
++                            (true, true) => true,
++                            (true, false) => near.top,
++                            (false, true) => near.left,
++                            (false, false) => near.corner,
++                        },
++                        top_right: match i {
++                            0 => near.top,
++                            1 => near.top_right,
++                            2 => true,
++                            _ => false,
++                        },
++                    };
++                    let r = by * 8 + bx * 2;
++                    intra::block(&mut self.f.planes[0], x0 + bx * 8, y0 + by * 8, 8, self.mb.modes[r], here);
++                    if self.mb.cbp >> i & 1 == 0 {
++                        continue;
++                    }
++                    let mut list = [0i32; 64];
++                    let at = [r, r + 1, r + 4, r + 5];
++                    if cabac {
++                        let n = self.residual(CAT_8X8, r, &mut list)?;
++                        for k in at {
++                            self.mb.nz[k] = n;
++                        }
++                    } else {
++                        // four interleaved 4x4 blocks
++                        for (j, &k) in at.iter().enumerate() {
++                            let mut part = [0i32; 16];
++                            self.mb.nz[k] = self.residual(CAT_4X4, k, &mut part)?;
++                            for (n, &v) in part.iter().enumerate() {
++                                list[4 * n + j] = v;
++                            }
++                        }
++                    }
++                    let mut block = [0i32; 64];
++                    for (k, &v) in list.iter().enumerate() {
++                        if v != 0 {
++                            let p = self.zz8[k] as usize;
++                            let class = TABLES[T_V8_AT + (p >> 3 & 3) * 4 + (p & 3)] as usize;
++                            let norm = TABLES[T_V8 + (qp % 6) as usize * 6 + class] as i64;
++                            block[p] = (((v as i64 * norm * self.pps.scale.s8[p] as i64) << (qp / 6)) + 32 >> 6).lim(-(1 << 24), 1 << 24) as i32;
++                        }
++                    }
++                    add8(&mut self.f.planes[0], x0 + bx * 8, y0 + by * 8, &mut block);
++                }
++            }
++        }
++        Some(())
++    }
++
++    fn chroma(&mut self) -> Option<()> {
++        let (x0, y0) = (self.x * 8, self.y * 8);
++        let d = self.neighbour(self.x > 0 && self.y > 0, self.at.wrapping_sub(self.f.mbs_w + 1));
++        let near = intra::Near { left: self.left.is_some(), top: self.top.is_some(), corner: d.is_some(), top_right: false };
++        let coded = self.mb.cbp >> 4;
++        let qps = [chroma_qp(self.qp, self.pps.chroma_offset[0]), chroma_qp(self.qp, self.pps.chroma_offset[1])];
++        let mut dc = [[0i32; 4]; 2];
++        for (i, list) in dc.iter_mut().enumerate() {
++            if coded != 0 {
++                let n = self.residual(CAT_CDC, 25 + i, list)?;
++                self.mb.dc |= ((n != 0) as u8) << (1 + i);
++                let [a, b, c, d] = *list;
++                *list = [a + b + c + d, a - b + c - d, a + b - c - d, a - b - c + d];
++                for v in list {
++                    *v = (self.scale4(1 + i, qps[i], 0, *v) >> 5).lim(-(1 << 24), 1 << 24) as i32;
++                }
++            }
++        }
++        for i in 0..2 {
++            intra::whole(&mut self.f.planes[1 + i], x0, y0, 8, self.mb.chroma_mode as usize, near);
++            for k in 0..4 {
++                let mut block = [0i32; 16];
++                if coded == 2 {
++                    let mut list = [0i32; 15];
++                    let at = 16 + 4 * i + k;
++                    self.mb.nz[at] = self.residual(CAT_CAC, at, &mut list)?;
++                    for (n, &v) in list.iter().enumerate() {
++                        if v != 0 {
++                            let p = self.zz4[n + 1] as usize;
++                            block[p] = ((self.scale4(1 + i, qps[i], p, v) + 8) >> 4) as i32;
++                        }
++                    }
++                }
++                block[0] = dc[i][k];
++                if coded != 0 {
++                    add4(&mut self.f.planes[1 + i], x0 + k % 2 * 4, y0 + k / 2 * 4, &mut block);
++                }
++            }
++        }
++        Some(())
++    }
++}
++
++/// Column and row of the `i`-th 4x4 block of a macroblock.
++fn block_at(i: usize) -> (usize, usize) {
++    ((i & 1) | (i >> 1 & 2), (i >> 1 & 1) | (i >> 2 & 2))
++}
++
++fn average(a: Option<u8>, b: Option<u8>) -> i32 {
++    match (a, b) {
++        (Some(a), Some(b)) => (a as i32 + b as i32 + 1) >> 1,
++        (Some(v), None) | (None, Some(v)) => v as i32,
++        _ => 0,
++    }
++}
++
++/// The index whose code, of `len[i]` bits, comes next.
++fn vlc(b: &mut Bits, len: usize, code: usize, n: usize) -> Option<usize> {
++    let start = b.pos;
++    let next = b.u(16);
++    let found = (0..n).find(|&i| {
++        let l = TABLES[len + i] as usize;
++        l != 0 && next >> (16 - l) == TABLES[code + i] as usize
++    })?;
++    b.pos = start + TABLES[len + found] as usize;
++    Some(found)
++}
++
++/// One residual block in context adaptive variable length codes (9.2).
++fn cavlc(b: &mut Bits, nc: i32, out: &mut [i32]) -> Option<u8> {
++    let max = out.len();
++    let token = match nc {
++        -1 => vlc(b, T_DC_TOKEN, T_DC_TOKEN + 20, 20)?,
++        _ => {
++            let t = match nc {
++                0 | 1 => 0,
++                2 | 3 => 1,
++                4..=7 => 2,
++                _ => 3,
++            };
++            vlc(b, T_TOKEN + 68 * t, T_TOKEN + 272 + 68 * t, 68)?
++        }
++    };
++    let (total, ones) = (token / 4, token % 4);
++    if total == 0 {
++        return Some(0);
++    }
++    if total > max {
++        return None;
++    }
++    let mut levels = [0i32; 16];
++    let mut suffix = (total > 10 && ones < 3) as usize;
++    for (i, level) in levels.iter_mut().enumerate().take(total) {
++        if i < ones {
++            *level = if b.flag() { -1 } else { 1 };
++            continue;
++        }
++        let mut prefix = 0;
++        while !b.flag() {
++            prefix += 1;
++            if prefix > 19 {
++                return None;
++            }
++        }
++        let size = match prefix {
++            14 if suffix == 0 => 4,
++            15.. => prefix - 3,
++            _ => suffix,
++        };
++        let mut code = (prefix.min(15) << suffix) + b.u(size);
++        if prefix >= 15 && suffix == 0 {
++            code += 15;
++        }
++        if prefix >= 16 {
++            code += (1 << (prefix - 3)) - 4096;
++        }
++        if i == ones && ones < 3 {
++            code += 2;
++        }
++        let v = if code % 2 == 0 { (code as i32 + 2) >> 1 } else { (-(code as i32) - 1) >> 1 };
++        *level = v;
++        suffix = suffix.max(1);
++        if v.unsigned_abs() > 3 << (suffix - 1) && suffix < 6 {
++            suffix += 1;
++        }
++    }
++    let mut zeros = 0;
++    if total < max {
++        zeros = if nc == -1 {
++            vlc(b, T_DC_ZEROS + 4 * (total - 1), T_DC_ZEROS + 12 + 4 * (total - 1), 4)?
++        } else {
++            vlc(b, T_ZEROS + 16 * (total - 1), T_ZEROS + 240 + 16 * (total - 1), 16)?
++        };
++    }
++    // Levels come last first; each run is the zeros below its coefficient.
++    let mut pos = total + zeros;
++    for (i, &v) in levels.iter().enumerate().take(total) {
++        pos = pos.checked_sub(1)?;
++        *out.get_mut(pos)? = v;
++        if i + 1 < total && zeros > 0 {
++            let t = zeros.min(7) - 1;
++            let run = vlc(b, T_RUN + 16 * t, T_RUN + 112 + 16 * t, 16)?;
++            zeros = zeros.checked_sub(run)?;
++            pos = pos.checked_sub(run)?;
++        }
++    }
++    Some(total as u8)
++}
++
++/// One coded residual block in binary arithmetic coding (7.3.5.3.3).
++fn cabac_block(c: &mut Cabac, cat: usize, out: &mut [i32]) -> Option<u8> {
++    const MAP: [usize; 5] = [0, 15, 29, 44, 47];
++    let max = out.len();
++    let mut places = [0u8; 64];
++    let mut n = 0;
++    let mut ended = false;
++    for i in 0..max - 1 {
++        let (sig, last) = match cat {
++            CAT_8X8 => (402 + TABLES[T_SIG8 + i] as usize, 417 + TABLES[T_LAST8 + i] as usize),
++            _ => {
++                let inc = MAP[cat] + if cat == CAT_CDC { i.min(2) } else { i };
++                (105 + inc, 166 + inc)
++            }
++        };
++        if c.decide(sig) {
++            places[n] = i as u8;
++            n += 1;
++            if c.decide(last) {
++                ended = true;
++                break;
++            }
++        }
++    }
++    if !ended {
++        places[n] = (max - 1) as u8;
++        n += 1;
++    }
++    let base = match cat {
++        CAT_8X8 => 426,
++        _ => 227 + [0, 10, 20, 30, 39][cat],
++    };
++    let (mut ones, mut more) = (0, 0);
++    for k in (0..n).rev() {
++        let mut v = 1;
++        if c.decide(base + if more != 0 { 0 } else { (1 + ones).min(4) }) {
++            let ctx = base + 5 + more.min(4 - (cat == CAT_CDC) as usize);
++            v = 2;
++            while v < 15 && c.decide(ctx) {
++                v += 1;
++            }
++            if v == 15 {
++                let mut bits = 0;
++                while c.bypass() {
++                    v += 1 << bits;
++                    bits += 1;
++                    if bits > 20 {
++                        return None;
++                    }
++                }
++                v += c.bits(bits) as i32;
++            }
++            more += 1;
++        } else {
++            ones += 1;
++        }
++        out[places[k] as usize] = if c.bypass() { -v } else { v };
++    }
++    Some(n as u8)
++}
++
++fn hadamard(c: &mut [i32; 16]) {
++    for step in [1, 4] {
++        for line in 0..4 {
++            let i = if step == 1 { line * 4 } else { line };
++            let [a, b, d, e] = [c[i], c[i + step], c[i + 2 * step], c[i + 3 * step]];
++            c[i] = a + b + d + e;
++            c[i + step] = a + b - d - e;
++            c[i + 2 * step] = a - b - d + e;
++            c[i + 3 * step] = a - b + d - e;
++        }
++    }
++}
++
++type Plane = crate::hevc::decode::Plane;
++
++fn put(p: &mut Plane, x0: usize, y0: usize, n: usize, r: &[i32]) {
++    for y in 0..n {
++        let row = (y0 + y) * p.w + x0;
++        for (d, &v) in p.px[row..row + n].iter_mut().zip(&r[y * n..]) {
++            *d = (*d as i32).saturating_add((v.saturating_add(32)) >> 6).lim(0, 255) as u16;
++        }
++    }
++}
++
++fn add4(p: &mut Plane, x: usize, y: usize, c: &mut [i32; 16]) {
++    for (step, line_step) in [(1, 4), (4, 1)] {
++        for line in 0..4 {
++            let i = line * line_step;
++            let [d0, d1, d2, d3] = [c[i], c[i + step], c[i + 2 * step], c[i + 3 * step]];
++            let (e0, e1) = (d0.wrapping_add(d2), d0.wrapping_sub(d2));
++            let (e2, e3) = ((d1 >> 1).wrapping_sub(d3), d1.wrapping_add(d3 >> 1));
++            c[i] = e0.wrapping_add(e3);
++            c[i + step] = e1.wrapping_add(e2);
++            c[i + 2 * step] = e1.wrapping_sub(e2);
++            c[i + 3 * step] = e0.wrapping_sub(e3);
++        }
++    }
++    put(p, x, y, 4, c);
++}
++
++fn add8(p: &mut Plane, x: usize, y: usize, c: &mut [i32; 64]) {
++    for (step, line_step) in [(1, 8), (8, 1)] {
++        for line in 0..8 {
++            let i = line * line_step;
++            let d: [i32; 8] = std::array::from_fn(|k| c[i + k * step]);
++            let e0 = d[0] + d[4];
++            let e1 = -d[3] + d[5] - d[7] - (d[7] >> 1);
++            let e2 = d[0] - d[4];
++            let e3 = d[1] + d[7] - d[3] - (d[3] >> 1);
++            let e4 = (d[2] >> 1) - d[6];
++            let e5 = -d[1] + d[7] + d[5] + (d[5] >> 1);
++            let e6 = d[2] + (d[6] >> 1);
++            let e7 = d[3] + d[5] + d[1] + (d[1] >> 1);
++            let f = [e0 + e6, e1 + (e7 >> 2), e2 + e4, e3 + (e5 >> 2), e2 - e4, (e3 >> 2) - e5, e0 - e6, e7 - (e1 >> 2)];
++            let g = [f[0] + f[7], f[2] + f[5], f[4] + f[3], f[6] + f[1], f[6] - f[1], f[4] - f[3], f[2] - f[5], f[0] - f[7]];
++            for (k, v) in g.into_iter().enumerate() {
++                c[i + k * step] = v;
++            }
++        }
++    }
++    put(p, x, y, 8, c);
++}
+diff --git a/crates/own/codecs/src/h264/tables.bin b/crates/own/codecs/src/h264/tables.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..f11ce37bcf6d115f9ec5e6bf427338060b18e725
+GIT binary patch
+literal 2720
+zcmcIlds7?95%1Y~?#|AxBm_c2LN6o)7Mu-dz}Oa;$bbPqVq?zd=TW)4a#bFc+*PVl
+zNu~4^@)`0W@+I;al1g0XJ3D6^gb*O1M`~6QmYu(ns{B^7yT6(4-k$EBR<LZ$;f<ho
+z|E~1<dHrI0j?cpX9}}>ouj6}U2X<@gY62HPqItN!SE_sscWWCz{`_U>pQTr&ch6py
+ze*ES|Y3~n*-|qju`t9LTt61KyJa4X^JUM#!qSW4~@75l@DK!>O@7A{d^~c(i>SxWH
+zr)!O+M)7dFR;XPQSLs4)1uetX)-5!{Kef`3msvCg(=;FVqgg%^9q=WcLgg3bFDqYF
+z9vwbCda%EJv{SoR`Rwgev<mB|8-dFwUzfjxXN^r`y}H?4bEhlUp#awgGv#&jl5Y+Q
+z_WCfmrU<KmYpMY&V+U9)m~=<U6k3D=ziMaYlshgbRo*vcPgoa5Q-Miq-aqS~hR-8!
+zhxQ_Sqd!F7BwuG<CST{i%kCwsx$;CkizfV|^${Ey%Iv2b*^_KDgR^uJ(!TK_=ln=!
+z@QPhDcAIPU$<vwUT&n<!XsNZ{-Z*}A`jgX<=6EX))BDRO#iLvGn@2l`kIVB%SL%hv
+zwZj`HTeUmK5B7dl-F>rNy<NZ2*r@DOzNqfL{q4!E(`4g(>teG|Sv$IYxKnv}unSOs
+zQr|wg4J++6D73D$E}w2T3ysC&mG*5|!$m7!E4X7$&NpJmP(C;oNYF`i-YWQ~&E>=A
+z)!qFsY7b8C*X|$RuRI_t&6~}w`j)lW-fG{g{p{eG@eH<3H(<58iHdOT;07*`Lc3Vm
+zl=F1iUUeB8;6B?4C?%Ea`s|Pjxj`r5<o!ASC&T{1!SGOgWGFU}c4n+ge5rM_aku%@
+zyngu0vA>P|J@I|!MgAYDcd2r&oUEl!laMu%DwI}>v1SB@M&q?~In_+zv380kWSXYz
+zaXA`GMPlOvEAhd2JUp}ayEngn_f7SF`SHQ$->;Q_dT<Ad2dl3ZUKd}@R5wDENF`Uk
+zaFEASET2lw4cu*RwnHd|&cR%39<HKgC>}pX0Kg0Y!7!MDQ_B=gS|(T05=u!^DP=j1
+zl8)mj*L57%bseAUx;~#z4-ZDy2BR1_V?^k|IW>h~(lnWrlG{?6wrxv2lv1|RaFo(^
+z9mjEqwm|?GCBP^pyf+vlo=wiF5S*DpaMKjRG)-ZdrfKzoX&X!rrpNyT9S@2CI6=S}
+z#oa+%Mu~JN5tbsZV-jg8+jUG^T1vRcw56j2w@jNbDlh;@1Auc3+%hR=ln_Q4XH<0T
+zDB@Zsk&d#3WeV3(wzN!}OD0TVAuaC$fa?HASAnn{+qI;W!n90B>5Xe0B^}FlEoDo`
+zw1uUF;-;-VqJlF-u%Z0`1VAVQVOr8wj_dOW27-e_q2X|3BpMryCz7f3SSCB3o0vS8
+zpPK&U{Dqm>PcP2RFI-x@eC29k$;&O$F~z_*XG{pLW2A3{A;8$61~vd;ObDfnaqcAt
+zYY@_zV+@E#G1fAa0Z>f5DLp{}fOu4|6HRq3bxdHL)h;)1j{+kU8wT#KYX68~V8heZ
+zpnBQRRn>tukGz2NxY17mW2Cow2E)+1d=K;?1%!?M%gY(2I_L)0s$SBu$30cdDPfdg
+z+%-&zE-ivPs{p8Dp+^BBPx$P!2%$4w4WvClXUjd_@9>8kM18`Zf%m#y-g)-$F*S6A
+z3@;8^RcmXJkF0=}>4#x_IAQ3d^$BR&KjG27iB1(@LK)X3{IOgA@qI7&eRv<y4!Y?%
+z1J-e*@9U(OlrGNXdLUg-Y~}icL*Zy*EH^c?u(WpP;a9&Y{prtt`Rj{zyC>U&w`cD(
+z^p1yRNom`<`{_>V_Xh$!+5ZZi9C&vxB_F~-XFmfYLmwBzAO_Yyj437z6GkW}R1juT
+zZZRR5P~38a^qF?RQbFm4lt0W=Fsg#lL@=7jL=%}wW+`7F6dtjp_lR{^EZ$-9q+W}~
+zlVjaSw!^YHZ!(*kw3JUe0p$xifsij44uoRCKw=;~JT#CVj7B1%$>C%?8lH-zlZoi;
+zXf8XJSWHcy1MM}Uh){#-Cm=&N4}Gw`Hlv#j#*A}aD5l_?Nn1%>HjekFrip&lFOFq<
+a2ci$UQ2Ws>Jg<j!`k3x+I)S>wiGKrqX<)|y
+
+literal 0
+HcmV?d00001
+
 diff --git a/crates/own/codecs/src/heic.rs b/crates/own/codecs/src/heic.rs
 new file mode 100644
-index 0000000..4a09870
+index 0000000..3d8a34a
 --- /dev/null
 +++ b/crates/own/codecs/src/heic.rs
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,200 @@
 +//! HEIC: the HEVC pictures of a HEIF file put together and converted to RGB.
 +use crate::base::Lim;
 +use crate::base::*;
@@ -806,6 +2410,36 @@ index 0000000..4a09870
 +
 +/// A tile converted to RGB, after its crop.
 +pub(crate) fn paint(f: &hevc::decode::Frame, s: &hevc::params::Sps, alpha: bool) -> Option<Img> {
++    let y = Yuv {
++        planes: &f.planes,
++        width: s.width,
++        height: s.height,
++        crop: s.crop,
++        chroma: s.chroma,
++        depth_y: s.depth_y,
++        depth_c: s.depth_c,
++        matrix: s.matrix as u8,
++        full_range: s.full_range,
++    };
++    paint_yuv(&y, alpha)
++}
++
++/// A decoded frame: luma and two chroma planes, and how to read them.
++pub(crate) struct Yuv<'a> {
++    pub planes: &'a [hevc::decode::Plane; 3],
++    pub width: usize,
++    pub height: usize,
++    /// Left, right, top, bottom, in chroma samples.
++    pub crop: [usize; 4],
++    /// 0: no colour; 1: 4:2:0; 2: 4:2:2; 3: 4:4:4.
++    pub chroma: usize,
++    pub depth_y: usize,
++    pub depth_c: usize,
++    pub matrix: u8,
++    pub full_range: bool,
++}
++
++pub(crate) fn paint_yuv(s: &Yuv, alpha: bool) -> Option<Img> {
 +    let sub = if s.chroma == 1 { 2 } else { 1 };
 +    let unit = |d: usize| (1u32 << d) as f32 - 1.0;
 +    let (kr, kb) = match s.matrix { 1 => (0.2126, 0.0722), 9 | 10 => (0.2627, 0.0593), _ => (0.299, 0.114) };
@@ -817,9 +2451,11 @@ index 0000000..4a09870
 +        ((16u32 << (s.depth_y - 8)) as f32, 255.0 / (219u32 << (s.depth_y - 8)) as f32, 255.0 / (224u32 << (s.depth_c - 8)) as f32)
 +    };
 +    let mid = 1i32 << (s.depth_c - 1);
-+    let (left, top) = (s.crop[0] * sub, s.crop[2] * sub);
-+    let (w, h) = (s.width.saturating_sub(left + s.crop[1] * sub), s.height.saturating_sub(top + s.crop[3] * sub));
-+    let [luma, cb, cr] = &f.planes;
++    // 4:2:2 has a chroma row for every luma row.
++    let sub_y = if s.chroma == 2 { 1 } else { sub };
++    let (left, top) = (s.crop[0] * sub, s.crop[2] * sub_y);
++    let (w, h) = (s.width.saturating_sub(left + s.crop[1] * sub), s.height.saturating_sub(top + s.crop[3] * sub_y));
++    let [luma, cb, cr] = s.planes;
 +    let mut out = img(w, h)?;
 +    // The conversion in 16-bit fixed point, one table entry per sample value.
 +    let fixed = |v: f32| (v * 65536.0).round() as i32;
@@ -841,7 +2477,7 @@ index 0000000..4a09870
 +            }
 +            continue;
 +        }
-+        let cy = sy / sub;
++        let cy = sy / sub_y;
 +        let plane = |p: &'_ hevc::decode::Plane| -> std::ops::Range<usize> { if s.chroma == 0 { 0..0 } else { cy * p.w..(cy + 1) * p.w } };
 +        let (us, vs) = (cb.px.get(plane(cb)).filter(|p| !p.is_empty()), cr.px.get(plane(cr)).filter(|p| !p.is_empty()));
 +        for (x, (px, &l)) in row.iter_mut().zip(line).enumerate() {
@@ -1182,10 +2818,10 @@ HcmV?d00001
 
 diff --git a/crates/own/codecs/src/hevc/cabac.rs b/crates/own/codecs/src/hevc/cabac.rs
 new file mode 100644
-index 0000000..9c70158
+index 0000000..db76ff9
 --- /dev/null
 +++ b/crates/own/codecs/src/hevc/cabac.rs
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,120 @@
 +//! The context adaptive binary arithmetic decoder (H.265 9.3).
 +
 +use crate::base::Lim;
@@ -1218,15 +2854,23 @@ index 0000000..9c70158
 +}
 +
 +/// Probability state << 1 | most probable symbol, for every context.
-+pub type Contexts = [u8; 139];
++/// Room for H.264 too, which uses more of them.
++pub type Contexts = [u8; 436];
 +
 +pub fn contexts(qp: i32) -> Contexts {
 +    std::array::from_fn(|i| {
++        if i >= LPS {
++            return 0;
++        }
 +        let v = TABLES[i] as i32;
-+        let (m, n) = ((v >> 4) * 5 - 45, ((v & 15) << 3) - 16);
-+        let pre = (((m * qp.lim(0, 51)) >> 4) + n).lim(1, 126);
-+        if pre <= 63 { ((63 - pre) << 1) as u8 } else { (((pre - 64) << 1) | 1) as u8 }
++        state((v >> 4) * 5 - 45, ((v & 15) << 3) - 16, qp)
 +    })
++}
++
++/// A context's first state from its slope and offset (the same in H.264).
++pub fn state(m: i32, n: i32, qp: i32) -> u8 {
++    let pre = (((m * qp.lim(0, 51)) >> 4) + n).lim(1, 126);
++    if pre <= 63 { ((63 - pre) << 1) as u8 } else { (((pre - 64) << 1) | 1) as u8 }
 +}
 +
 +pub struct Cabac<'a> { d: &'a [u8], pub pos: usize, range: u32, offset: u32, pub ctx: Contexts }
@@ -1234,6 +2878,12 @@ index 0000000..9c70158
 +impl<'a> Cabac<'a> {
 +    pub fn new(d: &'a [u8], qp: i32) -> Self {
 +        let mut c = Cabac { d, pos: 0, range: 0, offset: 0, ctx: contexts(qp) };
++        c.restart();
++        c
++    }
++    /// An engine with contexts made elsewhere, from bit `pos` on.
++    pub fn at(d: &'a [u8], pos: usize, ctx: Contexts) -> Self {
++        let mut c = Cabac { d, pos, range: 0, offset: 0, ctx };
 +        c.restart();
 +        c
 +    }
@@ -2197,13 +3847,13 @@ index 0000000..1b1a7c9
 +}
 diff --git a/crates/own/codecs/src/hevc/mod.rs b/crates/own/codecs/src/hevc/mod.rs
 new file mode 100644
-index 0000000..9a9cb13
+index 0000000..f0867ad
 --- /dev/null
 +++ b/crates/own/codecs/src/hevc/mod.rs
 @@ -0,0 +1,63 @@
 +//! HEVC (H.265), intra pictures only.
 +pub mod params;
-+mod cabac;
++pub(crate) mod cabac;
 +use own_hot::transform;
 +mod intra;
 +pub mod decode;
@@ -2266,10 +3916,10 @@ index 0000000..9a9cb13
 +}
 diff --git a/crates/own/codecs/src/hevc/params.rs b/crates/own/codecs/src/hevc/params.rs
 new file mode 100644
-index 0000000..4e7f423
+index 0000000..a40a23a
 --- /dev/null
 +++ b/crates/own/codecs/src/hevc/params.rs
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,367 @@
 +//! Parameter sets and slice headers, for intra pictures.
 +use crate::base::*;
 +
@@ -2295,6 +3945,12 @@ index 0000000..4e7f423
 +            self.pos += 1;
 +        }
 +        v
++    }
++    /// The payload, for an engine that reads it on its own.
++    pub fn data(self) -> Vec<u8> { self.d }
++    /// Whether anything comes before the stop bit that ends the payload.
++    pub fn more(&self) -> bool {
++        self.d.iter().rposition(|&c| c != 0).is_some_and(|i| self.pos < i * 8 + 7 - self.d[i].trailing_zeros() as usize)
 +    }
 +    pub fn flag(&mut self) -> bool { self.u(1) == 1 }
 +    pub fn ue(&mut self) -> usize {
@@ -2955,10 +4611,10 @@ index 0000000..0e81143
 +}
 diff --git a/crates/own/codecs/src/lib.rs b/crates/own/codecs/src/lib.rs
 new file mode 100644
-index 0000000..c8a2fbc
+index 0000000..b97a608
 --- /dev/null
 +++ b/crates/own/codecs/src/lib.rs
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,44 @@
 +//! The raster formats, apart from the drawing code so that a build can give
 +//! them a higher optimisation level.
 +pub mod base;
@@ -2974,6 +4630,7 @@ index 0000000..c8a2fbc
 +mod tiff;
 +mod webp;
 +pub mod heif;
++mod h264;
 +mod heic;
 +pub mod hevc;
 +mod vp8;
@@ -3852,10 +5509,10 @@ index 0000000..1c28de3
 +}
 diff --git a/crates/own/codecs/src/video/mod.rs b/crates/own/codecs/src/video/mod.rs
 new file mode 100644
-index 0000000..5f0276b
+index 0000000..458be05
 --- /dev/null
 +++ b/crates/own/codecs/src/video/mod.rs
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,131 @@
 +//! One picture of a video: find the video track, take a key picture some way
 +//! into it and decode that alone. Nothing is played.
 +
@@ -3964,6 +5621,7 @@ index 0000000..5f0276b
 +            let (f, s, _) = crate::hevc::decode(&t.config, &t.packet)?;
 +            crate::heic::paint(&f, &s, false)
 +        }
++        Codec::H264 => crate::h264::decode(&t.config, &t.packet),
 +        Codec::Vp8 => crate::vp8::decode(&t.packet),
 +        _ => None,
 +    }
@@ -11444,6 +13102,43 @@ index 0000000..1a6e414
 +            }
 +        }
 +    }
++}
+diff --git a/examples/video_fuzz.rs b/examples/video_fuzz.rs
+new file mode 100644
+index 0000000..7d0ed2e
+--- /dev/null
++++ b/examples/video_fuzz.rs
+@@ -0,0 +1,31 @@
++// Damages sample videos at random and reads them: nothing may panic.
++fn main() {
++    let rounds: u64 = std::env::var("ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
++    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
++    let mut rnd = move |n: usize| {
++        seed ^= seed << 13;
++        seed ^= seed >> 7;
++        seed ^= seed << 17;
++        (seed % n.max(1) as u64) as usize
++    };
++    let (mut panics, mut slow) = (0, 0u128);
++    for p in std::env::args().skip(1) {
++        let d = std::fs::read(&p).unwrap();
++        for r in 0..rounds {
++            let mut m = d.clone();
++            match r % 4 {
++                0 => for _ in 0..1 + rnd(8) { let i = rnd(m.len()); m[i] ^= 1 << rnd(8); },
++                1 => for _ in 0..1 + rnd(64) { let i = rnd(m.len()); m[i] = rnd(256) as u8; },
++                2 => { let n = rnd(m.len()); m.truncate(n); }
++                _ => { let i = rnd(m.len()); let n = rnd(4096).min(m.len() - i); for b in &mut m[i..i + n] { *b = 0xff; } }
++            }
++            let t = std::time::Instant::now();
++            if std::panic::catch_unwind(|| { own::video::read(&mut &m[..]); }).is_err() {
++                panics += 1;
++                std::fs::write(format!("/tmp/rfs/crash-{panics}"), &m).unwrap();
++            }
++            slow = slow.max(t.elapsed().as_millis());
++        }
++    }
++    println!("panics {panics}, slowest {slow} ms");
 +}
 diff --git a/lang/ar-SA.toml b/lang/ar-SA.toml
 index 7664d13..2486ebd 100644
