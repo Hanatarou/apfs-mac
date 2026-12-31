@@ -5,27 +5,14 @@ function Stop-All { Stop-App; Get-Process RawFSManager -ErrorAction SilentlyCont
 function WriteOn { $w = $script:rect.R - $script:rect.L; Click ($w - 141) 52; Yes }
 function List($dir) { Get-ChildItem $dir -Recurse | ForEach-Object { Write-Host "  GOT $($_.FullName.Substring($dir.Length)) $($_.Length) $($_.LastWriteTime.ToString('s'))" } }
 
-Block 'duplicate' {
-  Start-App; Open-Image (Fresh 'home.img'); WriteOn
-  DClick 100 233; RClick 270 265; Shot 'e1-menu'; Click 330 327; Start-Sleep 3; Shot 'e2-duplicated'
+Block 'recover' {
+  Start-App; Open-Image (Fresh 'deleted.img'); Click 940 52; Click 840 270; Start-Sleep 6
+  Keys '{DOWN}{DOWN}{DOWN}{DOWN}'; Start-Sleep 3; Shot '14-recover-deleted' -fg
 }
 
-foreach ($write in $false, $true) {
-  Block "explorer write=$write" {
-    $dest = Join-Path $env:RUNNER_TEMP "drop-$write"; New-Item -ItemType Directory -Force $dest | Out-Null
-    Start-App light 640 700; Open-Image (Fresh 'home.img')
-    $dy = 0; if ($write) { WriteOn; $dy = 34 }
-    explorer.exe $dest; Start-Sleep 5
-    $win = (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.Document.Folder.Self.Path -eq $dest } | Select-Object -First 1
-    [W]::SetWindowPos([IntPtr]$win.HWND, [IntPtr]0, 662, 10, 360, 640, 0x40) | Out-Null; Start-Sleep 2
-    Screen "f-$write-before"
-    # a file, then a folder
-    Drag 100 (391 + $dy) 860 420 -hold "f-$write-over"; Start-Sleep 3
-    Drag 100 (199 + $dy) 860 450; Start-Sleep 5
-    Screen "f-$write-after"; Shot "f-$write-program"
-    Write-Host "DEST write=$write"; List $dest
-    $win.Quit()
-  }
+Block 'duplicate' {
+  Start-App; Open-Image (Fresh 'home.img'); WriteOn
+  DClick 100 233; RClick 270 265; Click 330 295; Start-Sleep 4; Shot 'e2-duplicated'
 }
 
 foreach ($write in $false, $true) {
@@ -47,16 +34,9 @@ foreach ($write in $false, $true) {
     $script:p = $a; $script:hwnd = $ah; $script:rect = $ar
     $tx = $br.L + 450 - $ar.L; $ty = $br.T + 450 - $ar.T
     Drag 100 (391 + $dy) $tx $ty -hold "g-$write-over"; Start-Sleep 4
+    [W]::SetForegroundWindow($b.MainWindowHandle) | Out-Null; Start-Sleep 1; Yes; Start-Sleep 3
     Screen "g-$write-after"
     Write-Host "SOURCE alive=$(-not $a.HasExited) TARGET alive=$(-not $b.HasExited)"
   }
 }
 
-foreach ($img in 'dirty-journal.img', 'unclean.img') {
-  Block $img {
-    $f = Fresh $img; $before = (Get-FileHash $f).Hash
-    Start-App; Open-Image $f; Start-Sleep 2; Shot "h-$img"
-    Stop-App
-    Write-Host "UNCHANGED $img $($before -eq (Get-FileHash $f).Hash)"
-  }
-}
