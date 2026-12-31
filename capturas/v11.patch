@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 345befa..70e1075 100644
+index 345befa..c0d0784 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -4,6 +4,33 @@ All notable changes to Raw FS Manager are listed here. The format follows
+@@ -4,6 +4,41 @@ All notable changes to Raw FS Manager are listed here. The format follows
  [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
  [Semantic Versioning](https://semver.org/).
  
@@ -13,6 +13,14 @@ index 345befa..70e1075 100644
 +  QOI, PNM, farbfeld, XPM and XBM, decoded by the program's own code in a
 +  second, confined process (an AppContainer with no network and no access to
 +  your files).
++- The preview lists what is inside compressed files and packages, without
++  extracting them: ZIP (also JAR, APK, DOCX...), TAR (plain, gz, bz2, xz,
++  zst), 7z, RAR, deb, rpm, pkg (xar), SquashFS, AppImage and Mac disk images
++  (DMG, HFS+ or APFS).
++- The preview shows one picture of a video, with its codec, size and length:
++  MP4/MOV, MKV/WebM, AVI, MPEG program and transport streams (.mpg, .vob,
++  .ts, .m2ts) with H.264 (8 bit 4:2:0, not interlaced), H.265, VP8, VP9,
++  ProRes, MPEG-4 Part 2 (DivX, Xvid), MPEG-1 and MPEG-2.
 +- Preview of a deleted file in the recovery window, before recovering it
 +  (recovered into memory only).
 +- Cut, copy, paste and duplicate inside a volume (right click, Ctrl+X, Ctrl+C,
@@ -91,7 +99,7 @@ index f7b8a40..dc5e4be 100644
  # without the whole-program linking, which costs minutes and finds nothing.
  # `cargo test --profile ci`.
 diff --git a/README.md b/README.md
-index 17645aa..f613824 100644
+index 17645aa..491d39f 100644
 --- a/README.md
 +++ b/README.md
 @@ -47,7 +47,7 @@ Reading and writing were tested and retested on every one of these file systems,
@@ -99,7 +107,7 @@ index 17645aa..f613824 100644
  | LVM2 (linear, striped, mirror, raid0/1/4/5/6/10, thin, snapshot, cache, writecache, integrity, vdo) | ✅ | ✅ (the data of the file system inside; never LVM metadata) | `lvm2` tools, Linux kernel |
  
 -On every file system you can browse, preview (text or hex) and extract; on every one except RomFS, ReiserFS 3 and Reiser4 (read only) you can also import by dragging, create folders, delete, rename and move, make symbolic and hard links, and change permissions, owner, immutable and append-only marks and extended attributes, wherever the format has them.
-+On every file system you can browse, preview (text, hex or picture) and extract; on every one except RomFS, ReiserFS 3 and Reiser4 (read only) you can also import by dragging, create folders, delete, rename and move, copy and paste inside the volume, make symbolic and hard links, and change permissions, owner, immutable and append-only marks and extended attributes, wherever the format has them.
++On every file system you can browse, preview (text, hex, picture, a video frame or the contents of a compressed file) and extract; on every one except RomFS, ReiserFS 3 and Reiser4 (read only) you can also import by dragging, create folders, delete, rename and move, copy and paste inside the volume, make symbolic and hard links, and change permissions, owner, immutable and append-only marks and extended attributes, wherever the format has them.
  
  Writing is opt-in: every volume opens read-only until you turn on the **Write** switch. RomFS, ReiserFS 3 and Reiser4 never take writes: the program says so wherever a write is tried.
  
@@ -108,33 +116,34 @@ index 17645aa..f613824 100644
  - ✅ Disk images (raw), including images with several partitions (GPT, and MBR with logical partitions inside an extended one), spanned images and volumes over several devices
  - ✅ Linux software RAID (mdadm): linear, RAID0/1/4/5/6/10, superblocks 0.90, 1.0, 1.1 and 1.2, read and written (degraded arrays are read)
 -- ✅ Browse, preview (text or hex) and extract files and folders to Windows
-+- ✅ Browse, preview (text, hex or picture) and extract files and folders to Windows
++- ✅ Browse, preview (text, hex, picture, video frame or compressed file contents) and extract files and folders to Windows
 +- ✅ Cut, copy, paste and duplicate inside a volume, and drag onto a folder to move (Ctrl: copy)
  - ✅ Modification, creation and access dates (where the file system keeps them): sortable columns, Properties, extraction and Explorer
  - ✅ Import files, create folders, delete, rename and move, symbolic and hard links
  - ✅ Properties window (permissions with boxes and octal, owner by name, immutable and append-only marks, extended attributes), on many entries at once; each file system greys out what it does not keep
-@@ -367,8 +368,9 @@ Design choices, not a claim that it is better for everyone.
+@@ -367,8 +368,10 @@ Design choices, not a claim that it is better for everyone.
  
  ### Practical
  - 🖱️ Drag and drop both ways: files from Explorer onto any part of the window, rows out to Explorer or the desktop, and rows between two running instances of the program (streamed through a pipe, nothing is extracted first), with a progress window you can cancel.
 -- 👀 Preview as text or hex (F3), log window (F4), light and dark themes.
 -- 📦 Portable: the log, the settings and the language files live next to the program. The settings file keeps the language, the theme, which panels are open and where the window was; write mode and reading a dirty volume always start off.
-+- 👀 Preview as text, hex or picture (F3), also for a deleted file in the recovery window; log window (F4), light and dark themes.
-+- 🖼️ Pictures (PNG, JPEG, GIF, BMP, ICO, ICNS, TIFF, WebP, HEIC, SVG, TGA, QOI, PNM, farbfeld, XPM, XBM) are decoded in a second process confined to a Windows AppContainer: no network, no access to your files, limited memory and time.
++- 👀 Preview as text, hex, picture, one frame of a video or the list inside a compressed file or Mac disk image (F3), also for a deleted file in the recovery window; log window (F4), light and dark themes.
++- 🎞️ Videos (MP4/MOV, MKV/WebM, AVI, MPEG) show one frame: H.264 (8 bit 4:2:0, not interlaced), H.265, VP8, VP9, ProRes, MPEG-4 Part 2, MPEG-1/2. Compressed files (ZIP, TAR, 7z, RAR, deb, rpm, pkg, SquashFS, AppImage, DMG) show their list.
++- 🖼️ Pictures (PNG, JPEG, GIF, BMP, ICO, ICNS, TIFF, WebP, HEIC, SVG, TGA, QOI, PNM, farbfeld, XPM, XBM), videos and compressed files are read in a second process confined to a Windows AppContainer: no network, no access to your files, limited memory and time.
 +- 📦 Portable: the log, the settings and the language files live next to the program. The settings file keeps the language, the theme, which panels are open and where the window was; write mode always starts off.
  - 🌍 26 languages (Arabic, Hebrew and Persian mirror the whole interface).
  
  ## 🧪 A cautious first run
-@@ -392,6 +394,8 @@ There is no installer. Download the zip from the [releases](https://github.com/H
+@@ -392,6 +395,8 @@ There is no installer. Download the zip from the [releases](https://github.com/H
  The program keeps its own files next to itself. Besides what you extract or save yourself, two features write elsewhere:
  
  - **Edit in place** puts the working copy in `%TEMP%\RawFSManager\edit`.
-+- **Picture preview** creates the Windows AppContainer profile `RawFSManager.preview` (an empty folder under `%LOCALAPPDATA%\Packages` and registry keys of your user). It is removed when the program closes, or at its next start if it did not get to close.
++- **Picture, video and archive preview** creates the Windows AppContainer profile `RawFSManager.preview` (an empty folder under `%LOCALAPPDATA%\Packages` and registry keys of your user). It is removed when the program closes, or at its next start if it did not get to close.
 +- **Copying inside a volume** a file larger than 64 MiB holds it in a temporary file in `%TEMP%` while it is written, deleted as soon as it is done.
  - **Open in Explorer** uses `%USERPROFILE%\RawFSManager` (registered with Windows as a sync root) and, for saved files that could not be written back, `%USERPROFILE%\RawFSManager-unsaved`.
  
  ### Requirements
-@@ -403,10 +407,10 @@ The program keeps its own files next to itself. Besides what you extract or save
+@@ -403,10 +408,10 @@ The program keeps its own files next to itself. Besides what you extract or save
  
  1. Choose a disk or partition on the start page or in the selector at the top, open an image with the button next to it, or drag an image onto the window.
  2. Double click a folder to open it. Click the path to go back.
@@ -148,7 +157,7 @@ index 17645aa..f613824 100644
  
  **Create disk image** (the program menu, also on the start page with nothing open) copies a volume, a whole disk, a Windows volume or any file into an image. Pick the source (the open volume, the open source, a disk, a Windows volume or another file), the image file (Windows save dialog), and whether to **verify** (the image is read back and its SHA-256 compared with the one computed from the source during the copy) and whether to **split** it into parts of N MiB (`name.img.001`, `.002`, …; opening the first part reads them as one image, read-only). The copy runs with a progress window (bytes, speed, time left, unreadable sectors, Cancel). The image is written as `.part` files and renamed only when everything succeeded, so a cancel or an error leaves no half file. A block that cannot be read is read again in smaller blocks down to a sector (three tries); a sector that still fails is stored as zeros and counted, and the count and the first offsets are always shown in the status line, the log and a message. Blocks of zeros are not written when the destination file system keeps sparse files (NTFS, ReFS) and are written when it does not. The program refuses to write the image to the disk it is reading, or over its own source file.
  
-@@ -438,6 +442,7 @@ Each run writes one file, `log\RawFSManager_yyyyMMdd_HHmmss.log`, in a `log` fol
+@@ -438,6 +443,7 @@ Each run writes one file, `log\RawFSManager_yyyyMMdd_HHmmss.log`, in a `log` fol
  | `Ctrl+L` | Open by path |
  | `Ctrl+W` | Close volume |
  | `Ctrl+E` | Extract |
@@ -41564,7 +41573,7 @@ index acd8325..d0382a0 100644
          self.closed = true;
      }
 diff --git a/src/app_preview.rs b/src/app_preview.rs
-index 16f370b..b81ec3b 100644
+index 16f370b..9238a17 100644
 --- a/src/app_preview.rs
 +++ b/src/app_preview.rs
 @@ -1,11 +1,12 @@
@@ -41734,7 +41743,7 @@ index 16f370b..b81ec3b 100644
 +    src: &mut dyn own::Src,
 +) -> Option<PreviewContent> {
 +    let picture = preview_data::looks_like_picture(name, head);
-+    if want.limit == 0 || (picture && size > want.limit) || !(picture || preview_data::looks_like_media(head)) {
++    if want.limit == 0 || (picture && size > want.limit) || !(picture || preview_data::looks_like_media(name, head)) {
 +        return None;
 +    }
 +    let mut shown = PreviewContent::message(String::new());
@@ -46184,10 +46193,10 @@ index 0e344ce..6567776 100644
 +pub const APP_VERSION: &str = "1.1.0.0";
 diff --git a/src/preview_data.rs b/src/preview_data.rs
 new file mode 100644
-index 0000000..b2ec391
+index 0000000..c5ebbdc
 --- /dev/null
 +++ b/src/preview_data.rs
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,257 @@
 +//! What the preview shows of a file, apart from any window: which files are
 +//! pictures or text, and the form in which a decoded picture travels from the
 +//! decoder process to the window.
@@ -46294,14 +46303,21 @@ index 0000000..b2ec391
 +    Archive(Listing),
 +}
 +
-+/// True when the beginning of a file is that of a video or an archive.
-+pub fn looks_like_media(d: &[u8]) -> bool {
++/// True when the name or the beginning of a file is that of a video or an
++/// archive.
++pub fn looks_like_media(name: &str, d: &[u8]) -> bool {
 +    let at = |o: usize, s: &[u8]| d.get(o..o + s.len()) == Some(s);
 +    [&b"PK\x03\x04"[..], b"PK\x05\x06", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\0",
-+        b"\x28\xb5\x2f\xfd", b"!<arch>\n", b"\xed\xab\xee\xdb", b"xar!", b"hsqs", b"\x1a\x45\xdf\xa3"]
++        b"\x28\xb5\x2f\xfd", b"!<arch>\n", b"\xed\xab\xee\xdb", b"xar!", b"hsqs", b"\x1a\x45\xdf\xa3",
++        b"\0\0\x01\xba", b"\0\0\x01\xb3"]
 +    .iter()
 +    .any(|m| at(0, m))
 +        || at(257, b"ustar")
++        // a Mac disk image is known by its end: the name says to look
++        || name.rsplit_once('.').is_some_and(|(_, e)| e.eq_ignore_ascii_case("dmg"))
++        // transport packets of 188 bytes, or of 192 with a time stamp
++        || (at(0, b"G") && at(188, b"G"))
++        || (at(4, b"G") && at(196, b"G"))
 +        || (at(0, b"\x7fELF") && at(8, b"AI\x02"))
 +        || (at(0, b"RIFF") && at(8, b"AVI "))
 +        || [&b"ftyp"[..], b"moov", b"mdat", b"wide"].iter().any(|m| at(4, m))
