@@ -402,6 +402,3249 @@ index 0000000..35c8ffc
 +        Some((Img { w, h: self.canvas.h, px: self.canvas.px.clone() }, f.delay))
 +    }
 +}
+diff --git a/crates/own/codecs/src/av1/cdf.bin b/crates/own/codecs/src/av1/cdf.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..fadaebbdc5497eab4906c30095b04433e5305470
+GIT binary patch
+literal 27052
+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
+O&qne`&f$OA-hTl&fF+6m
+
+literal 0
+HcmV?d00001
+
+diff --git a/crates/own/codecs/src/av1/copy.rs b/crates/own/codecs/src/av1/copy.rs
+new file mode 100644
+index 0000000..5572ccc
+--- /dev/null
++++ b/crates/own/codecs/src/av1/copy.rs
+@@ -0,0 +1,280 @@
++//! Blocks copied from elsewhere in the same frame: where from, the copy, and
++//! their tree of transform sizes. Screen content uses them.
++
++use super::tile::{At, Frame, Msac, SIZES};
++
++const INTER3: usize = 13392;
++const TXPART: usize = 13400;
++const JOINT: usize = 13442;
++const MV: [usize; 2] = [13446, 13486];
++
++/// What a later block needs to know of one decoded already, per 4x4 samples.
++#[derive(Clone, Copy, Default)]
++pub struct Cell {
++    pub bs: u8,
++    /// The displacement, in eighths of a sample, of a copied block.
++    pub from: Option<(i32, i32)>,
++}
++
++/// One transform of a copied block: its place in luma units and its shape.
++#[derive(Clone, Copy)]
++pub struct Leaf {
++    pub x: usize,
++    pub y: usize,
++    pub tx: (usize, usize),
++}
++
++/// The displacements seen around a block, heaviest counted.
++#[derive(Default)]
++struct Stack {
++    seen: [((i32, i32), usize); 8],
++    n: usize,
++}
++
++impl Stack {
++    fn add(&mut self, weight: usize, c: Cell) {
++        let Some(v) = c.from else { return };
++        if let Some(e) = self.seen[..self.n].iter_mut().find(|e| e.0 == v) {
++            e.1 += weight;
++        } else if self.n < 8 {
++            self.seen[self.n] = (v, weight);
++            self.n += 1;
++        }
++    }
++
++    /// Scans a row (`across`) or a column of neighbours, `len4` units long, of a
++    /// block `own4` units long; returns how many lines it stood for.
++    fn scan(&mut self, f: &Frame, (x, y): (usize, usize), across: bool, own4: usize, len4: usize, lines: usize, step: usize) -> usize {
++        let at = |i: usize| if across { f.cell(x + i, y) } else { f.cell(x, y + i) };
++        let sizes = |c: Cell| {
++            let (w, h) = SIZES[c.bs as usize];
++            if across { (1usize << w, 1usize << h) } else { (1 << h, 1 << w) }
++        };
++        let mut c = at(0);
++        let (along, deep) = sizes(c);
++        let mut len = step.max(own4.min(along));
++        if own4 <= along {
++            let weight = if own4 == 1 { 2 } else { (2 * lines).min(deep).max(2) };
++            self.add(len * weight, c);
++            return weight >> 1;
++        }
++        let mut i = 0;
++        loop {
++            self.add(len * 2, c);
++            i += len;
++            if i >= len4 {
++                return 1;
++            }
++            c = at(i);
++            len = step.max(sizes(c).0);
++        }
++    }
++}
++
++impl Frame {
++    pub(crate) fn cell(&self, x: usize, y: usize) -> Cell {
++        self.cells.get(y * self.bw + x.min(self.bw - 1)).copied().unwrap_or_default()
++    }
++
++    /// The displacement of a copied block, in eighths of a sample: predicted
++    /// from its neighbours, corrected by the stream, kept inside what is
++    /// decoded already. `None` for one no valid stream asks for.
++    pub(crate) fn displacement(&self, m: &mut Msac, at: &At, chroma: bool) -> Option<(i32, i32)> {
++        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
++        let (bw4, bh4) = (1usize << lw, 1usize << lh);
++        let (bx, by) = (at.x, at.y);
++        let (w4, h4) = (bw4.min(16).min(self.end.0 - bx), bh4.min(16).min(self.end.1 - by));
++        let mut s = Stack::default();
++        let (mut max_rows, mut rows) = (0, usize::MAX);
++        if by > self.start.1 {
++            max_rows = ((by - self.start.1 + 1) >> 1).min(2 + (bh4 > 1) as usize);
++            rows = s.scan(self, (bx, by - 1), true, bw4, w4, max_rows, if bw4 >= 16 { 4 } else { 1 });
++        }
++        let (mut max_cols, mut cols) = (0, usize::MAX);
++        if bx > self.start.0 {
++            max_cols = ((bx - self.start.0 + 1) >> 1).min(2 + (bw4 > 1) as usize);
++            cols = s.scan(self, (bx - 1, by), false, bh4, h4, max_cols, if bh4 >= 16 { 4 } else { 1 });
++        }
++        if rows != usize::MAX && at.edges & 1 != 0 && bw4.max(bh4) <= 16 && bx + bw4 < self.end.0 {
++            s.add(4, self.cell(bx + bw4, by - 1));
++        }
++        let nearest = s.n;
++        s.seen[..nearest].iter_mut().for_each(|e| e.1 += 640);
++        if rows != usize::MAX && cols != usize::MAX {
++            s.add(4, self.cell(bx - 1, by - 1));
++        }
++        for n in 2..=3usize {
++            if n > rows && n <= max_rows {
++                let y = (by & !31) + (((by & 31) + 1).saturating_sub(2 * n) | 1);
++                rows += s.scan(self, (bx | 1, y), true, bw4, w4, 1 + max_rows - n, if bw4 >= 16 { 4 } else { 2 });
++            }
++            if n > cols && n <= max_cols {
++                let x = (bx + 1).saturating_sub(2 * n) | 1;
++                cols += s.scan(self, (x, by | 1), false, bh4, h4, 1 + max_cols - n, if bh4 >= 16 { 4 } else { 2 });
++            }
++        }
++        s.seen[..nearest].sort_by_key(|e| std::cmp::Reverse(e.1));
++        s.seen[nearest..s.n].sort_by_key(|e| std::cmp::Reverse(e.1));
++        let (bx4, by4, bw, bh) = (bx as i32, by as i32, bw4 as i32, bh4 as i32);
++        let (iw4, ih4) = (self.width.div_ceil(4) as i32, self.height.div_ceil(4) as i32);
++        let clamp = |(x, y): (i32, i32)| {
++            (x.clamp(-(bx4 + bw + 4) * 32, (iw4 - bx4 + 4) * 32), y.clamp(-(by4 + bh + 4) * 32, (ih4 - by4 + 4) * 32))
++        };
++        let mut v = (0, 0);
++        for e in &s.seen[..s.n.min(2)] {
++            v = clamp(e.0);
++            if v != (0, 0) {
++                break;
++            }
++        }
++        let big = self.seq.sb128 as i32;
++        let sb4 = 16usize << big;
++        if v == (0, 0) {
++            v = if by < sb4 + self.start.1 { (-(512 << big) - 2048, 0) } else { (0, -(512 << big)) };
++        }
++        let joint = m.symbol(JOINT, 3);
++        for (part, bit) in [(0, 2), (1, 1)] {
++            if joint & bit == 0 {
++                continue;
++            }
++            let t = MV[part];
++            let minus = m.flag(t + 16);
++            let class = m.symbol(t, 10);
++            let up = if class == 0 {
++                m.flag(t + 18) as i32
++            } else {
++                (0..class).fold(1 << class, |u, n| u | (m.flag(t + 20 + n * 2) as i32) << n)
++            };
++            let d = ((up << 3) | 7) + 1;
++            let d = if minus { -d } else { d };
++            if part == 0 {
++                v.1 += d;
++            } else {
++                v.0 += d;
++            }
++        }
++        // Kept inside the tile, above or left of the superblock being decoded.
++        let mut left = self.start.0 as i32 * 4;
++        let mut top = self.start.1 as i32 * 4;
++        if chroma && self.seq.sub == 1 {
++            if bw4 < 2 {
++                left += 4;
++            }
++            if bh4 < 2 {
++                top += 4;
++            }
++        }
++        let (mut x, mut y) = (bx4 * 4 + (v.0 >> 3), by4 * 4 + (v.1 >> 3));
++        let right = (((self.end.0 + bw4 - 1) & !(bw4 - 1)) * 4) as i32;
++        if x < left {
++            x = left;
++        } else if x + bw * 4 > right {
++            x = right - bw * 4;
++        }
++        y = y.max(top);
++        let size = 64 << big;
++        let (sx, sy) = ((bx4 * 4) / size * size, (by4 * 4) / size * size);
++        let (mut r, mut b) = (x + bw * 4, y + bh * 4);
++        if b > sy && r > sx {
++            if y - top >= b - sy {
++                y -= b - sy;
++                b = sy;
++            } else if x - left >= r - sx {
++                x -= r - sx;
++                r = sx;
++            }
++        }
++        if b > sy + size {
++            y -= b - (sy + size);
++            b = sy + size;
++        }
++        if (b > sy && r > sx) || x < 0 || y < 0 {
++            return None;
++        }
++        Some(((x - bx4 * 4) * 8, (y - by4 * 4) * 8))
++    }
++
++    /// Copies a plane's block from `from` eighths of a luma sample away.
++    pub(crate) fn copy(&mut self, p: usize, at: &At, (dx, dy): (i32, i32)) {
++        let s = if p == 0 { 0 } else { self.seq.sub };
++        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
++        let (w, h) = ((((1 << lw) + s) >> s) * 4, (((1 << lh) + s) >> s) * 4);
++        let (x, y) = ((at.x >> s) * 4, (at.y >> s) * 4);
++        let plane = &mut self.planes[p];
++        let stride = plane.w;
++        // Chroma of an odd displacement lies between two samples.
++        let (vx, vy) = (dx >> 3, dy >> 3);
++        let (fx, fy) = ((vx & s as i32) as usize, (vy & s as i32) as usize);
++        let (ox, oy) = ((x as i32 + (vx >> s)).max(0) as usize, (y as i32 + (vy >> s)).max(0) as usize);
++        let mut out = vec![0u16; w * h];
++        for (i, o) in out.iter_mut().enumerate() {
++            let (cx, cy) = (ox + i % w, oy + i / w);
++            let get = |a: usize, b: usize| u32::from(plane.px.get((cy + b) * stride + cx + a).copied().unwrap_or(0));
++            *o = ((get(0, 0) + get(fx, 0) + get(0, fy) + get(fx, fy) + 2) >> 2) as u16;
++        }
++        for (row, line) in out.chunks(w).enumerate() {
++            if let Some(d) = plane.px.get_mut((y + row) * stride + x..(y + row) * stride + x + w) {
++                d.copy_from_slice(line);
++            }
++        }
++    }
++
++    /// The tree of transform sizes of a copied block, from one of the largest.
++    pub(crate) fn split(&mut self, m: &mut Msac, (x, y): (usize, usize), (w, h): (usize, usize), depth: usize, out: &mut Vec<Leaf>) {
++        let max = w.max(h);
++        let (ax, ly) = (x, y & 31);
++        let split = depth < 2 && max > 0 && {
++            let ctx = (self.above.get(ax).map_or(4, |n| n.var) < w as u8) as usize + (self.left[ly].var < h as u8) as usize;
++            m.flag(TXPART + ((2 * (4 - max) - depth) * 3 + ctx) * 2)
++        };
++        if split {
++            let sub = match w.cmp(&h) {
++                std::cmp::Ordering::Equal => (w - 1, h - 1),
++                std::cmp::Ordering::Greater => (w - 1, h),
++                std::cmp::Ordering::Less => (w, h - 1),
++            };
++            for (i, j) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
++                if (i == 1 && w < h) || (j == 1 && h < w) {
++                    continue;
++                }
++                let at = (x + (i << sub.0), y + (j << sub.1));
++                if at.0 >= self.bw || at.1 >= self.bh {
++                    continue;
++                }
++                if max > 1 {
++                    self.split(m, at, sub, depth + 1, out);
++                } else {
++                    out.push(Leaf { x: at.0, y: at.1, tx: sub });
++                    self.mark((at.0, at.1), sub, sub);
++                }
++            }
++        } else {
++            out.push(Leaf { x, y, tx: (w, h) });
++            self.mark((x, y), (w, h), (w, h));
++        }
++    }
++
++    /// Notes the transform size over an area of `1 << size` units.
++    pub(crate) fn mark(&mut self, (x, y): (usize, usize), size: (usize, usize), tx: (usize, usize)) {
++        for i in 0..1usize << size.0 {
++            if let Some(n) = self.above.get_mut(x + i) {
++                n.var = tx.0 as u8;
++            }
++        }
++        for n in self.left.iter_mut().skip(y & 31).take(1 << size.1) {
++            n.var = tx.1 as u8;
++        }
++    }
++
++    /// The transform type of a copied luma block, as its set codes it.
++    pub(crate) fn copy_kind(&self, m: &mut Msac, min: usize, max: usize) -> usize {
++        const SETS: [usize; 28] = [9, 10, 11, 0, 1, 2, 4, 5, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 4, 5, 3, 6, 7, 8];
++        if self.reduced_set || max == 3 {
++            if m.flag(INTER3 + min * 2) { 0 } else { 9 }
++        } else if min == 2 {
++            SETS[m.symbol(13376, 11)]
++        } else {
++            SETS[12 + m.symbol(13344 + min * 16, 15)]
++        }
++    }
++}
+diff --git a/crates/own/codecs/src/av1/mod.rs b/crates/own/codecs/src/av1/mod.rs
+new file mode 100644
+index 0000000..e2a0df7
+--- /dev/null
++++ b/crates/own/codecs/src/av1/mod.rs
+@@ -0,0 +1,559 @@
++//! AV1: the first key frame of a stream. The filters that run after a whole frame
++//! is rebuilt (deblocking, CDEF, restoration, grain) are left out: nothing later
++//! reads this picture, so they are read from the stream and not applied.
++//! Quantiser matrices, which encoders leave off unless asked, are not applied either.
++
++mod copy;
++mod pred;
++mod tile;
++mod tx;
++
++use crate::base::Img;
++use crate::heic::{Yuv, paint_yuv};
++use crate::hevc::decode::Plane;
++use crate::idct::Bits;
++
++/// What the sequence header says that a key frame needs.
++#[derive(Default, Clone)]
++struct Seq {
++    reduced: bool,
++    timing: Option<(bool, u32)>,
++    /// For each operating point: whether it has a decoder model, and its layers.
++    points: Vec<(bool, u32)>,
++    delay_bits: u32,
++    width_bits: u32,
++    height_bits: u32,
++    width: usize,
++    height: usize,
++    id_bits: u32,
++    sb128: bool,
++    filter_intra: bool,
++    edge_filter: bool,
++    screen: u32,
++    integer_mv: u32,
++    hint_bits: u32,
++    superres: bool,
++    cdef: bool,
++    restoration: bool,
++    depth: usize,
++    mono: bool,
++    sub: usize,
++    matrix: u8,
++    full_range: bool,
++    separate_uv: bool,
++    grain: bool,
++}
++
++/// What the frame header says.
++#[derive(Default)]
++struct Head {
++    width: usize,
++    height: usize,
++    no_update: bool,
++    screen: bool,
++    intrabc: bool,
++    cols: Vec<usize>,
++    rows: Vec<usize>,
++    tile_bits: u32,
++    size_bytes: usize,
++    q: i32,
++    /// Luma DC, U DC, U AC, V DC, V AC.
++    deltas: [i32; 5],
++    seg: Option<Seg>,
++    delta_q: Option<u32>,
++    delta_lf: Option<bool>,
++    cdef_bits: u32,
++    /// Restoration type and unit size (as a shift) per plane.
++    lr: [(u32, u32); 3],
++    tx_select: bool,
++    reduced_set: bool,
++}
++
++#[derive(Default, Clone, Copy)]
++struct Seg {
++    /// The quantiser change of each segment.
++    q: [i32; 8],
++    skip: [bool; 8],
++    preskip: bool,
++    last: u32,
++}
++
++fn su(b: &mut Bits, n: u32) -> i32 {
++    let v = b.get(n) as i32;
++    if v & (1 << (n - 1)) != 0 { v - (1 << n) } else { v }
++}
++
++/// A value below `n`, in as few bits as that allows.
++fn ns(b: &mut Bits, n: usize) -> usize {
++    if n < 2 {
++        return 0;
++    }
++    let w = usize::BITS - n.leading_zeros();
++    let m = (1usize << w) - n;
++    let v = b.get(w - 1) as usize;
++    if v < m { v } else { (v << 1) - m + b.get(1) as usize }
++}
++
++fn flag(b: &mut Bits) -> bool {
++    b.get(1) != 0
++}
++
++fn sequence(d: &[u8]) -> Option<Seq> {
++    let mut b = Bits { d, at: 0 };
++    let mut s = Seq::default();
++    let profile = b.get(3);
++    b.get(1);
++    s.reduced = flag(&mut b);
++    if s.reduced {
++        b.get(5);
++    } else {
++        let mut model = false;
++        if flag(&mut b) {
++            b.get(32);
++            b.get(32);
++            let equal = flag(&mut b);
++            if equal {
++                let mut zeros = 0;
++                while !flag(&mut b) && zeros < 32 {
++                    zeros += 1;
++                }
++                b.get(zeros);
++            }
++            let mut time_bits = 0;
++            model = flag(&mut b);
++            if model {
++                s.delay_bits = b.get(5) + 1;
++                b.get(32);
++                b.get(5);
++                time_bits = b.get(5) + 1;
++            }
++            s.timing = Some((equal, time_bits));
++        }
++        let display = flag(&mut b);
++        for _ in 0..=b.get(5) {
++            let layers = b.get(12);
++            if b.get(5) > 7 {
++                b.get(1);
++            }
++            let mut has = false;
++            if model {
++                has = flag(&mut b);
++                if has {
++                    b.get(s.delay_bits);
++                    b.get(s.delay_bits);
++                    b.get(1);
++                }
++            }
++            if display && flag(&mut b) {
++                b.get(4);
++            }
++            s.points.push((has, layers));
++        }
++    }
++    s.width_bits = b.get(4) + 1;
++    s.height_bits = b.get(4) + 1;
++    s.width = b.get(s.width_bits) as usize + 1;
++    s.height = b.get(s.height_bits) as usize + 1;
++    if !s.reduced && flag(&mut b) {
++        let delta = b.get(4) + 2;
++        s.id_bits = delta + b.get(3) + 1;
++    }
++    s.sb128 = flag(&mut b);
++    s.filter_intra = flag(&mut b);
++    s.edge_filter = flag(&mut b);
++    s.screen = 2;
++    s.integer_mv = 2;
++    if !s.reduced {
++        b.get(4);
++        let order = flag(&mut b);
++        if order {
++            b.get(2);
++        }
++        s.screen = if flag(&mut b) { 2 } else { b.get(1) };
++        if s.screen > 0 {
++            s.integer_mv = if flag(&mut b) { 2 } else { b.get(1) };
++        }
++        if order {
++            s.hint_bits = b.get(3) + 1;
++        }
++    }
++    s.superres = flag(&mut b);
++    s.cdef = flag(&mut b);
++    s.restoration = flag(&mut b);
++    let high = flag(&mut b);
++    s.depth = if !high { 8 } else if profile == 2 && flag(&mut b) { 12 } else { 10 };
++    s.mono = profile != 1 && flag(&mut b);
++    let (mut primaries, mut transfer) = (2, 2);
++    s.matrix = 2;
++    if flag(&mut b) {
++        primaries = b.get(8);
++        transfer = b.get(8);
++        s.matrix = b.get(8) as u8;
++    }
++    s.sub = 1;
++    if s.mono {
++        s.full_range = flag(&mut b);
++    } else if primaries == 1 && transfer == 13 && s.matrix == 0 {
++        s.full_range = true;
++        s.sub = 0;
++    } else {
++        s.full_range = flag(&mut b);
++        if profile == 1 {
++            s.sub = 0;
++        } else if profile == 2 {
++            // 4:2:2 and 12 bits are left to professional players.
++            return None;
++        }
++        if s.sub == 1 {
++            b.get(2);
++        }
++    }
++    if !s.mono {
++        s.separate_uv = flag(&mut b);
++    }
++    s.grain = flag(&mut b);
++    (s.depth <= 10 && s.matrix != 0).then_some(s)
++}
++
++/// The header of a shown key frame; anything else is `None`.
++fn header(b: &mut Bits, s: &Seq) -> Option<Head> {
++    let mut h = Head::default();
++    if !s.reduced {
++        // Only a key frame that is shown: not one already seen, not hidden.
++        if flag(b) || b.get(2) != 0 || !flag(b) {
++            return None;
++        }
++        if let Some((false, bits)) = s.timing {
++            b.get(bits);
++        }
++    }
++    h.no_update = flag(b);
++    h.screen = if s.screen == 2 { flag(b) } else { s.screen != 0 };
++    if h.screen && s.integer_mv == 2 {
++        b.get(1);
++    }
++    if s.id_bits > 0 {
++        b.get(s.id_bits);
++    }
++    let own_size = !s.reduced && flag(b);
++    b.get(s.hint_bits);
++    if s.points.iter().any(|p| p.0) && flag(b) {
++        for &(has, layers) in &s.points {
++            if has && (layers == 0 || layers & 0x101 == 0x101) {
++                b.get(s.delay_bits);
++            }
++        }
++    }
++    (h.width, h.height) = (s.width, s.height);
++    if own_size {
++        h.width = b.get(s.width_bits) as usize + 1;
++        h.height = b.get(s.height_bits) as usize + 1;
++    }
++    if s.superres && flag(b) {
++        return None;
++    }
++    if flag(b) {
++        b.get(32);
++    }
++    if h.screen {
++        h.intrabc = flag(b);
++    }
++    if !s.reduced && !h.no_update {
++        b.get(1);
++    }
++    tiles(b, s, &mut h)?;
++    h.q = b.get(8) as i32;
++    let delta = |b: &mut Bits| if flag(b) { su(b, 7) } else { 0 };
++    h.deltas[0] = delta(b);
++    if !s.mono {
++        let differ = s.separate_uv && flag(b);
++        h.deltas[1] = delta(b);
++        h.deltas[2] = delta(b);
++        (h.deltas[3], h.deltas[4]) = (h.deltas[1], h.deltas[2]);
++        if differ {
++            h.deltas[3] = delta(b);
++            h.deltas[4] = delta(b);
++        }
++    }
++    // The quantiser matrices are not applied: the picture is read the same without.
++    if flag(b) {
++        b.get(8);
++        if s.separate_uv {
++            b.get(4);
++        }
++    }
++    if flag(b) {
++        let mut seg = Seg::default();
++        for i in 0..8 {
++            for (j, (bits, signed)) in [(8, true), (6, true), (6, true), (6, true), (6, true), (3, false), (0, false), (0, false)].into_iter().enumerate() {
++                if !flag(b) {
++                    continue;
++                }
++                seg.last = i as u32;
++                seg.preskip |= j >= 5;
++                let v = if signed { su(b, bits + 1) } else { b.get(bits) as i32 };
++                match j {
++                    0 => seg.q[i] = v.clamp(-255, 255),
++                    6 => seg.skip[i] = true,
++                    _ => {}
++                }
++            }
++        }
++        h.seg = Some(seg);
++    }
++    if h.q > 0 && flag(b) {
++        h.delta_q = Some(b.get(2));
++        if !h.intrabc && flag(b) {
++            b.get(2);
++            h.delta_lf = Some(flag(b));
++        }
++    }
++    let lossless = h.deltas.iter().all(|&d| d == 0) && (0..8).all(|i| h.q + h.seg.map_or(0, |g| g.q[i]) <= 0);
++    if !lossless && !h.intrabc {
++        let (a, c) = (b.get(6), b.get(6));
++        if !s.mono && (a | c) != 0 {
++            b.get(12);
++        }
++        b.get(3);
++        if flag(b) && flag(b) {
++            for _ in 0..10 {
++                if flag(b) {
++                    b.get(7);
++                }
++            }
++        }
++        if s.cdef {
++            b.get(2);
++            h.cdef_bits = b.get(2);
++            for _ in 0..1 << h.cdef_bits {
++                b.get(6);
++                if !s.mono {
++                    b.get(6);
++                }
++            }
++        }
++        if s.restoration {
++            let planes = if s.mono { 1 } else { 3 };
++            for p in 0..planes {
++                h.lr[p].0 = b.get(2);
++            }
++            if h.lr.iter().any(|l| l.0 != 0) {
++                let mut shift = b.get(1);
++                if s.sb128 {
++                    shift += 1;
++                } else if shift != 0 {
++                    shift += b.get(1);
++                }
++                let chroma = if s.sub == 1 && (h.lr[1].0 | h.lr[2].0) != 0 { b.get(1) } else { 0 };
++                (h.lr[0].1, h.lr[1].1, h.lr[2].1) = (6 + shift, 6 + shift - chroma, 6 + shift - chroma);
++            }
++        }
++    }
++    if !lossless {
++        h.tx_select = flag(b);
++    }
++    h.reduced_set = flag(b);
++    if s.grain && flag(b) {
++        grain(b, s);
++    }
++    Some(h)
++}
++
++fn grain(b: &mut Bits, s: &Seq) {
++    b.get(16);
++    let luma = b.get(4);
++    for _ in 0..luma {
++        b.get(16);
++    }
++    let from_luma = !s.mono && flag(b);
++    let mut points = [0; 2];
++    if !(s.mono || from_luma || (s.sub == 1 && luma == 0)) {
++        for n in &mut points {
++            *n = b.get(4);
++            for _ in 0..*n {
++                b.get(16);
++            }
++        }
++    }
++    b.get(2);
++    let lag = b.get(2);
++    let count = 2 * lag * (lag + 1);
++    if luma > 0 {
++        for _ in 0..count {
++            b.get(8);
++        }
++    }
++    let chroma = count + (luma > 0) as u32;
++    for n in points {
++        if from_luma || n > 0 {
++            for _ in 0..chroma {
++                b.get(8);
++            }
++        }
++    }
++    b.get(4);
++    for n in points {
++        if n > 0 {
++            b.get(25);
++        }
++    }
++    b.get(2);
++}
++
++fn tiles(b: &mut Bits, s: &Seq, h: &mut Head) -> Option<()> {
++    crate::base::img_fits(h.width, h.height)?;
++    let shift = if s.sb128 { 5 } else { 4 };
++    let sb = |v: usize| (2 * v.div_ceil(8) + (1 << shift) - 1) >> shift;
++    let (cols, rows) = (sb(h.width), sb(h.height));
++    let log2 = |unit: usize, total: usize| (0..).find(|&k| unit << k >= total).unwrap_or(0);
++    let widest = 4096 >> (shift + 2);
++    let area = (4096 * 2304) >> (2 * (shift + 2));
++    let min_cols = log2(widest, cols);
++    let min_tiles = min_cols.max(log2(area, rows * cols));
++    let (mut col_log, mut row_log): (u32, u32);
++    if flag(b) {
++        col_log = min_cols;
++        while col_log < log2(1, cols.min(64)) && flag(b) {
++            col_log += 1;
++        }
++        row_log = min_tiles.saturating_sub(col_log);
++        while row_log < log2(1, rows.min(64)) && flag(b) {
++            row_log += 1;
++        }
++        let split = |total: usize, log: u32| -> Vec<usize> {
++            let step = (total + (1 << log) - 1) >> log;
++            (0..total).step_by(step.max(1)).chain([total]).collect()
++        };
++        h.cols = split(cols, col_log);
++        h.rows = split(rows, row_log);
++    } else {
++        let split = |b: &mut Bits, total: usize, limit: usize| {
++            let (mut at, mut marks, mut large) = (0, vec![0], 1);
++            while at < total && marks.len() <= 64 {
++                let n = ns(b, (total - at).min(limit)) + 1;
++                large = large.max(n);
++                at += n;
++                marks.push(at.min(total));
++            }
++            (marks, large)
++        };
++        let (c, large) = split(b, cols, widest);
++        let area = if min_tiles > 0 { (rows * cols) >> (min_tiles + 1) } else { rows * cols };
++        let (r, _) = split(b, rows, (area / large).max(1));
++        col_log = log2(1, c.len() - 1);
++        row_log = log2(1, r.len() - 1);
++        (h.cols, h.rows) = (c, r);
++    }
++    h.tile_bits = col_log + row_log;
++    if h.tile_bits > 0 {
++        b.get(h.tile_bits);
++        h.size_bytes = b.get(2) as usize + 1;
++    }
++    Some(())
++}
++
++/// The kind and body of each unit of a stream.
++fn units(mut d: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
++    std::iter::from_fn(move || {
++        let first = *d.first()?;
++        let mut at = 1 + (first >> 2 & 1) as usize;
++        let mut size = d.len().saturating_sub(at);
++        if first & 2 != 0 {
++            size = 0;
++            for k in 0..8 {
++                let v = *d.get(at)?;
++                at += 1;
++                size |= ((v & 127) as usize) << (7 * k);
++                if v & 128 == 0 {
++                    break;
++                }
++            }
++        }
++        let body = d.get(at..at.checked_add(size)?.min(d.len()))?;
++        d = &d[at + body.len()..];
++        Some((u32::from(first >> 3 & 15), body))
++    })
++}
++
++/// Decodes the tiles of one tile group into the frame; true once all are done.
++fn group(f: &mut tile::Frame, h: &Head, d: &[u8]) -> Option<bool> {
++    let cols = h.cols.len() - 1;
++    let count = cols * (h.rows.len() - 1);
++    let (mut start, mut end, mut at) = (0, count - 1, 0);
++    if count > 1 {
++        let mut b = Bits { d, at: 0 };
++        if flag(&mut b) {
++            start = b.get(h.tile_bits) as usize;
++            end = b.get(h.tile_bits) as usize;
++        }
++        at = b.at.div_ceil(8);
++    }
++    for i in start..=end.min(count - 1) {
++        let len = if i == end {
++            d.len().checked_sub(at)?
++        } else {
++            let mut n = 0;
++            for k in 0..h.size_bytes {
++                n |= (*d.get(at + k)? as usize) << (8 * k);
++            }
++            at += h.size_bytes;
++            n + 1
++        };
++        f.tile(d.get(at..(at + len).min(d.len()))?, i / cols, i % cols)?;
++        at += len;
++    }
++    Some(end >= count - 1)
++}
++
++/// The first key frame: `config` is the `av1C` record of a container, `packet`
++/// the units of the frame.
++pub fn decode(config: &[u8], packet: &[u8]) -> Option<Img> {
++    let mut seq: Option<Seq> = None;
++    let mut head: Option<Head> = None;
++    let mut frame: Option<tile::Frame> = None;
++    let setup = units(config.get(4..).unwrap_or_default());
++    for (kind, body) in setup.chain(units(packet)) {
++        let tiles = match kind {
++            1 => {
++                seq = sequence(body);
++                continue;
++            }
++            3 | 6 if head.is_none() => {
++                let mut b = Bits { d: body, at: 0 };
++                head = header(&mut b, seq.as_ref()?);
++                if head.is_none() || kind == 3 {
++                    continue;
++                }
++                body.get(b.at.div_ceil(8)..)?
++            }
++            4 => body,
++            _ => continue,
++        };
++        let (Some(s), Some(h)) = (&seq, &head) else { continue };
++        if frame.is_none() {
++            frame = Some(tile::Frame::new(s, h)?);
++        }
++        let f = frame.as_mut()?;
++        if group(f, h, tiles)? {
++            break;
++        }
++    }
++    let (s, h) = (seq?, head?);
++    frame?.paint(&s, &h)
++}
++
++fn paint(planes: &[Plane; 3], s: &Seq, width: usize, height: usize) -> Option<Img> {
++    let sub = if s.sub == 1 { 2 } else { 1 };
++    let y = Yuv {
++        planes,
++        width: planes[0].w,
++        height: planes[0].h,
++        crop: [0, (planes[0].w - width) / sub, 0, (planes[0].h - height) / sub],
++        chroma: if s.mono { 0 } else if s.sub == 1 { 1 } else { 3 },
++        depth_y: s.depth,
++        depth_c: s.depth,
++        matrix: s.matrix,
++        full_range: s.full_range,
++    };
++    paint_yuv(&y, false)
++}
+diff --git a/crates/own/codecs/src/av1/pred.rs b/crates/own/codecs/src/av1/pred.rs
+new file mode 100644
+index 0000000..467db54
+--- /dev/null
++++ b/crates/own/codecs/src/av1/pred.rs
+@@ -0,0 +1,338 @@
++//! Intra prediction: the edge samples around a block and what is made of them.
++
++const TABS: &[u8] = include_bytes!("tabs.bin");
++const SMOOTH: usize = 2048;
++const SLOPES: usize = 2176;
++const TAPS: usize = 2264;
++
++/// The DC and AC steps of a quantiser index.
++pub fn steps(depth: usize, q: usize) -> (u32, u32) {
++    let at = (depth > 8) as usize * 1024 + q * 4;
++    let v = |k: usize| u32::from(u16::from_le_bytes([TABS[k], TABS[k + 1]]));
++    (v(at), v(at + 2))
++}
++
++pub const DC: usize = 0;
++const VERT: usize = 1;
++const HOR: usize = 2;
++const SMOOTH_FULL: usize = 9;
++const SMOOTH_V: usize = 10;
++const SMOOTH_H: usize = 11;
++const PAETH: usize = 12;
++pub const FILTER: usize = 13;
++const ANGLES: [i32; 8] = [90, 180, 45, 135, 113, 157, 203, 67];
++
++/// A block of a plane to predict, and what surrounds it, all in samples.
++pub struct Block {
++    pub x: usize,
++    pub y: usize,
++    pub w: usize,
++    pub h: usize,
++    /// Where the tile starts, and ends.
++    pub start: (usize, usize),
++    pub end: (usize, usize),
++    /// What is left of the frame from the block on.
++    pub frame: (usize, usize),
++    pub top_right: bool,
++    pub bottom_left: bool,
++    /// The mode, its angle step (or filter), and how edges are smoothed.
++    pub mode: usize,
++    pub delta: i32,
++    pub filter_edges: bool,
++    pub smooth_near: bool,
++    pub depth: usize,
++}
++
++const C: usize = 160;
++
++/// Writes the prediction of `b` into the plane.
++pub fn predict(p: &mut [u16], stride: usize, b: &Block) {
++    let (w, h) = (b.w, b.h);
++    let (left, top) = (b.x > b.start.0, b.y > b.start.1);
++    let base = 1u16 << (b.depth - 1);
++    let at = b.y * stride + b.x;
++    let mut e = [0u16; 2 * C + 1];
++    // The column at the left, going down, stored going backwards from the corner.
++    let below = b.bottom_left && left && b.y + h < b.end.1;
++    for i in 0..2 * h {
++        let limit = if below { b.end.1 - b.y } else { h.min(b.end.1 - b.y) };
++        e[C - 1 - i] = match (left, top) {
++            (true, _) => p[at + i.min(limit - 1) * stride - 1],
++            (false, true) => p[at - stride],
++            _ => base + 1,
++        };
++    }
++    let above = b.top_right && top && b.x + w < b.end.0;
++    for i in 0..2 * w {
++        let limit = if above { b.end.0 - b.x } else { w.min(b.end.0 - b.x) };
++        e[C + 1 + i] = match (top, left) {
++            (true, _) => p[at - stride + i.min(limit - 1)],
++            (false, true) => p[at - 1],
++            _ => base - 1,
++        };
++    }
++    e[C] = match (left, top) {
++        (true, true) => p[at - stride - 1],
++        (true, false) => p[at - 1],
++        (false, true) => p[at - stride],
++        _ => base,
++    };
++    let max = (1i32 << b.depth) - 1;
++    let mut out = [0u16; 64 * 64];
++    let out = &mut out[..w * h];
++    let top_at = |e: &[u16; 2 * C + 1], i: usize| i32::from(e[C + 1 + i]);
++    let left_at = |e: &[u16; 2 * C + 1], i: usize| i32::from(e[C - 1 - i]);
++    let weight = |n: usize, i: usize| i32::from(TABS[SMOOTH + n + i]);
++    let mut mode = b.mode;
++    let mut angle = 0;
++    if (VERT..SMOOTH_FULL).contains(&mode) {
++        angle = ANGLES[mode - VERT] + 3 * b.delta;
++        if angle == 90 || (angle < 90 && !top) {
++            mode = VERT;
++        } else if angle == 180 || (angle > 180 && !left) {
++            mode = HOR;
++        } else {
++            mode = 3;
++        }
++    }
++    if mode == PAETH && !(top && left) {
++        mode = if left { HOR } else if top { VERT } else { DC };
++        if !top && !left {
++            out.fill(base);
++            mode = usize::MAX;
++        }
++    }
++    match mode {
++        DC => {
++            let (mut sum, mut n) = (0u32, 0u32);
++            if top {
++                sum += (0..w).map(|i| top_at(&e, i) as u32).sum::<u32>();
++                n += w as u32;
++            }
++            if left {
++                sum += (0..h).map(|i| left_at(&e, i) as u32).sum::<u32>();
++                n += h as u32;
++            }
++            let v = if n == 0 {
++                base
++            } else {
++                let mut v = (sum + n / 2) >> n.trailing_zeros();
++                if !n.is_power_of_two() {
++                    // Division by three or five, as the codec rounds it.
++                    let high = b.depth > 8;
++                    let m: u32 = match (n >> n.trailing_zeros() == 5, high) {
++                        (false, false) => 0x5556,
++                        (false, true) => 0xAAAB,
++                        (true, false) => 0x3334,
++                        (true, true) => 0x6667,
++                    };
++                    v = (u64::from(v) * u64::from(m) >> if high { 17 } else { 16 }) as u32;
++                }
++                v as u16
++            };
++            out.fill(v);
++        }
++        VERT => out.chunks_mut(w).for_each(|r| r.copy_from_slice(&e[C + 1..C + 1 + w])),
++        HOR => out.chunks_mut(w).enumerate().for_each(|(y, r)| r.fill(e[C - 1 - y])),
++        PAETH => {
++            let corner = i32::from(e[C]);
++            for (i, o) in out.iter_mut().enumerate() {
++                let (l, t) = (left_at(&e, i / w), top_at(&e, i % w));
++                let base = l + t - corner;
++                let (dl, dt, dc) = ((l - base).abs(), (t - base).abs(), (corner - base).abs());
++                *o = if dl <= dt && dl <= dc { l } else if dt <= dc { t } else { corner } as u16;
++            }
++        }
++        SMOOTH_FULL | SMOOTH_V | SMOOTH_H => {
++            let (right, bottom) = (top_at(&e, w - 1), left_at(&e, h - 1));
++            for (i, o) in out.iter_mut().enumerate() {
++                let (x, y) = (i % w, i / w);
++                let down = weight(h, y) * top_at(&e, x) + (256 - weight(h, y)) * bottom;
++                let across = weight(w, x) * left_at(&e, y) + (256 - weight(w, x)) * right;
++                *o = match mode {
++                    SMOOTH_FULL => (down + across + 256) >> 9,
++                    SMOOTH_V => (down + 128) >> 8,
++                    _ => (across + 128) >> 8,
++                } as u16;
++            }
++        }
++        FILTER => filter(out, w, h, &e, b.delta as usize, max),
++        3 => directional(out, w, h, &mut e, angle, b),
++        _ => {}
++    }
++    for (y, row) in out.chunks(w).enumerate() {
++        p[at + y * stride..][..w].copy_from_slice(row);
++    }
++}
++
++/// Prediction from patches of 4x2, each from the seven samples around it.
++fn filter(out: &mut [u16], w: usize, h: usize, e: &[u16; 2 * C + 1], kind: usize, max: i32) {
++    let taps = &TABS[TAPS + kind.min(4) * 64..][..64];
++    for y in (0..h).step_by(2) {
++        for x in (0..w).step_by(4) {
++            // Above from the corner, then the two to the left.
++            let top = |i: usize| if y == 0 { e[C + x + i] } else if i == 0 && x == 0 { e[C - y] } else { out[(y - 1) * w + x + i - 1] };
++            let left = |i: usize| if x == 0 { e[C - 1 - y - i] } else { out[(y + i) * w + x - 1] };
++            let s = [top(0), top(1), top(2), top(3), top(4), left(0), left(1)];
++            for k in 0..8 {
++                let t = |j: usize| taps[j / 2 * 16 + 2 * k + j % 2] as i8 as i32;
++                let sum: i32 = (0..7).map(|j| t(j) * i32::from(s[j])).sum();
++                out[(y + k / 4) * w + x + k % 4] = ((sum + 8) >> 4).clamp(0, max) as u16;
++            }
++        }
++    }
++}
++
++fn strength(wh: usize, angle: i32, smooth: bool) -> usize {
++    if smooth {
++        match wh {
++            0..=8 => (angle >= 64) as usize + (angle >= 40) as usize,
++            9..=16 => (angle >= 48) as usize + (angle >= 20) as usize,
++            17..=24 => 3 * (angle >= 4) as usize,
++            _ => 3,
++        }
++    } else {
++        match wh {
++            0..=8 => (angle >= 56) as usize,
++            9..=16 => (angle >= 40) as usize,
++            17..=24 => (angle >= 32) as usize + (angle >= 16) as usize + (angle >= 8) as usize,
++            25..=32 => 1 + (angle >= 4) as usize + (angle >= 32) as usize,
++            _ => 3,
++        }
++    }
++}
++
++/// Smooths `out` positions `first..last` of an edge read through `at`, which
++/// holds what is at each position before any change.
++fn smooth(out: &mut [i32], first: usize, last: usize, strength: usize, at: impl Fn(isize) -> i32) {
++    let k: [i32; 5] = [[0, 4, 8, 4, 0], [0, 5, 6, 5, 0], [2, 4, 4, 4, 2]][strength - 1];
++    for (i, o) in out.iter_mut().enumerate().take(last).skip(first) {
++        *o = ((0..5).map(|j| k[j] * at(i as isize + j as isize - 2)).sum::<i32>() + 8) >> 4;
++    }
++}
++
++/// An edge of `n` samples, twice as dense: `at` reads the originals.
++fn double(out: &mut [i32], n: usize, max: i32, at: impl Fn(isize) -> i32) {
++    for i in 0..n as isize {
++        out[2 * i as usize] = at(i);
++        if (i as usize) < n - 1 {
++            let s = 9 * (at(i) + at(i + 1)) - at(i - 1) - at(i + 2);
++            out[2 * i as usize + 1] = ((s + 8) >> 4).clamp(0, max);
++        }
++    }
++}
++
++fn directional(out: &mut [u16], w: usize, h: usize, e: &mut [u16; 2 * C + 1], angle: i32, b: &Block) {
++    let max = (1i32 << b.depth) - 1;
++    let slope = |a: i32| {
++        let k = SLOPES + (a >> 1) as usize * 2;
++        usize::from(u16::from_le_bytes([TABS[k], TABS[k + 1]])) as isize
++    };
++    let wh = w + h;
++    let dense = |d: i32| b.filter_edges && d < 40 && wh <= 16 >> b.smooth_near as usize;
++    let level = |d: i32| if b.filter_edges { strength(wh, d, b.smooth_near) } else { 0 };
++    let mix = |a: i32, c: i32, f: isize| ((a * (64 - f as i32) + c * f as i32 + 32) >> 6) as u16;
++    if angle > 90 && angle < 180 && wh >= 24 && b.filter_edges {
++        e[C] = ((5 * (i32::from(e[C - 1]) + i32::from(e[C + 1])) + 6 * i32::from(e[C]) + 8) >> 4) as u16;
++    }
++    // Both edges as distance from the corner: 0 is the corner itself.
++    let top = |i: isize| i32::from(e[(C as isize + i) as usize]);
++    let left = |i: isize| i32::from(e[(C as isize - i) as usize]);
++    if !(90..=180).contains(&angle) {
++        // One edge only: the upper one, or the left one with x and y swapped.
++        let across = angle > 180;
++        let (long, short) = if across { (h, w) } else { (w, h) };
++        let line = |i: isize| if across { left(i) } else { top(i) };
++        let d = if across { angle - 180 } else { 90 - angle };
++        let mut step = slope(if across { 270 - angle } else { angle });
++        let mut buf = [0i32; 2 * C];
++        let reach = (long + long.min(short)) as isize;
++        let (mut last, mut up) = (reach as usize - 1, 0);
++        // `buf[0]` is the sample next to the corner.
++        if dense(d) {
++            double(&mut buf, wh, max, |i| line(i.clamp(-1, reach - 1) + 1));
++            (last, up) = (2 * wh - 2, 1);
++            step <<= 1;
++        } else {
++            let k = level(d);
++            if k > 0 {
++                smooth(&mut buf, 0, wh, k, |i| line(i.clamp(-1, reach - 1) + 1));
++                last = wh - 1;
++            } else {
++                for (i, v) in buf.iter_mut().enumerate().take(last + 1) {
++                    *v = line(i as isize + 1);
++                }
++            }
++        }
++        for s in 0..short {
++            let pos = (s as isize + 1) * step;
++            let frac = pos & 0x3e;
++            for l in 0..long {
++                let at = (pos >> 6) as usize + (l << up);
++                let v = if at < last { mix(buf[at], buf[at + 1], frac) } else { buf[last] as u16 };
++                out[if across { l * w + s } else { s * w + l }] = v;
++            }
++        }
++        return;
++    }
++    let mut dx = slope(180 - angle);
++    let mut dy = slope(angle - 90);
++    let (up_top, up_left) = (dense(angle - 90), dense(180 - angle));
++    // `t[i]` and `l[i]` are the edges from the corner outwards, after filtering.
++    let mut t = [0i32; 2 * C];
++    let mut l = [0i32; 2 * C];
++    (t[0], l[0]) = (top(0), top(0));
++    if up_top {
++        double(&mut t, w + 1, max, |i| top(i.clamp(0, w as isize)));
++        dx <<= 1;
++    } else {
++        let k = level(angle - 90);
++        for i in 0..w {
++            t[i + 1] = top(i as isize + 1);
++        }
++        if k > 0 {
++            smooth(&mut t[1..], 0, w.min(b.frame.0), k, |i| top(i.clamp(-1, w as isize - 1) + 1));
++        }
++    }
++    if up_left {
++        double(&mut l, h + 1, max, |i| left(h as isize - (h as isize - i).clamp(0, h as isize)));
++        // `double` reads outwards already.
++        dy <<= 1;
++    } else {
++        let k = level(180 - angle);
++        for i in 0..h {
++            l[i + 1] = left(i as isize + 1);
++        }
++        if k > 0 {
++            smooth(&mut l[1..], 0, h.min(b.frame.1), k, |i| left((i + 1).clamp(0, h as isize)));
++        }
++    }
++    let (ut, ul) = (up_top as usize, up_left as usize);
++    for y in 0..h {
++        let xpos = ((1 + ut as isize) << 6) - dx * (y as isize + 1);
++        let frac_x = xpos & 0x3e;
++        for x in 0..w {
++            let base = (xpos >> 6) + (x << ut) as isize;
++            out[y * w + x] = if base >= 0 {
++                mix(t[base as usize], t[base as usize + 1], frac_x)
++            } else {
++                let ypos = ((y << (6 + ul)) as isize) - dy * (x as isize + 1);
++                // Position -1 of the left edge is the corner.
++                let at = ((ypos >> 6) + 1 + ul as isize) as usize;
++                mix(l[at], l[at + 1], ypos & 0x3e)
++            };
++        }
++    }
++}
++
++/// Adds the luma shape, scaled by `alpha`, to a flat chroma prediction.
++pub fn from_luma(p: &mut [u16], stride: usize, w: usize, h: usize, ac: &[i32], alpha: i32, max: i32) {
++    for y in 0..h {
++        for x in 0..w {
++            let d = alpha * ac[y * w + x];
++            let v = &mut p[y * stride + x];
++            let step = (d.abs() + 32) >> 6;
++            *v = (i32::from(*v) + if d < 0 { -step } else { step }).clamp(0, max) as u16;
++        }
++    }
++}
+diff --git a/crates/own/codecs/src/av1/tabs.bin b/crates/own/codecs/src/av1/tabs.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a5fe6c419f8be0cede81e78f57dc78da3d66937
+GIT binary patch
+literal 2584
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/crates/own/codecs/src/av1/tile.rs b/crates/own/codecs/src/av1/tile.rs
+new file mode 100644
+index 0000000..7e2c38b
+--- /dev/null
++++ b/crates/own/codecs/src/av1/tile.rs
+@@ -0,0 +1,1298 @@
++//! The tiles of a key frame: the arithmetic decoder, the block tree, each
++//! block's modes and coefficients, and its reconstruction.
++
++use super::copy::{Cell, Leaf};
++use super::pred::{self, Block};
++use super::{Head, Seq, tx};
++use crate::hevc::decode::Plane;
++
++const CDF: &[u8] = include_bytes!("cdf.bin");
++
++// Where each table starts: the coefficient sets come first, four of them.
++const SET: usize = 2660;
++const EOB_BIN: [usize; 7] = [0, 32, 64, 96, 128, 192, 224];
++const EOB_BASE: usize = 256;
++const BASE_2D: usize = 400;
++const BASE_1D: usize = 1336;
++const BR: usize = 1696;
++const EOB_HI: usize = 2368;
++const ALL_ZERO: usize = 2530;
++const UV_MODE: usize = 10640;
++const PARTITION: usize = 11056;
++const CFL_ALPHA: usize = 11376;
++const TXTP1: usize = 11472;
++const TXTP2: usize = 11680;
++const CFL_SIGN: usize = 11992;
++const ANGLE: usize = 12000;
++const FILTER_MODE: usize = 12064;
++const SEG_ID: usize = 12072;
++const PAL_SIZE: usize = 12096;
++const COLOR_MAP: usize = 12208;
++const TX_SIZE: usize = 12768;
++const DELTA_Q: usize = 12816;
++const DELTA_LF: usize = 12820;
++const SWITCHABLE: usize = 12840;
++const WIENER: usize = 12844;
++const SGR: usize = 12846;
++const USE_FILTER: usize = 12848;
++const SKIP: usize = 12878;
++const PAL_Y: usize = 12884;
++const PAL_UV: usize = 12926;
++const DC_SIGN: usize = 12930;
++const INTRABC: usize = 12942;
++const Y_MODE: usize = 12944;
++
++/// The arithmetic decoder and the probabilities it adapts.
++pub(crate) struct Msac<'a> {
++    d: &'a [u8],
++    at: usize,
++    dif: u64,
++    rng: u32,
++    cnt: i32,
++    adapt: bool,
++    cdf: Vec<u16>,
++}
++
++impl Msac<'_> {
++    fn refill(&mut self) {
++        let mut c = 40 - self.cnt;
++        while c >= 0 {
++            let Some(&b) = self.d.get(self.at) else {
++                self.dif |= !(!0xffu64 << c);
++                break;
++            };
++            self.at += 1;
++            self.dif |= u64::from(b ^ 0xff) << c;
++            c -= 8;
++        }
++        self.cnt = 40 - c;
++    }
++
++    fn norm(&mut self, dif: u64, rng: u32) {
++        let d = (rng.leading_zeros() - 16) as i32;
++        let cnt = self.cnt;
++        self.dif = dif << d;
++        self.rng = rng << d;
++        self.cnt = cnt - d;
++        if (cnt as u32) < d as u32 {
++            self.refill();
++        }
++    }
++
++    /// One bit whose weight is `v` out of the range.
++    fn split(&mut self, v: u32) -> bool {
++        let big = u64::from(v) << 48;
++        let low = self.dif < big;
++        let (dif, rng) = if low { (self.dif, v) } else { (self.dif - big, self.rng - v) };
++        self.norm(dif, rng);
++        low
++    }
++
++    fn chance(&mut self, f: u32) -> bool {
++        self.split((((self.rng >> 8) * (f >> 6)) >> 1) + 4)
++    }
++
++    fn equal(&mut self) -> bool {
++        self.split(((self.rng >> 8) << 7) + 4)
++    }
++
++    /// A value from 0 to `n` (at most 15), by the table at `t`.
++    pub(crate) fn symbol(&mut self, t: usize, n: usize) -> usize {
++        let c = (self.dif >> 48) as u32;
++        let r = self.rng >> 8;
++        let (mut u, mut v) = (0, self.rng);
++        let mut val = 0;
++        for i in 0..=n {
++            u = v;
++            v = ((r * u32::from(self.cdf[t + i] >> 6)) >> 1) + 4 * (n - i) as u32;
++            if i == n {
++                v = 0;
++            }
++            val = i;
++            if c >= v {
++                break;
++            }
++        }
++        self.norm(self.dif - (u64::from(v) << 48), u - v);
++        if self.adapt {
++            let cdf = &mut self.cdf[t..=t + n];
++            let count = cdf[n];
++            let rate = 4 + (count >> 4) + (n > 2) as u16;
++            for (i, p) in cdf[..n].iter_mut().enumerate() {
++                if i < val {
++                    *p = p.wrapping_add((32768u16.wrapping_sub(*p)) >> rate);
++                } else {
++                    *p -= *p >> rate;
++                }
++            }
++            cdf[n] = count + (count < 32) as u16;
++        }
++        val
++    }
++
++    pub(crate) fn flag(&mut self, t: usize) -> bool {
++        let bit = self.chance(u32::from(self.cdf[t]));
++        if self.adapt {
++            let count = self.cdf[t + 1];
++            let rate = 4 + (count >> 4);
++            let p = &mut self.cdf[t];
++            if bit {
++                *p += (32768 - *p) >> rate;
++            } else {
++                *p -= *p >> rate;
++            }
++            self.cdf[t + 1] = count + (count < 32) as u16;
++        }
++        bit
++    }
++
++    fn golomb(&mut self) -> u32 {
++        let mut n = 0;
++        while !self.equal() && n < 32 {
++            n += 1;
++        }
++        (0..n).fold(1u64, |v, _| v << 1 | self.equal() as u64).wrapping_sub(1) as u32
++    }
++
++    fn literal(&mut self, n: u32) -> u32 {
++        (0..n).fold(0, |v, _| v << 1 | self.equal() as u32)
++    }
++
++    fn uniform(&mut self, n: u32) -> u32 {
++        let l = 32 - n.leading_zeros();
++        let m = (1 << l) - n;
++        let v = self.literal(l - 1);
++        if v < m { v } else { (v << 1) - m + self.equal() as u32 }
++    }
++
++    /// Reads past a value coded around a reference; its size depends on the
++    /// stream alone.
++    fn skip_subexp(&mut self, mut k: u32) {
++        if self.equal() {
++            if self.equal() {
++                k += self.equal() as u32 + 1;
++            }
++        }
++        self.literal(k);
++    }
++}
++
++/// What one block leaves for those below it and to its right.
++#[derive(Clone, Copy)]
++pub(crate) struct Near {
++    partition: u8,
++    skip: u8,
++    tx: i8,
++    mode: u8,
++    uv_mode: u8,
++    coef: [u8; 3],
++    /// The transform width or height a copied block's tree asks about.
++    pub(crate) var: u8,
++    colors: [u8; 2],
++    palette: [[u16; 8]; 2],
++}
++
++const FRESH: Near = Near { partition: 0, skip: 0, tx: -1, mode: 0, uv_mode: 0, coef: [0x40; 3], var: 4, colors: [0; 2], palette: [[0; 8]; 2] };
++
++/// The width and height, as shifts of 4 samples, of each block size.
++pub(crate) const SIZES: [(u8, u8); 22] = [(5, 5), (5, 4), (4, 5), (4, 4), (4, 3), (4, 2), (3, 4), (3, 3), (3, 2), (3, 1), (2, 4), (2, 3), (2, 2), (2, 1), (2, 0), (1, 3), (1, 2), (1, 1), (1, 0), (0, 2), (0, 1), (0, 0)];
++
++/// What the partitions of a block of each level leave behind.
++const PART_CTX: [[[u8; 10]; 5]; 2] = [
++    [[0x00, 0x00, 0x10, 0, 0x00, 0x10, 0x10, 0x10, 0, 0], [0x10, 0x10, 0x18, 0, 0x10, 0x18, 0x18, 0x18, 0x10, 0x1c], [0x18, 0x18, 0x1c, 0, 0x18, 0x1c, 0x1c, 0x1c, 0x18, 0x1e], [0x1c, 0x1c, 0x1e, 0, 0x1c, 0x1e, 0x1e, 0x1e, 0x1c, 0x1f], [0x1e, 0x1e, 0x1f, 0x1f, 0, 0, 0, 0, 0, 0]],
++    [[0x00, 0x10, 0x00, 0, 0x10, 0x10, 0x00, 0x10, 0, 0], [0x10, 0x18, 0x10, 0, 0x18, 0x18, 0x10, 0x18, 0x1c, 0x10], [0x18, 0x1c, 0x18, 0, 0x1c, 0x1c, 0x18, 0x1c, 0x1e, 0x18], [0x1c, 0x1e, 0x1c, 0, 0x1e, 0x1e, 0x1c, 0x1e, 0x1f, 0x1c], [0x1e, 0x1f, 0x1e, 0x1f, 0, 0, 0, 0, 0, 0]],
++];
++
++// Which neighbouring blocks of the edges are decoded already.
++const TR: u8 = 7;
++const BL: u8 = 56;
++const TR444: u8 = 1;
++const TR420: u8 = 4;
++const BL444: u8 = 8;
++const BL422: u8 = 16;
++const BL420: u8 = 32;
++
++const TX_SETS: [usize; 12] = [9, 0, 3, 1, 2, 9, 0, 10, 11, 3, 1, 2];
++const LO_OFFSETS: [[[u8; 5]; 5]; 3] = [
++    [[0, 1, 6, 6, 21], [1, 6, 6, 21, 21], [6, 6, 21, 21, 21], [6, 21, 21, 21, 21], [21, 21, 21, 21, 21]],
++    [[0, 16, 6, 6, 21], [16, 16, 6, 21, 21], [16, 16, 21, 21, 21], [16, 16, 21, 21, 21], [16, 16, 21, 21, 21]],
++    [[0, 11, 11, 11, 11], [11, 11, 11, 11, 11], [6, 6, 21, 21, 21], [6, 21, 21, 21, 21], [21, 21, 21, 21, 21]],
++];
++const SKIP_CTX: [[u8; 5]; 5] = [[1, 2, 2, 2, 3], [2, 4, 4, 4, 5], [2, 4, 4, 4, 5], [2, 4, 4, 4, 5], [3, 5, 5, 5, 6]];
++const MODE_CTX: [usize; 13] = [0, 1, 2, 3, 4, 4, 4, 4, 3, 0, 1, 2, 0];
++
++/// The modes of one block.
++#[derive(Default)]
++struct Info {
++    skip: bool,
++    seg: usize,
++    y_mode: usize,
++    y_delta: i32,
++    uv_mode: usize,
++    uv_delta: i32,
++    alpha: [i32; 2],
++    colors: [usize; 2],
++    palette: [[u16; 8]; 3],
++    map: [Vec<u8>; 2],
++    /// Width and height of the transforms, as shifts.
++    tx: (usize, usize),
++    uv_tx: (usize, usize),
++    /// The displacement of a copied block, its transforms and their luma types.
++    from: Option<(i32, i32)>,
++    leaves: Vec<Leaf>,
++}
++
++pub struct Frame {
++    pub(crate) seq: Seq,
++    head_q: i32,
++    deltas: [i32; 5],
++    seg: Option<super::Seg>,
++    delta_q: Option<u32>,
++    delta_lf: Option<bool>,
++    cdef_bits: u32,
++    lr: [(u32, u32); 3],
++    tx_select: bool,
++    pub(crate) reduced_set: bool,
++    screen: bool,
++    intrabc: bool,
++    adapt: bool,
++    cols: Vec<usize>,
++    rows: Vec<usize>,
++    pub(crate) width: usize,
++    pub(crate) height: usize,
++    /// The frame in units of 4 samples, rounded to 8.
++    pub(crate) bw: usize,
++    pub(crate) bh: usize,
++    pub(crate) planes: [Plane; 3],
++    pub(crate) above: Vec<Near>,
++    above_chroma: Vec<Near>,
++    pub(crate) left: [Near; 32],
++    left_chroma: [Near; 32],
++    segments: Vec<u8>,
++    bases: tx::Bases,
++    // The tile being read.
++    pub(crate) start: (usize, usize),
++    pub(crate) end: (usize, usize),
++    q: i32,
++    cdef_read: u8,
++    /// Kept only for frames that may copy blocks.
++    pub(crate) cells: Vec<Cell>,
++    /// Luma transform types of the copied block at hand, per 4x4 samples.
++    kinds: Vec<u8>,
++}
++
++/// One block's place.
++#[derive(Clone, Copy)]
++pub(crate) struct At {
++    pub(crate) x: usize,
++    pub(crate) y: usize,
++    pub(crate) bs: usize,
++    pub(crate) edges: u8,
++}
++
++impl Frame {
++    pub fn new(s: &Seq, h: &Head) -> Option<Frame> {
++        let (bw, bh) = (2 * h.width.div_ceil(8), 2 * h.height.div_ceil(8));
++        let (wide, tall) = ((bw * 4).next_multiple_of(128), (bh * 4).next_multiple_of(128));
++        crate::base::img_fits(wide, tall)?;
++        let sub = if s.sub == 1 { 2 } else { 1 };
++        let plane = |k: usize| Plane { w: wide / k, h: tall / k, px: vec![1 << (s.depth - 1); (wide / k) * (tall / k)] };
++        Some(Frame {
++            seq: s.clone(),
++            head_q: h.q,
++            deltas: h.deltas,
++            seg: h.seg,
++            delta_q: h.delta_q,
++            delta_lf: h.delta_lf,
++            cdef_bits: h.cdef_bits,
++            lr: h.lr,
++            tx_select: h.tx_select,
++            reduced_set: h.reduced_set,
++            screen: h.screen,
++            intrabc: h.intrabc,
++            adapt: !h.no_update,
++            cols: h.cols.clone(),
++            rows: h.rows.clone(),
++            width: h.width,
++            height: h.height,
++            bw,
++            bh,
++            planes: [plane(1), plane(sub), plane(sub)],
++            above: vec![FRESH; wide / 4],
++            above_chroma: vec![FRESH; wide / 4],
++            left: [FRESH; 32],
++            left_chroma: [FRESH; 32],
++            segments: vec![0; bw * bh],
++            bases: tx::Bases::default(),
++            start: (0, 0),
++            end: (0, 0),
++            q: 0,
++            cdef_read: 0,
++            cells: if h.intrabc { vec![Cell::default(); bw * bh] } else { Vec::new() },
++            kinds: vec![0; 32 * 32],
++        })
++    }
++
++    pub fn paint(&self, s: &Seq, h: &Head) -> Option<crate::base::Img> {
++        super::paint(&self.planes, s, h.width, h.height)
++    }
++
++    pub fn tile(&mut self, data: &[u8], row: usize, col: usize) -> Option<()> {
++        let level = [20, 60, 120].iter().filter(|&&l| self.head_q > l).count();
++        let word = |i: usize| u16::from_le_bytes([CDF[2 * i], CDF[2 * i + 1]]);
++        let mut cdf: Vec<u16> = (0..CDF.len() / 2).map(word).collect();
++        cdf.copy_within(level * SET..(level + 1) * SET, 0);
++        let mut m = Msac { d: data, at: 0, dif: 0, rng: 0x8000, cnt: -15, adapt: self.adapt, cdf };
++        m.refill();
++        let shift = if self.seq.sb128 { 5 } else { 4 };
++        let sb = 1 << shift;
++        self.start = (self.cols.get(col)? << shift, self.rows.get(row)? << shift);
++        self.end = ((self.cols.get(col + 1)? << shift).min(self.bw), (self.rows.get(row + 1)? << shift).min(self.bh));
++        self.q = self.head_q;
++        self.above.fill(FRESH);
++        self.above_chroma.fill(FRESH);
++        for y in (self.start.1..self.end.1).step_by(sb) {
++            self.left = [FRESH; 32];
++            self.left_chroma = [FRESH; 32];
++            for x in (self.start.0..self.end.0).step_by(sb) {
++                self.cdef_read = 0;
++                self.restoration(&mut m, x, y);
++                self.partition(&mut m, x, y, if self.seq.sb128 { 0 } else { 1 }, TR)?;
++            }
++        }
++        Some(())
++    }
++
++    /// The restoration settings that start at this superblock, read and dropped.
++    fn restoration(&self, m: &mut Msac, x: usize, y: usize) {
++        for p in 0..if self.seq.mono { 1 } else { 3 } {
++            let (kind, unit) = self.lr[p];
++            if kind == 0 {
++                continue;
++            }
++            let ss = if p > 0 { self.seq.sub } else { 0 };
++            let starts = |at: usize, size: usize| {
++                let (at, size) = (at * 4 >> ss, (size + ss) >> ss);
++                at & ((1 << unit) - 1) == 0 && (at == 0 || at + (1 << unit) / 2 <= size)
++            };
++            if !starts(y, self.height) || !starts(x, self.width) {
++                continue;
++            }
++            // 1: any of the three, 2: Wiener, 3: self-guided.
++            let chosen = match kind {
++                1 => m.symbol(SWITCHABLE, 2),
++                2 => m.flag(WIENER) as usize,
++                _ => 2 * m.flag(SGR) as usize,
++            };
++            if chosen == 1 {
++                for _ in 0..2 {
++                    if p == 0 {
++                        m.skip_subexp(1);
++                    }
++                    m.skip_subexp(2);
++                    m.skip_subexp(3);
++                }
++            } else if chosen == 2 {
++                let set = m.literal(4);
++                if set < 14 {
++                    m.skip_subexp(4);
++                }
++                if !(10..14).contains(&set) {
++                    m.skip_subexp(4);
++                }
++            }
++        }
++    }
++
++    fn partition(&mut self, m: &mut Msac, x: usize, y: usize, level: usize, edges: u8) -> Option<()> {
++        let half = 16 >> level;
++        let across = self.bw > x + half;
++        let down = self.bh > y + half;
++        let split_edges = |n: usize| {
++            let tr = !(n == 3 || (n == 1 && edges & TR == 0));
++            let bl = n == 0 || (n == 2 && edges & BL != 0);
++            (if tr { TR } else { 0 }) | (if bl { BL } else { 0 })
++        };
++        if !across && !down {
++            return self.partition(m, x, y, level + 1, split_edges(0));
++        }
++        let (ax, ay) = ((x >> 1), (y & 31) >> 1);
++        let ctx = ((self.above[ax].partition >> (4 - level)) & 1) as usize + 2 * ((self.left[ay].partition >> (4 - level)) & 1) as usize;
++        let t = PARTITION + level * 64 + ctx * 16;
++        const SPLIT: usize = 3;
++        let kind = if across && down {
++            m.symbol(t, [7, 9, 9, 9, 3][level])
++        } else {
++            // Only the split, or the one cut along the edge of the picture.
++            let p = |i: usize| i32::from(m.cdf[t + i]);
++            let mut weight = if across { p(1) - p(4) + p(5) } else { p(0) - p(1) + p(2) - p(6) };
++            if level != 0 {
++                weight += if across { p(8) - p(7) } else { p(7) - p(8) };
++            }
++            if m.chance(weight as u32 & 0xffff) { SPLIT } else if across { 1 } else { 2 }
++        };
++        // Square size of this level and the sizes a cut of it makes.
++        let square = [0, 3, 7, 12, 17][level];
++        let (wl, hl) = SIZES[square];
++        let size = |w: u8, h: u8| SIZES.iter().position(|&s| s == (w, h)).unwrap_or(21);
++        let (flat, tall) = (size(wl, hl.wrapping_sub(1)), size(wl.wrapping_sub(1), hl));
++        let small = size(wl.wrapping_sub(1), hl.wrapping_sub(1));
++        let at = |dx: usize, dy: usize, bs: usize, edges: u8| At { x: x + dx, y: y + dy, bs, edges };
++        let h0 = edges | BL;
++        let v0 = edges | TR;
++        let (h1, v1) = if level == 4 { (edges & (BL | TR420), edges & (TR | BL420 | BL422)) } else { (edges & BL, edges & TR) };
++        let quarter = half / 2;
++        match kind {
++            0 => self.block(m, at(0, 0, square, edges))?,
++            1 => {
++                self.block(m, at(0, 0, flat, h0))?;
++                if down {
++                    self.block(m, at(0, half, flat, h1))?;
++                }
++            }
++            2 => {
++                self.block(m, at(0, 0, tall, v0))?;
++                if across {
++                    self.block(m, at(half, 0, tall, v1))?;
++                }
++            }
++            SPLIT if level == 4 => {
++                self.block(m, at(0, 0, 21, TR | BL))?;
++                self.block(m, at(1, 0, 21, (edges & TR) | BL422))?;
++                self.block(m, at(0, 1, 21, edges | TR444))?;
++                self.block(m, at(1, 1, 21, edges & (TR420 | BL420 | BL422)))?;
++            }
++            SPLIT => {
++                self.partition(m, x, y, level + 1, split_edges(0))?;
++                if across {
++                    self.partition(m, x + half, y, level + 1, split_edges(1))?;
++                }
++                if down {
++                    self.partition(m, x, y + half, level + 1, split_edges(2))?;
++                }
++                if across && down {
++                    self.partition(m, x + half, y + half, level + 1, split_edges(3))?;
++                }
++            }
++            4 => {
++                self.block(m, at(0, 0, small, TR | BL))?;
++                self.block(m, at(half, 0, small, v1))?;
++                self.block(m, at(0, half, flat, h1))?;
++            }
++            5 => {
++                self.block(m, at(0, 0, flat, h0))?;
++                self.block(m, at(0, half, small, v0))?;
++                self.block(m, at(half, half, small, 0))?;
++            }
++            6 => {
++                self.block(m, at(0, 0, small, TR | BL))?;
++                self.block(m, at(0, half, small, h1))?;
++                self.block(m, at(half, 0, tall, v1))?;
++            }
++            7 => {
++                self.block(m, at(0, 0, tall, v0))?;
++                self.block(m, at(half, 0, small, h0))?;
++                self.block(m, at(half, half, small, 0))?;
++            }
++            8 => {
++                let bs = size(wl, hl - 2);
++                let mut h4 = BL;
++                if level == 3 {
++                    h4 |= edges & TR420;
++                }
++                for (i, e) in [h0, h4, BL, h1].into_iter().enumerate() {
++                    if i < 3 || y + 3 * quarter < self.bh {
++                        self.block(m, at(0, i * quarter, bs, e))?;
++                    }
++                }
++            }
++            _ => {
++                let bs = size(wl - 2, hl);
++                let mut v4 = TR;
++                if level == 3 {
++                    v4 |= edges & (BL420 | BL422);
++                }
++                for (i, e) in [v0, v4, TR, v1].into_iter().enumerate() {
++                    if i < 3 || x + 3 * quarter < self.bw {
++                        self.block(m, at(i * quarter, 0, bs, e))?;
++                    }
++                }
++            }
++        }
++        if kind != SPLIT || level == 4 {
++            for i in 0..half {
++                if let Some(a) = self.above.get_mut(ax + i) {
++                    a.partition = PART_CTX[0][level][kind];
++                }
++                if ay + i < 32 {
++                    self.left[ay + i].partition = PART_CTX[1][level][kind];
++                }
++            }
++        }
++        Some(())
++    }
++
++    fn block(&mut self, m: &mut Msac, at: At) -> Option<()> {
++        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
++        let (bw4, bh4) = (1 << lw, 1 << lh);
++        let ss = self.seq.sub;
++        let chroma = !self.seq.mono && (bw4 > ss || at.x & 1 == 1) && (bh4 > ss || at.y & 1 == 1);
++        let (lx, ly) = (at.x, at.y & 31);
++        let (cbw, cbh) = ((bw4 + ss) >> ss, (bh4 + ss) >> ss);
++        let mut b = Info::default();
++        let seg = self.seg;
++        let update = seg.is_some();
++        if update && seg?.preskip {
++            b.seg = self.segment(m, &at, false)?;
++        }
++        b.skip = seg.is_some_and(|s| s.skip[b.seg]);
++        if !b.skip {
++            b.skip = m.flag(SKIP + 2 * (self.above[lx].skip + self.left[ly].skip) as usize);
++        }
++        if update && !seg?.preskip {
++            b.seg = self.segment(m, &at, b.skip)?;
++        }
++        let sb4 = if self.seq.sb128 { 32 } else { 16 };
++        if !b.skip && self.cdef_bits > 0 {
++            let half = if self.seq.sb128 { 16 } else { 0 };
++            let i = ((at.x & half) != 0) as usize + 2 * ((at.y & half) != 0) as usize;
++            if self.cdef_read & (1 << i) == 0 {
++                m.literal(self.cdef_bits);
++                self.cdef_read |= 1 << i;
++                // A large block shares one setting with all it covers.
++                if bw4 > 16 {
++                    self.cdef_read |= 2 << i;
++                }
++                if bh4 > 16 {
++                    self.cdef_read |= 4 << i;
++                }
++                if bw4 > 16 && bh4 > 16 {
++                    self.cdef_read |= 8 << i;
++                }
++            }
++        }
++        if at.x % sb4 == 0 && at.y % sb4 == 0 {
++            let whole = bw4 == sb4 && bh4 == sb4;
++            if let Some(res) = self.delta_q
++                && !(whole && b.skip)
++            {
++                let step = self.delta(m, DELTA_Q);
++                if step != 0 {
++                    self.q = (self.q + (step << res)).clamp(1, 255);
++                }
++                if let Some(multi) = self.delta_lf {
++                    let n = if !multi { 1 } else if self.seq.mono { 2 } else { 4 };
++                    for i in 0..n {
++                        self.delta(m, DELTA_LF + (i + multi as usize) * 4);
++                    }
++                }
++            }
++        }
++        let q = self.index(b.seg, self.q);
++        let lossless = self.index(b.seg, self.head_q) == 0 && self.deltas.iter().all(|&d| d == 0);
++        let largest = (lw.min(4), lh.min(4));
++        let cap = |l: usize| l.saturating_sub(ss).min(3);
++        if self.intrabc && m.flag(INTRABC) {
++            b.from = Some(self.displacement(m, &at, chroma)?);
++            b.uv_tx = (cap(lw), cap(lh));
++            // The transform tree.
++            if !b.skip && (lossless || largest == (0, 0)) {
++                b.uv_tx = (0, 0);
++                for y in (at.y..self.bh.min(at.y + bh4)).step_by(1) {
++                    for x in at.x..self.bw.min(at.x + bw4) {
++                        b.leaves.push(Leaf { x, y, tx: (0, 0) });
++                    }
++                }
++                if self.tx_select {
++                    self.mark((at.x, at.y), (lw, lh), (0, 0));
++                }
++            } else if !self.tx_select || b.skip {
++                if self.tx_select {
++                    self.mark((at.x, at.y), (lw, lh), (lw, lh));
++                }
++                if !b.skip {
++                    for y in (at.y..self.bh.min(at.y + bh4)).step_by(1 << largest.1) {
++                        for x in (at.x..self.bw.min(at.x + bw4)).step_by(1 << largest.0) {
++                            b.leaves.push(Leaf { x, y, tx: largest });
++                        }
++                    }
++                }
++            } else {
++                for y in (at.y..at.y + bh4).step_by(1 << largest.1) {
++                    for x in (at.x..at.x + bw4).step_by(1 << largest.0) {
++                        self.split(m, (x, y), largest, 0, &mut b.leaves);
++                    }
++                }
++            }
++            b.tx = (lw, lh);
++            return self.finish(m, &at, b, q, lossless, chroma);
++        }
++        let (am, lm) = (self.above[lx].mode, self.left[ly].mode);
++        b.y_mode = m.symbol(Y_MODE + (MODE_CTX[am as usize] * 5 + MODE_CTX[lm as usize]) * 16, 12);
++        let angled = |mode: usize| (1..9).contains(&mode) && lw + lh >= 2;
++        if angled(b.y_mode) {
++            b.y_delta = m.symbol(ANGLE + (b.y_mode - 1) * 8, 6) as i32 - 3;
++        }
++        if chroma {
++            let allowed = if lossless { cbw == 1 && cbh == 1 } else { bw4 <= 8 && bh4 <= 8 };
++            b.uv_mode = m.symbol(UV_MODE + (allowed as usize * 13 + b.y_mode) * 16, 12 + allowed as usize);
++            if b.uv_mode == 13 {
++                let sign = m.symbol(CFL_SIGN, 7) + 1;
++                let signs = [sign / 3, sign % 3];
++                for i in 0..2 {
++                    if signs[i] != 0 {
++                        let ctx = (signs[i] - 1) * 3 + signs[1 - i];
++                        let a = m.symbol(CFL_ALPHA + ctx * 16, 15) as i32 + 1;
++                        b.alpha[i] = if signs[i] == 1 { -a } else { a };
++                    }
++                }
++            } else if angled(b.uv_mode) {
++                b.uv_delta = m.symbol(ANGLE + (b.uv_mode - 1) * 8, 6) as i32 - 3;
++            }
++        }
++        if self.screen && lw.max(lh) <= 4 && bw4 + bh4 >= 4 {
++            let size = lw + lh - 2;
++            if b.y_mode == 0 {
++                let ctx = (self.above[lx].colors[0] > 0) as usize + (self.left[ly].colors[0] > 0) as usize;
++                if m.flag(PAL_Y + (size * 3 + ctx) * 2) {
++                    self.palette(m, &mut b, 0, size, &at);
++                }
++            }
++            if chroma && b.uv_mode == 0 && m.flag(PAL_UV + 2 * (b.colors[0] > 0) as usize) {
++                self.palette(m, &mut b, 1, size, &at);
++            }
++        }
++        if b.y_mode == 0 && b.colors[0] == 0 && lw.max(lh) <= 3 && self.seq.filter_intra && m.flag(USE_FILTER + (at.bs - 7) * 2) {
++            b.y_mode = pred::FILTER;
++            b.y_delta = m.symbol(FILTER_MODE, 4) as i32;
++        }
++        let w4 = bw4.min(self.bw - at.x);
++        let h4 = bh4.min(self.bh - at.y);
++        for p in 0..2 {
++            if b.colors[p] > 0 {
++                let s = if p == 0 { 0 } else { ss };
++                b.map[p] = color_map(m, b.colors[p], p, ((bw4 + s) >> s) * 4, ((bh4 + s) >> s) * 4, ((w4 + s) >> s) * 4, ((h4 + s) >> s) * 4);
++            }
++        }
++        // Transform sizes.
++        b.tx = largest;
++        b.uv_tx = (cap(lw), cap(lh));
++        if lossless {
++            (b.tx, b.uv_tx) = ((0, 0), (0, 0));
++        } else if self.tx_select && largest != (0, 0) {
++            let max = largest.0.max(largest.1);
++            let ctx = (self.left[ly].tx >= largest.1 as i8) as usize + (self.above[lx].tx >= largest.0 as i8) as usize;
++            let depth = m.symbol(TX_SIZE + ((max - 1) * 3 + ctx) * 4, max.min(2));
++            for _ in 0..depth {
++                let (w, h) = b.tx;
++                b.tx = match w.cmp(&h) {
++                    std::cmp::Ordering::Equal => (w.saturating_sub(1), h.saturating_sub(1)),
++                    std::cmp::Ordering::Greater => (w - 1, h),
++                    std::cmp::Ordering::Less => (w, h - 1),
++                };
++            }
++        }
++        self.mark((at.x, at.y), (lw, lh), b.tx);
++        self.finish(m, &at, b, q, lossless, chroma)
++    }
++
++    /// Rebuilds a block whose modes are read, and leaves its mark.
++    fn finish(&mut self, m: &mut Msac, at: &At, b: Info, q: i32, lossless: bool, chroma: bool) -> Option<()> {
++        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
++        let (bw4, bh4) = (1usize << lw, 1usize << lh);
++        let ss = self.seq.sub;
++        let (lx, ly) = (at.x, at.y & 31);
++        let (cbw, cbh) = ((bw4 + ss) >> ss, (bh4 + ss) >> ss);
++        let w4 = bw4.min(self.bw - at.x);
++        let h4 = bh4.min(self.bh - at.y);
++        self.rebuild(m, at, &b, q, lossless, chroma)?;
++        if !self.cells.is_empty() {
++            for y in at.y..at.y + h4 {
++                self.cells[y * self.bw + at.x..][..w4].fill(Cell { bs: at.bs as u8, from: b.from });
++            }
++        }
++        // What this block leaves behind.
++        let mode = if b.y_mode == pred::FILTER { 0 } else { b.y_mode as u8 };
++        for i in 0..bw4 {
++            if let Some(a) = self.above.get_mut(lx + i) {
++                (a.skip, a.tx, a.mode, a.colors[0], a.palette[0]) = (b.skip as u8, b.tx.0 as i8, mode, b.colors[0] as u8, b.palette[0]);
++                (a.colors[1], a.palette[1]) = (if chroma { b.colors[1] as u8 } else { 0 }, b.palette[1]);
++            }
++        }
++        for i in 0..bh4.min(32 - ly) {
++            let a = &mut self.left[ly + i];
++            (a.skip, a.tx, a.mode, a.colors[0], a.palette[0]) = (b.skip as u8, b.tx.1 as i8, mode, b.colors[0] as u8, b.palette[0]);
++            (a.colors[1], a.palette[1]) = (if chroma { b.colors[1] as u8 } else { 0 }, b.palette[1]);
++        }
++        if chroma {
++            let (cx, cy) = (lx >> ss, ly >> ss);
++            for i in 0..cbw {
++                if let Some(a) = self.above_chroma.get_mut(cx + i) {
++                    a.uv_mode = b.uv_mode as u8;
++                }
++            }
++            for i in 0..cbh.min(32 - cy) {
++                self.left_chroma[cy + i].uv_mode = b.uv_mode as u8;
++            }
++        }
++        for y in at.y..at.y + h4 {
++            self.segments[y * self.bw + at.x..][..w4].fill(b.seg as u8);
++        }
++        Some(())
++    }
++
++    fn delta(&self, m: &mut Msac, t: usize) -> i32 {
++        let mut v = m.symbol(t, 3) as i32;
++        if v == 3 {
++            let n = 1 + m.literal(3);
++            v = m.literal(n) as i32 + 1 + (1 << n);
++        }
++        if v != 0 && m.equal() { -v } else { v }
++    }
++
++    /// The quantiser index of a segment.
++    fn index(&self, seg: usize, q: i32) -> i32 {
++        self.seg.map_or(q, |s| (q + s.q[seg]).clamp(0, 255))
++    }
++
++    fn segment(&mut self, m: &mut Msac, at: &At, skip: bool) -> Option<usize> {
++        let last = self.seg?.last;
++        let left = at.x > self.start.0;
++        let top = at.y > self.start.1;
++        let get = |dx: usize, dy: usize| u32::from(self.segments[(at.y - dy) * self.bw + at.x - dx]);
++        let (ctx, guess) = match (left, top) {
++            (true, true) => {
++                let (l, a, c) = (get(1, 0), get(0, 1), get(1, 1));
++                let ctx = if l == a && c == l { 2 } else { (l == a || c == l || a == c) as usize };
++                (ctx, if a == c { a } else { l })
++            }
++            (true, false) => (0, get(1, 0)),
++            (false, true) => (0, get(0, 1)),
++            _ => (0, 0),
++        };
++        if skip {
++            return Some(guess as usize);
++        }
++        let diff = m.symbol(SEG_ID + ctx * 8, 7) as u32;
++        let v = unfold(diff, guess, last + 1);
++        Some(if v > last { 0 } else { v as usize })
++    }
++
++    fn palette(&mut self, m: &mut Msac, b: &mut Info, p: usize, size: usize, at: &At) {
++        let n = m.symbol(PAL_SIZE + (p * 7 + size) * 8, 6) + 2;
++        b.colors[p] = n;
++        let depth = self.seq.depth as u32;
++        let max = (1u32 << depth) - 1;
++        // Colours of the neighbours that may be used again.
++        let (lx, ly) = (at.x, at.y & 31);
++        let mut cache: Vec<u16> = Vec::with_capacity(16);
++        let l = &self.left[ly];
++        cache.extend_from_slice(&l.palette[p][..l.colors[p] as usize]);
++        if ly & 15 != 0 {
++            let a = &self.above[lx];
++            cache.extend_from_slice(&a.palette[p][..a.colors[p] as usize]);
++        }
++        cache.sort_unstable();
++        cache.dedup();
++        let mut colors: Vec<u16> = Vec::with_capacity(8);
++        for c in cache {
++            if colors.len() < n && m.equal() {
++                colors.push(c);
++            }
++        }
++        if colors.len() < n {
++            let mut prev = m.literal(depth);
++            colors.push(prev as u16);
++            if colors.len() < n {
++                let mut bits = depth - 3 + m.literal(2);
++                let step = (p == 0) as u32;
++                while colors.len() < n {
++                    prev = (prev + m.literal(bits) + step).min(max);
++                    colors.push(prev as u16);
++                    if prev + step >= max {
++                        colors.resize(n, max as u16);
++                        break;
++                    }
++                    bits = bits.min(32 - (max - prev - step).leading_zeros());
++                }
++            }
++        }
++        colors.sort_unstable();
++        b.palette[p][..n].copy_from_slice(&colors[..n]);
++        if p == 0 {
++            return;
++        }
++        if m.equal() {
++            let bits = depth - 4 + m.literal(2);
++            let mut prev = m.literal(depth);
++            b.palette[2][0] = prev as u16;
++            for i in 1..n {
++                let mut d = m.literal(bits) as i32;
++                if d != 0 && m.equal() {
++                    d = -d;
++                }
++                prev = (prev as i32 + d) as u32 & max;
++                b.palette[2][i] = prev as u16;
++            }
++        } else {
++            for i in 0..n {
++                b.palette[2][i] = m.literal(depth) as u16;
++            }
++        }
++    }
++
++    fn rebuild(&mut self, m: &mut Msac, at: &At, b: &Info, q: i32, lossless: bool, chroma: bool) -> Option<()> {
++        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
++        let (bw4, bh4) = (1usize << lw, 1usize << lh);
++        let w4 = bw4.min(self.bw - at.x);
++        let h4 = bh4.min(self.bh - at.y);
++        let ss = self.seq.sub;
++        let max = (1i32 << self.seq.depth) - 1;
++        let smooth_mode = |mode: u8| (9..12).contains(&mode);
++        let smooth_near = smooth_mode(self.above[at.x].mode) || smooth_mode(self.left[at.y & 31].mode);
++        let smooth_uv = smooth_mode(self.above_chroma[at.x >> ss].uv_mode) || smooth_mode(self.left_chroma[(at.y & 31) >> ss].uv_mode);
++        if let Some(from) = b.from {
++            for p in 0..if chroma { 3 } else { 1 } {
++                self.copy(p, at, from);
++            }
++            self.kinds.fill(0);
++        }
++        // Large blocks go 64x64 at a time, luma then chroma.
++        for oy in (0..h4).step_by(16) {
++            for ox in (0..w4).step_by(16) {
++                for p in 0..if chroma { 3 } else { 1 } {
++                    let s = if p == 0 { 0 } else { ss };
++                    let (tw, th) = if p == 0 { b.tx } else { b.uv_tx };
++                    let (tw4, th4) = (1usize << tw, 1usize << th);
++                    // The block in this plane, in units of 4 samples.
++                    let (px, py) = (at.x >> s, at.y >> s);
++                    let (first_x, first_y) = (ox >> s, oy >> s);
++                    let last_x = ((w4 + s) >> s).min((ox + 16) >> s);
++                    let last_y = ((h4 + s) >> s).min((oy + 16) >> s);
++                    let tr_flag = if p == 0 || s == 0 { TR444 } else { TR420 };
++                    let bl_flag = if p == 0 || s == 0 { BL444 } else { BL420 };
++                    let more_right = ((ox + 16) >> s) < ((w4 + s) >> s) || (oy == 0 && at.edges & tr_flag != 0);
++                    let more_below = ox == 0 && (((oy + 16) >> s) < ((h4 + s) >> s) || at.edges & bl_flag != 0);
++                    let cfl = p > 0 && b.uv_mode == 13 && b.alpha[p - 1] != 0;
++                    let stride = self.planes[p].w;
++                    let colors = b.colors[(p > 0) as usize];
++                    let copied = b.from.is_some();
++                    if colors > 0 && ox == 0 && oy == 0 {
++                        let wide = ((bw4 + s) >> s) * 4;
++                        let start = py * 4 * stride + px * 4;
++                        for (i, &c) in b.map[(p > 0) as usize].iter().enumerate() {
++                            self.planes[p].px[start + i / wide * stride + i % wide] = b.palette[p][c as usize & 7];
++                        }
++                    }
++                    let ac = if cfl { self.luma_shape(at, bw4, bh4, w4, h4, tw, th) } else { Vec::new() };
++                    // A copied block's luma transforms come from its tree.
++                    let inside = |l: &&Leaf| (l.x - at.x) & !15 == ox && (l.y - at.y) & !15 == oy;
++                    let places: Vec<(usize, usize, usize, usize)> = if copied && p == 0 {
++                        b.leaves.iter().filter(inside).map(|l| (l.x - at.x, l.y - at.y, l.tx.0, l.tx.1)).collect()
++                    } else {
++                        (first_y..last_y).step_by(th4).flat_map(|ty| (first_x..last_x).step_by(tw4).map(move |tx| (tx, ty, tw, th))).collect()
++                    };
++                    // A skipped copy has no tree: it only clears the marks.
++                    if copied && p == 0 && b.skip {
++                        for i in 0..bw4 {
++                            if let Some(a) = self.above.get_mut(at.x + i) {
++                                a.coef[0] = 0x40;
++                            }
++                        }
++                        for a in self.left.iter_mut().skip(at.y & 31).take(bh4) {
++                            a.coef[0] = 0x40;
++                        }
++                    }
++                    for (tx, ty, tw, th) in places {
++                            let (tw4, th4) = (1usize << tw, 1usize << th);
++                            // Position in the plane, and in luma units.
++                            let (x, y) = (px + tx, py + ty);
++                            let (lux, luy) = (at.x + (tx << s), at.y + (ty << s));
++                            if colors == 0 && !copied {
++                                let (mode, delta) = match p {
++                                    0 => (b.y_mode, b.y_delta),
++                                    _ if b.uv_mode == 13 => (pred::DC, 0),
++                                    _ => (b.uv_mode, b.uv_delta),
++                                };
++                                let end = (self.end.0 >> s, self.end.1 >> s);
++                                let start = (self.start.0 >> s, self.start.1 >> s);
++                                let block = Block {
++                                    x: x * 4,
++                                    y: y * 4,
++                                    w: tw4 * 4,
++                                    h: th4 * 4,
++                                    start: (start.0 * 4, start.1 * 4),
++                                    end: (end.0 * 4, end.1 * 4),
++                                    frame: (((4 * self.bw + s).saturating_sub(4 * (lux & !s))) >> s, ((4 * self.bh + s).saturating_sub(4 * (luy & !s))) >> s),
++                                    top_right: !cfl && (((ty > first_y || !more_right) && tx + tw4 >= last_x) == false),
++                                    bottom_left: !cfl && !(tx > first_x || (!more_below && ty + th4 >= last_y)),
++                                    mode,
++                                    delta,
++                                    filter_edges: self.seq.edge_filter,
++                                    smooth_near: if p == 0 { smooth_near } else { smooth_uv },
++                                    depth: self.seq.depth,
++                                };
++                                pred::predict(&mut self.planes[p].px, stride, &block);
++                                if cfl {
++                                    let start = y * 4 * stride + x * 4;
++                                    pred::from_luma(&mut self.planes[p].px[start..], stride, tw4 * 4, th4 * 4, &ac, b.alpha[p - 1], max);
++                                }
++                            }
++                            // Coefficients.
++                            let (cx, cy) = (x, ((at.y & 31) >> s) + ty);
++                            let nx = if p == 0 { tw4.min(self.bw - lux) } else { tw4.min((self.bw - lux + s) >> s) };
++                            let ny = if p == 0 { th4.min(self.bh - luy) } else { th4.min((self.bh - luy + s) >> s) };
++                            let mut left_value = 0x40;
++                            let mut decoded = None;
++                            if !b.skip {
++                                let luma_kind = if copied && p > 0 { usize::from(self.kinds[(ty << s) * 32 + (tx << s)]) } else { 0 };
++                                let (value, found) = self.coefficients(m, at, b, p, (tw, th), cx, cy, q, lossless, luma_kind);
++                                if copied && p == 0 {
++                                    let kind = found.as_ref().map_or(if lossless { tx::WHT } else { 0 }, |f| f.1);
++                                    for row in ty..(ty + th4).min(32) {
++                                        self.kinds[row * 32 + tx..][..tw4.min(32 - tx)].fill(kind as u8);
++                                    }
++                                }
++                                left_value = value;
++                                decoded = found;
++                            }
++                            // A skipped block marks its whole transform.
++                            let (nx, ny) = if b.skip { (tw4, th4) } else { (nx, ny) };
++                            for i in 0..nx {
++                                let row = if p == 0 { &mut self.above } else { &mut self.above_chroma };
++                                if let Some(a) = row.get_mut(cx + i) {
++                                    a.coef[p] = left_value;
++                                }
++                            }
++                            for i in 0..ny {
++                                let column = if p == 0 { &mut self.left } else { &mut self.left_chroma };
++                                if let Some(a) = column.get_mut(cy + i) {
++                                    a.coef[p] = left_value;
++                                }
++                            }
++                            if let Some((c, kind)) = decoded {
++                                let start = y * 4 * stride + x * 4;
++                                tx::add(&mut self.bases, &c, kind, tw, th, &mut self.planes[p].px[start..], stride, max);
++                            }
++                    }
++                }
++            }
++        }
++        Some(())
++    }
++
++    /// The reconstructed luma under a chroma block, scaled to it, less its mean.
++    fn luma_shape(&self, at: &At, bw4: usize, bh4: usize, w4: usize, h4: usize, tw: usize, th: usize) -> Vec<i32> {
++        let s = self.seq.sub;
++        let (cbw, cbh) = ((bw4 + s) >> s, (bh4 + s) >> s);
++        let (cw, ch) = ((w4 + s) >> s, (h4 + s) >> s);
++        let (tw4, th4) = (1usize << tw, 1usize << th);
++        // How far the luma transforms reach; the rest repeats the last samples.
++        let used_w = 4 * ((((cw << s) + tw4 - 1) & !(tw4 - 1)) >> s);
++        let used_h = 4 * ((((ch << s) + th4 - 1) & !(th4 - 1)) >> s);
++        let (w, h) = (cbw * 4, cbh * 4);
++        let used_w = used_w.min(w);
++        let used_h = used_h.min(h);
++        let luma = &self.planes[0];
++        let start = (at.y & !s) * 4 * luma.w + (at.x & !s) * 4;
++        let mut ac = vec![0i32; w * h];
++        for y in 0..h {
++            for x in 0..w {
++                let (x2, y2) = (x.min(used_w - 1) << s, y.min(used_h - 1) << s);
++                let v = |dx: usize, dy: usize| i32::from(luma.px[start + (y2 + dy) * luma.w + x2 + dx]);
++                ac[y * w + x] = if s == 1 { (v(0, 0) + v(1, 0) + v(0, 1) + v(1, 1)) << 1 } else { v(0, 0) << 3 };
++            }
++        }
++        let n = (w * h) as i32;
++        let mean = (ac.iter().sum::<i32>() + n / 2) >> n.trailing_zeros();
++        ac.iter_mut().for_each(|v| *v -= mean);
++        ac
++    }
++
++    /// Reads one transform's coefficients. Gives what it leaves for its
++    /// neighbours and, unless all are zero, the values and the transform type.
++    #[allow(clippy::too_many_arguments)]
++    fn coefficients(&mut self, m: &mut Msac, at: &At, b: &Info, p: usize, (tw, th): (usize, usize), cx: usize, cy: usize, q: i32, lossless: bool, luma_kind: usize) -> (u8, Option<(Vec<i32>, usize)>) {
++        let chroma = (p > 0) as usize;
++        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
++        let class_size = (tw + th).div_ceil(2);
++        let above = if p == 0 { &self.above } else { &self.above_chroma };
++        let left = if p == 0 { &self.left } else { &self.left_chroma };
++        let a = |i: usize| above.get(cx + i).map_or(0x40, |n| n.coef[p]);
++        let l = |i: usize| left.get(cy + i).map_or(0x40, |n| n.coef[p]);
++        let (tw4, th4) = (1usize << tw, 1usize << th);
++        let ctx = if p > 0 {
++            let s = self.seq.sub;
++            let bigger = lw - (lw > 0 && s > 0) as usize > tw || lh - (lh > 0 && s > 0) as usize > th;
++            let ca = (0..tw4).any(|i| a(i) != 0x40) as usize;
++            let cl = (0..th4).any(|i| l(i) != 0x40) as usize;
++            7 + 3 * bigger as usize + ca + cl
++        } else if lw == tw && lh == th {
++            0
++        } else {
++            let la = (0..tw4).fold(0, |v, i| v | a(i)) & 0x3f;
++            let ll = (0..th4).fold(0, |v, i| v | l(i)) & 0x3f;
++            SKIP_CTX[la.min(4) as usize][ll.min(4) as usize] as usize
++        };
++        if m.flag(ALL_ZERO + (class_size * 13 + ctx) * 2) {
++            return (0x40, None);
++        }
++        let sum: i32 = (0..tw4).map(|i| i32::from(a(i) >> 6)).sum::<i32>() + (0..th4).map(|i| i32::from(l(i) >> 6)).sum::<i32>();
++        let balance = sum - (tw4 + th4) as i32;
++        let sign_ctx = (balance != 0) as usize + (balance > 0) as usize;
++        // The transform type: read for luma, implied for the rest.
++        let large = tw.max(th);
++        let kind = if lossless {
++            tx::WHT
++        } else if large + 1 >= 4 {
++            0
++        } else if p > 0 && b.from.is_some() {
++            // A copied block's chroma takes the type of its luma, if its size has it.
++            match (tw.max(th), tw.min(th), luma_kind) {
++                (3, _, k) => if k == 9 { 9 } else { 0 },
++                (_, 2, 12..=15) => 0,
++                (_, _, k) => k,
++            }
++        } else if p > 0 {
++            if b.uv_mode == 13 { 0 } else { [0, 1, 2, 0, 3, 1, 2, 2, 1, 3, 1, 2, 3][b.uv_mode] }
++        } else if self.index(b.seg, self.head_q) == 0 {
++            0
++        } else if b.from.is_some() {
++            self.copy_kind(m, tw.min(th), tw.max(th))
++        } else {
++            let mode = if b.y_mode == pred::FILTER { [0, 1, 2, 6, 0][b.y_delta as usize % 5] } else { b.y_mode };
++            let min = tw.min(th);
++            if self.reduced_set || min == 2 {
++                TX_SETS[m.symbol(TXTP2 + (min * 13 + mode) * 8, 4)]
++            } else {
++                TX_SETS[5 + m.symbol(TXTP1 + (min * 13 + mode) * 8, 6)]
++            }
++        };
++        // 0: both directions, 1: horizontal only (rows), 2: vertical only.
++        let class = match kind {
++            11 | 13 | 15 => 1,
++            10 | 12 | 14 => 2,
++            _ => 0,
++        };
++        let (sw, sh) = (tw.min(3), th.min(3));
++        let (w, h) = (4usize << sw, 4usize << sh);
++        let area = sw + sh;
++        let one = (class != 0) as usize;
++        let end_table = EOB_BIN[area] + match area {
++            0..=3 => chroma * 16 + one * 8,
++            4 => chroma * 32 + one * 16,
++            _ => chroma * 16,
++        };
++        let mut eob = m.symbol(end_table, 4 + area);
++        let tx_ctx = class_size * 2 + chroma;
++        if eob > 1 {
++            let bin = eob - 2;
++            let high = m.flag(EOB_HI + (tx_ctx * 9 + bin) * 2) as usize;
++            eob = ((high | 2) << bin) | m.literal(bin as u32) as usize;
++        }
++        let eob = eob.min(w * h - 1);
++        let br = BR + (class_size.min(3) * 2 + chroma) * 21 * 4;
++        let more = |m: &mut Msac, ctx: usize| {
++            let mut v = 3;
++            for _ in 0..4 {
++                let k = m.symbol(br + ctx * 4, 3);
++                v += k as u32;
++                if k < 3 {
++                    break;
++                }
++            }
++            v
++        };
++        // Position in the block of the `i`th coefficient: column * h + row.
++        let scan: Vec<u16> = if class == 0 {
++            (0..w + h - 1)
++                .flat_map(|d| {
++                    let (lo, hi) = (d.saturating_sub(h - 1), d.min(w - 1));
++                    let back = if w == h { d & 1 == 1 } else { w < h };
++                    (lo..=hi).map(move |i| if back { lo + hi - i } else { i }).map(move |x| (x * h + d - x) as u16)
++                })
++                .collect()
++        } else {
++            Vec::new()
++        };
++        // Where coefficient `i` is: its index, and its place in a grid where
++        // `major` steps cross lines and `minor` steps go along the transform.
++        let place = |i: usize| -> (usize, usize, usize) {
++            match class {
++                0 => {
++                    let rc = scan[i] as usize;
++                    (rc, rc / h, rc % h)
++                }
++                // Rows are transformed: go along a row.
++                1 => (i, i % h, i / h),
++                _ => ((i % w) * h + i / w, i % w, i / w),
++            }
++        };
++        let stride = match class {
++            0 => h,
++            _ => 36,
++        };
++        let mut levels = [0u8; 36 * 70];
++        let base_eob = EOB_BASE + tx_ctx * 16;
++        let shape = if w == h && tw == th { 0 } else if tw > th { 1 } else { 2 };
++        let mut found: Vec<(usize, u32)> = Vec::with_capacity(16);
++        let dc;
++        if eob > 0 {
++            let ctx = 1 + (eob > (2 << area)) as usize + (eob > (4 << area)) as usize;
++            let mut tok = m.symbol(base_eob + ctx * 4, 2) as u32 + 1;
++            let (rc, major, minor) = place(eob);
++            let mut level = tok * 0x41;
++            if tok == 3 {
++                let far = if class == 0 { (major | minor) > 1 } else { minor != 0 };
++                tok = more(m, if far { 14 } else { 7 });
++                level = tok + (3 << 6);
++            }
++            levels[major * stride + minor] = level as u8;
++            found.push((rc, tok));
++            for i in (1..eob).rev() {
++                let (rc, major, minor) = place(i);
++                let at = major * stride + minor;
++                let v = |d: usize| u32::from(levels[at + d]);
++                let (ctx, mut near, far) = if class == 0 {
++                    let near = v(1) + v(stride) + v(stride + 1);
++                    let mag = near + v(2) + v(2 * stride);
++                    let off = LO_OFFSETS[shape][minor.min(4)][major.min(4)] as u32;
++                    (off + ((mag + 64) >> 7).min(4), near, (major | minor) > 1)
++                } else {
++                    // One direction: two neighbours along it, one across.
++                    let near = v(1) + v(stride) + v(2);
++                    let mag = near + v(3) + v(4);
++                    let off = if minor > 1 { 10 } else { minor as u32 * 5 };
++                    (off + ((mag + 64) >> 7).min(4), near, minor > 0)
++                };
++                let table = if class == 0 { BASE_2D + (tx_ctx * 26 + ctx as usize) * 4 } else { BASE_1D + (tx_ctx * 15 + ctx as usize) * 4 };
++                let mut tok = m.symbol(table, 3) as u32;
++                let mut level = tok * 0x41;
++                if tok == 3 {
++                    near &= 63;
++                    let ctx = if far { 14 } else { 7 } + if near > 12 { 6 } else { (near + 1) >> 1 };
++                    tok = more(m, ctx as usize);
++                    level = tok + (3 << 6);
++                }
++                levels[at] = level as u8;
++                if tok > 0 {
++                    found.push((rc, tok));
++                }
++            }
++            let v = |d: usize| u32::from(levels[d]);
++            let (ctx, mut near) = if class == 0 {
++                (0, v(1) + v(stride) + v(stride + 1))
++            } else {
++                let near = v(1) + v(stride) + v(2);
++                (((near + v(3) + v(4) + 64) >> 7).min(4), near)
++            };
++            let table = if class == 0 { BASE_2D + tx_ctx * 26 * 4 } else { BASE_1D + (tx_ctx * 15 + ctx as usize) * 4 };
++            let mut tok = m.symbol(table, 3) as u32;
++            if tok == 3 {
++                near &= 63;
++                tok = more(m, if near > 12 { 6 } else { ((near + 1) >> 1) as usize });
++            }
++            dc = tok;
++        } else {
++            let mut tok = 1 + m.symbol(base_eob, 2) as u32;
++            if tok == 3 {
++                tok = more(m, 0);
++            }
++            dc = tok;
++        }
++        // Signs, the large values, and the scaling.
++        let qi = |d: usize| (q + self.deltas[d]).clamp(0, 255) as usize;
++        let (dc_at, ac_at) = match p {
++            0 => (qi(0), q as usize),
++            1 => (qi(1), qi(2)),
++            _ => (qi(3), qi(4)),
++        };
++        let dc_step = pred::steps(self.seq.depth, dc_at).0;
++        let ac_step = pred::steps(self.seq.depth, ac_at).1;
++        let shrink = class_size.saturating_sub(2);
++        let limit = (1u32 << (self.seq.depth + 7)) - 1;
++        let mut c = vec![0i32; w * h];
++        let mut total = 0u32;
++        let mut dc_value = 0x40u8;
++        let value = |m: &mut Msac, mut tok: u32, step: u32, minus: bool, total: &mut u32| {
++            if tok >= 15 {
++                tok = m.golomb().wrapping_add(15) & 0xfffff;
++            }
++            *total = total.saturating_add(tok);
++            let v = (step.wrapping_mul(tok) & 0xffffff) >> shrink;
++            let v = v.min(limit + minus as u32) as i32;
++            if minus { -v } else { v }
++        };
++        if dc > 0 {
++            let minus = m.flag(DC_SIGN + (chroma * 3 + sign_ctx) * 2);
++            dc_value = if minus { 0 } else { 0x80 };
++            c[0] = value(m, dc, dc_step, minus, &mut total);
++        }
++        for &(rc, tok) in found.iter().rev() {
++            let minus = m.equal();
++            c[rc] = value(m, tok, ac_step, minus, &mut total);
++        }
++        (total.min(63) as u8 | dc_value, Some((c, kind)))
++    }
++}
++
++/// The value `diff` stands for, counting outwards from the guess.
++fn unfold(diff: u32, guess: u32, max: u32) -> u32 {
++    if guess == 0 {
++        diff
++    } else if guess >= max - 1 {
++        max.wrapping_sub(diff + 1)
++    } else if 2 * guess < max {
++        if diff <= 2 * guess { if diff & 1 != 0 { guess + ((diff + 1) >> 1) } else { guess - (diff >> 1) } } else { diff }
++    } else if diff <= 2 * (max - guess - 1) {
++        if diff & 1 != 0 { guess + ((diff + 1) >> 1) } else { guess - (diff >> 1) }
++    } else {
++        max.wrapping_sub(diff + 1)
++    }
++}
++
++/// The colour of each sample of a palette block, `w` by `h`, of which `seen_w`
++/// by `seen_h` are inside the picture and coded.
++fn color_map(m: &mut Msac, n: usize, p: usize, w: usize, h: usize, seen_w: usize, seen_h: usize) -> Vec<u8> {
++    let mut map = vec![0u8; w * h];
++    map[0] = m.uniform(n as u32) as u8;
++    // Diagonals from the corner, each from its upper right end.
++    for i in 1..seen_w + seen_h - 1 {
++        for x in (i.saturating_sub(seen_h - 1)..=i.min(seen_w - 1)).rev() {
++            let at = (i - x) * w + x;
++            let mut score = [0u8; 8];
++            let (l, t) = ((x > 0).then(|| map[at - 1]), (i > x).then(|| map[at - w]));
++            let c = (x > 0 && i > x).then(|| map[at - w - 1]);
++            for (v, weight) in [(l, 2), (c, 1), (t, 2)] {
++                if let Some(v) = v {
++                    score[v as usize & 7] += weight;
++                }
++            }
++            let ctx = match (l, t, c) {
++                (Some(l), Some(t), Some(c)) => 1 + 2 * (t == l) as usize + (c == t || c == l) as usize,
++                _ => 0,
++            };
++            // The likely colours first, the rest in their order.
++            let mut order = [0u8, 1, 2, 3, 4, 5, 6, 7];
++            for k in 0..3 {
++                let mut best = k;
++                for j in k + 1..8 {
++                    if score[order[j] as usize] > score[order[best] as usize] {
++                        best = j;
++                    }
++                }
++                order[k..=best].rotate_right(1);
++            }
++            let t = COLOR_MAP + ((p * 7 + n - 2) * 5 + ctx) * 8;
++            map[at] = order[m.symbol(t, n - 1) & 7];
++        }
++    }
++    for y in 0..h {
++        for x in 0..w {
++            if x >= seen_w || y >= seen_h {
++                map[y * w + x] = map[y.min(seen_h - 1) * w + x.min(seen_w - 1)];
++            }
++        }
++    }
++    map
++}
+diff --git a/crates/own/codecs/src/av1/tx.rs b/crates/own/codecs/src/av1/tx.rs
+new file mode 100644
+index 0000000..b62e566
+--- /dev/null
++++ b/crates/own/codecs/src/av1/tx.rs
+@@ -0,0 +1,296 @@
++//! The inverse transforms, in the integers the format prescribes, so that
++//! every decoder gets the same picture.
++
++use std::f64::consts::PI;
++
++/// Vertical and horizontal kind of each transform type: 0 cosine, 1 sine,
++/// 2 sine read backwards, 3 identity.
++const KINDS: [(u8, u8); 16] = [(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (0, 2), (2, 2), (1, 2), (2, 1), (3, 3), (0, 3), (3, 0), (1, 3), (3, 1), (2, 3), (3, 2)];
++pub const WHT: usize = 16;
++
++/// 4096 times the cosine of `i` 128ths of a half turn, built when first used.
++#[derive(Default)]
++pub struct Bases(Vec<i32>);
++
++/// One transform: the working values, the cosines and the range of sums.
++struct Line<'a> {
++    t: [i32; 64],
++    cos: &'a [i32],
++    limit: i32,
++}
++
++impl Line<'_> {
++    fn cos(&self, angle: i32) -> i64 {
++        let a = angle & 255;
++        i64::from(match a {
++            0..=64 => self.cos[a as usize],
++            65..=128 => -self.cos[128 - a as usize],
++            129..=192 => -self.cos[a as usize - 128],
++            _ => self.cos[256 - a as usize],
++        })
++    }
++
++    /// Turns a pair by `angle`, exchanging the results if `swap`.
++    fn turn(&mut self, a: usize, b: usize, angle: i32, swap: bool) {
++        let (c, s) = (self.cos(angle), self.cos(angle - 64));
++        let (x, y) = (i64::from(self.t[a]), i64::from(self.t[b]));
++        self.t[a] = ((x * c - y * s + 2048) >> 12) as i32;
++        self.t[b] = ((x * s + y * c + 2048) >> 12) as i32;
++        if swap {
++            self.t.swap(a, b);
++        }
++    }
++
++    /// Sum and difference of a pair, the other way round if `back`.
++    fn sum(&mut self, a: usize, b: usize, back: bool) {
++        let (a, b) = if back { (b, a) } else { (a, b) };
++        let (x, y) = (self.t[a], self.t[b]);
++        self.t[a] = x.saturating_add(y).clamp(-self.limit - 1, self.limit);
++        self.t[b] = x.saturating_sub(y).clamp(-self.limit - 1, self.limit);
++    }
++
++    /// The cosine transform of `1 << n` values, step by step.
++    fn cosine(&mut self, n: u32) {
++        let rev = |bits: u32, x: usize| (x as u32).reverse_bits() as usize >> (32 - bits);
++        let old = self.t;
++        for i in 0..1usize << n {
++            self.t[i] = old[rev(n, i)];
++        }
++        let (n3, n4, n5, n6) = (n >= 3, n >= 4, n >= 5, n == 6);
++        if n6 {
++            (0..16).for_each(|i| self.turn(32 + i, 63 - i, 63 - 4 * rev(4, i) as i32, false));
++        }
++        if n5 {
++            (0..8).for_each(|i| self.turn(16 + i, 31 - i, 6 + ((rev(3, 7 - i) as i32) << 3), false));
++        }
++        if n6 {
++            (0..16).for_each(|i| self.sum(32 + i * 2, 33 + i * 2, i & 1 != 0));
++        }
++        if n4 {
++            (0..4).for_each(|i| self.turn(8 + i, 15 - i, 12 + ((rev(2, 3 - i) as i32) << 4), false));
++        }
++        if n5 {
++            (0..8).for_each(|i| self.sum(16 + 2 * i, 17 + 2 * i, i & 1 != 0));
++        }
++        if n6 {
++            (0..8).for_each(|k| {
++                let (i, j) = (k / 2, k % 2);
++                self.turn(62 - i * 4 - j, 33 + i * 4 + j, 60 - 16 * rev(2, i) as i32 + 64 * j as i32, true);
++            });
++        }
++        if n3 {
++            (0..2).for_each(|i| self.turn(4 + i, 7 - i, 56 - 32 * i as i32, false));
++        }
++        if n4 {
++            (0..4).for_each(|i| self.sum(8 + 2 * i, 9 + 2 * i, i & 1 != 0));
++        }
++        if n5 {
++            (0..4).for_each(|k| {
++                let (i, j) = (k / 2, k % 2);
++                self.turn(30 - 4 * i - j, 17 + 4 * i + j, 24 + ((j as i32) << 6) + ((1 - i as i32) << 5), true);
++            });
++        }
++        if n6 {
++            (0..16).for_each(|k| {
++                let (i, j) = (k / 2, k % 2);
++                self.sum(32 + i * 4 + j, 35 + i * 4 - j, i & 1 != 0);
++            });
++        }
++        (0..2).for_each(|i| self.turn(2 * i, 2 * i + 1, 32 + 16 * i as i32, i == 0));
++        if n3 {
++            (0..2).for_each(|i| self.sum(4 + 2 * i, 5 + 2 * i, i != 0));
++        }
++        if n4 {
++            (0..2).for_each(|i| self.turn(14 - i, 9 + i, 48 + 64 * i as i32, true));
++        }
++        if n5 {
++            (0..8).for_each(|k| {
++                let (i, j) = (k / 2, k % 2);
++                self.sum(16 + 4 * i + j, 19 + 4 * i - j, i & 1 != 0);
++            });
++        }
++        if n6 {
++            (0..8).for_each(|k| {
++                let (i, j) = (k / 4, k % 4);
++                self.turn(61 - i * 8 - j, 34 + i * 8 + j, 56 - i as i32 * 32 + (j as i32 >> 1) * 64, true);
++            });
++        }
++        (0..2).for_each(|i| self.sum(i, 3 - i, false));
++        if n3 {
++            self.turn(6, 5, 32, true);
++        }
++        if n4 {
++            (0..4).for_each(|k| {
++                let (i, j) = (k / 2, k % 2);
++                self.sum(8 + 4 * i + j, 11 + 4 * i - j, i != 0);
++            });
++        }
++        if n5 {
++            (0..4).for_each(|i| self.turn(29 - i, 18 + i, 48 + (i as i32 >> 1) * 64, true));
++        }
++        if n6 {
++            (0..16).for_each(|k| {
++                let (i, j) = (k / 4, k % 4);
++                self.sum(32 + 8 * i + j, 39 + 8 * i - j, i & 1 != 0);
++            });
++        }
++        if n3 {
++            (0..4).for_each(|i| self.sum(i, 7 - i, false));
++        }
++        if n4 {
++            (0..2).for_each(|i| self.turn(13 - i, 10 + i, 32, true));
++        }
++        if n5 {
++            (0..8).for_each(|k| {
++                let (i, j) = (k / 4, k % 4);
++                self.sum(16 + i * 8 + j, 23 + i * 8 - j, i != 0);
++            });
++        }
++        if n6 {
++            (0..8).for_each(|i| self.turn(59 - i, 36 + i, if i < 4 { 48 } else { 112 }, true));
++        }
++        if n4 {
++            (0..8).for_each(|i| self.sum(i, 15 - i, false));
++        }
++        if n5 {
++            (0..4).for_each(|i| self.turn(27 - i, 20 + i, 32, true));
++        }
++        if n6 {
++            (0..8).for_each(|i| {
++                self.sum(32 + i, 47 - i, false);
++                self.sum(48 + i, 63 - i, true);
++            });
++        }
++        if n5 {
++            (0..16).for_each(|i| self.sum(i, 31 - i, false));
++        }
++        if n6 {
++            (0..8).for_each(|i| self.turn(55 - i, 40 + i, 32, true));
++            (0..32).for_each(|i| self.sum(i, 63 - i, false));
++        }
++    }
++
++    /// The sine transform of 4 values.
++    fn sine4(&mut self) {
++        let [a, b, c, d] = [0, 1, 2, 3].map(|i| i64::from(self.t[i]));
++        let x = 1321 * a + 3803 * c + 2482 * d;
++        let y = 2482 * a - 1321 * c - 3803 * d;
++        let z = 3344 * b;
++        for (i, v) in [x + z, y + z, 3344 * (a - c + d), x + y - z].into_iter().enumerate() {
++            self.t[i] = ((v + 2048) >> 12) as i32;
++        }
++    }
++
++    /// The sine transform of 8 or 16 values.
++    fn sine(&mut self, n: u32) {
++        let size = 1usize << n;
++        let old = self.t;
++        for i in 0..size {
++            self.t[i] = old[if i & 1 != 0 { i - 1 } else { size - i - 1 }];
++        }
++        let step = if n == 3 { 16 } else { 8 };
++        (0..size / 2).for_each(|i| self.turn(2 * i, 2 * i + 1, 64 - step / 4 - step * i as i32, true));
++        (0..size / 2).for_each(|i| self.sum(i, size / 2 + i, false));
++        if n == 4 {
++            for i in 0..2 {
++                self.turn(8 + 2 * i, 9 + 2 * i, 56 - 32 * i as i32, true);
++                self.turn(13 + 2 * i, 12 + 2 * i, 8 + 32 * i as i32, true);
++            }
++            (0..8).for_each(|k| self.sum(8 * (k / 4) + k % 4, 4 + 8 * (k / 4) + k % 4, false));
++        }
++        for j in 0..size / 8 {
++            (0..2).for_each(|i| self.turn(4 + 8 * j + 3 * i, 5 + 8 * j + i, 48 - 32 * i as i32, true));
++        }
++        (0..size / 2).for_each(|k| self.sum(4 * (k / 2) + k % 2, 2 + 4 * (k / 2) + k % 2, false));
++        (0..size / 4).for_each(|i| self.turn(2 + 4 * i, 3 + 4 * i, 32, true));
++        let old = self.t;
++        for i in 0..size {
++            let g = i ^ (i >> 1);
++            let from = ((g & 1) << 3 | (g & 2) << 1 | (g & 4) >> 1 | (g & 8) >> 3) >> (4 - n);
++            self.t[i] = if i & 1 != 0 { -old[from] } else { old[from] };
++        }
++    }
++
++    fn run(&mut self, kind: u8, n: u32) {
++        match (kind, n) {
++            (0, _) => self.cosine(n),
++            (3, _) => {
++                let gain: i64 = [5793, 8192, 11586, 16384][(n - 2).min(3) as usize];
++                self.t[..1 << n].iter_mut().for_each(|v| *v = ((i64::from(*v) * gain + 2048) >> 12) as i32);
++            }
++            (_, 2) => self.sine4(),
++            _ => self.sine(n),
++        }
++    }
++}
++
++/// Adds the transform of `c` (columns of `min(h, 32)` values, one after another)
++/// to the block at `dst`.
++pub fn add(bases: &mut Bases, c: &[i32], kind: usize, lw: usize, lh: usize, dst: &mut [u16], stride: usize, max: i32) {
++    let (w, h) = (4usize << lw, 4usize << lh);
++    if kind == WHT {
++        return hadamard(c, dst, stride, max);
++    }
++    let (v, hz) = KINDS[kind];
++    if bases.0.is_empty() {
++        bases.0 = (0..=64).map(|i| (4096.0 * (f64::from(i) * PI / 128.0).cos()).round() as i32).collect();
++    }
++    let (cw, ch) = (w.min(32), h.min(32));
++    let depth = 32 - max.leading_zeros();
++    let shift = match (lw.min(lh), lw.max(lh)) {
++        (0, 0 | 1) => 0,
++        (0, _) | (1, 1 | 2) | (2, 3) | (3, 4) => 1,
++        _ => 2,
++    };
++    let mut line = Line { t: [0; 64], cos: &bases.0, limit: (1 << (depth + 7)) - 1 };
++    let columns = (1 << ((depth + 6).max(16) - 1)) - 1;
++    let mut mid = [0i32; 32 * 64];
++    for y in 0..ch {
++        line.t = [0; 64];
++        for x in 0..cw {
++            line.t[x] = c[x * ch + y].clamp(-line.limit - 1, line.limit);
++            if lw.abs_diff(lh) == 1 {
++                line.t[x] = ((i64::from(line.t[x]) * 2896 + 2048) >> 12) as i32;
++            }
++        }
++        line.run(hz, lw as u32 + 2);
++        for x in 0..w {
++            let v = line.t[if hz == 2 { w - 1 - x } else { x }];
++            mid[y * w + x] = ((v + ((1 << shift) >> 1)) >> shift).clamp(-columns - 1, columns);
++        }
++    }
++    line.limit = columns;
++    for x in 0..w {
++        line.t = [0; 64];
++        for y in 0..ch {
++            line.t[y] = mid[y * w + x];
++        }
++        line.run(v, lh as u32 + 2);
++        for y in 0..h {
++            let r = line.t[if v == 2 { h - 1 - y } else { y }];
++            let p = &mut dst[y * stride + x];
++            *p = (i32::from(*p) + ((r.saturating_add(8)) >> 4)).clamp(0, max) as u16;
++        }
++    }
++}
++
++/// The exact transform of lossless blocks.
++fn hadamard(c: &[i32], dst: &mut [u16], stride: usize, max: i32) {
++    fn one(v: [i32; 4]) -> [i32; 4] {
++        let [a, b, c, d] = v;
++        let (t0, t2) = (a + b, c - d);
++        let t4 = (t0 - t2) >> 1;
++        let (t3, t1) = (t4 - d, t4 - b);
++        [t0 - t3, t3, t1, t2 + t1]
++    }
++    let mut mid = [[0i32; 4]; 4];
++    for (y, row) in mid.iter_mut().enumerate() {
++        *row = one([0, 1, 2, 3].map(|x| c[x * 4 + y] >> 2));
++    }
++    for x in 0..4 {
++        for (y, v) in one([0, 1, 2, 3].map(|y| mid[y][x])).into_iter().enumerate() {
++            let p = &mut dst[y * stride + x];
++            *p = (*p as i32 + v).clamp(0, max) as u16;
++        }
++    }
++}
 diff --git a/crates/own/codecs/src/base.rs b/crates/own/codecs/src/base.rs
 new file mode 100644
 index 0000000..34ae202
@@ -4710,10 +7953,10 @@ index 0000000..0e81143
 +}
 diff --git a/crates/own/codecs/src/lib.rs b/crates/own/codecs/src/lib.rs
 new file mode 100644
-index 0000000..c9eb492
+index 0000000..e5cb9ba
 --- /dev/null
 +++ b/crates/own/codecs/src/lib.rs
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,49 @@
 +//! The raster formats, apart from the drawing code so that a build can give
 +//! them a higher optimisation level.
 +pub mod base;
@@ -4733,6 +7976,7 @@ index 0000000..c9eb492
 +mod heic;
 +pub mod hevc;
 +mod vp8;
++mod av1;
 +mod vp9;
 +mod idct;
 +mod prores;
@@ -6470,10 +9714,10 @@ index 0000000..1a39c31
 +}
 diff --git a/crates/own/codecs/src/video/mod.rs b/crates/own/codecs/src/video/mod.rs
 new file mode 100644
-index 0000000..0ac7ba8
+index 0000000..9aa0a6d
 --- /dev/null
 +++ b/crates/own/codecs/src/video/mod.rs
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,146 @@
 +//! One picture of a video: find the video track, take a key picture some way
 +//! into it and decode that alone. Nothing is played.
 +
@@ -6595,6 +9839,7 @@ index 0000000..0ac7ba8
 +        Codec::H264 => crate::h264::decode(&t.config, &t.packet),
 +        Codec::Vp8 => crate::vp8::decode(&t.packet),
 +        Codec::Vp9 => crate::vp9::decode(&t.packet),
++        Codec::Av1 => crate::av1::decode(&t.config, &t.packet),
 +        Codec::ProRes => crate::prores::decode(&t.packet),
 +        Codec::Mpeg4 => crate::mpeg::mpeg4(&t.config, &t.packet),
 +        Codec::Mpeg2 => crate::mpeg::mpeg2(&[&t.config[..], &t.packet].concat()),
@@ -15567,137 +18812,6 @@ index 0000000..01280b0
 +        }
 +    }
 +    Some(nodes)
-+}
-diff --git a/examples/arc_fuzz.rs b/examples/arc_fuzz.rs
-new file mode 100644
-index 0000000..5838ace
---- /dev/null
-+++ b/examples/arc_fuzz.rs
-@@ -0,0 +1,30 @@
-+// Damaged copies of real archives: no panic, no hang, bounded memory.
-+fn main() {
-+    let files: Vec<(String, Vec<u8>)> = std::env::args().skip(1).map(|p| (p.clone(), std::fs::read(&p).unwrap())).collect();
-+    let rounds: u64 = std::env::var("ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(3000);
-+    let mut seed = 0x9e3779b97f4a7c15u64;
-+    let mut rnd = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
-+    let mut bad = 0;
-+    for (name, orig) in &files {
-+        let mut slowest = 0;
-+        for i in 0..rounds {
-+            let mut d = orig.clone();
-+            let span = if i % 2 == 0 { d.len() } else { d.len().min(600) };
-+            for _ in 0..1 + rnd() % 8 {
-+                let at = if i % 3 == 0 { d.len() - 1 - (rnd() as usize % span.min(d.len())) } else { rnd() as usize % span };
-+                d[at] = match rnd() % 3 { 0 => 0xff, 1 => 0, _ => rnd() as u8 };
-+            }
-+            if i % 11 == 0 { d.truncate(rnd() as usize % d.len()); }
-+            let t = std::time::Instant::now();
-+            if std::panic::catch_unwind(|| { rawfscore::arc::list(name, &mut &d[..]); }).is_err() {
-+                bad += 1;
-+                std::fs::write(format!("/tmp/rfs/arc/crash-{bad}"), &d).unwrap();
-+                eprintln!("PANIC {name} round {i}");
-+                if bad > 10 { return; }
-+            }
-+            slowest = slowest.max(t.elapsed().as_millis());
-+        }
-+        println!("{name}: slowest {slowest} ms");
-+    }
-+    println!("panics: {bad}");
-+}
-diff --git a/examples/arc_list.rs b/examples/arc_list.rs
-new file mode 100644
-index 0000000..b20caa4
---- /dev/null
-+++ b/examples/arc_list.rs
-@@ -0,0 +1,29 @@
-+fn main() {
-+    for p in std::env::args().skip(1) {
-+        let d = std::fs::read(&p).unwrap();
-+        let dmg = p.ends_with(".dmg").then(|| rawfscore::arc::list_dmg(Box::new(Owned(d.clone())))).flatten();
-+        match dmg.or_else(|| rawfscore::arc::list(&p, &mut &d[..])) {
-+            None => println!("{p}: not read"),
-+            Some(l) => {
-+                println!("{p}: {} items={} more={} locked={}", l.kind, l.items.len(), l.more, l.locked);
-+                let mut v: Vec<String> = l.items.iter().filter(|i| !i.dir).map(|i| format!("  {} {} {}", i.name, i.size, i.time)).collect();
-+                v.sort();
-+                for s in v.iter().take(8) { println!("{s}"); }
-+            }
-+        }
-+    }
-+}
-+
-+struct Owned(Vec<u8>);
-+
-+impl rawfscore::arc::Src for Owned {
-+    fn size(&self) -> u64 {
-+        self.0.len() as u64
-+    }
-+    fn read_at(&mut self, off: u64, buf: &mut [u8]) -> usize {
-+        let from = (off as usize).min(self.0.len());
-+        let n = buf.len().min(self.0.len() - from);
-+        buf[..n].copy_from_slice(&self.0[from..from + n]);
-+        n
-+    }
-+}
-diff --git a/examples/video_frame.rs b/examples/video_frame.rs
-new file mode 100644
-index 0000000..1a6e414
---- /dev/null
-+++ b/examples/video_frame.rs
-@@ -0,0 +1,17 @@
-+fn main() {
-+    for p in std::env::args().skip(1) {
-+        let d = std::fs::read(&p).unwrap();
-+        let t = std::time::Instant::now();
-+        match own::video::read(&mut &d[..]) {
-+            None => println!("{p}: not read"),
-+            Some(v) => {
-+                println!("{p}: {} {}x{} {:.2}s picture={} {} ms", v.codec, v.width, v.height, v.seconds, v.picture.is_some(), t.elapsed().as_millis());
-+                if let Some(i) = v.picture {
-+                    let mut out = format!("P6 {} {} 255\n", i.w, i.h).into_bytes();
-+                    for px in &i.px { out.extend(&px[..3]); }
-+                    std::fs::write(format!("{p}.ppm"), out).unwrap();
-+                }
-+            }
-+        }
-+    }
-+}
-diff --git a/examples/video_fuzz.rs b/examples/video_fuzz.rs
-new file mode 100644
-index 0000000..7d0ed2e
---- /dev/null
-+++ b/examples/video_fuzz.rs
-@@ -0,0 +1,31 @@
-+// Damages sample videos at random and reads them: nothing may panic.
-+fn main() {
-+    let rounds: u64 = std::env::var("ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
-+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
-+    let mut rnd = move |n: usize| {
-+        seed ^= seed << 13;
-+        seed ^= seed >> 7;
-+        seed ^= seed << 17;
-+        (seed % n.max(1) as u64) as usize
-+    };
-+    let (mut panics, mut slow) = (0, 0u128);
-+    for p in std::env::args().skip(1) {
-+        let d = std::fs::read(&p).unwrap();
-+        for r in 0..rounds {
-+            let mut m = d.clone();
-+            match r % 4 {
-+                0 => for _ in 0..1 + rnd(8) { let i = rnd(m.len()); m[i] ^= 1 << rnd(8); },
-+                1 => for _ in 0..1 + rnd(64) { let i = rnd(m.len()); m[i] = rnd(256) as u8; },
-+                2 => { let n = rnd(m.len()); m.truncate(n); }
-+                _ => { let i = rnd(m.len()); let n = rnd(4096).min(m.len() - i); for b in &mut m[i..i + n] { *b = 0xff; } }
-+            }
-+            let t = std::time::Instant::now();
-+            if std::panic::catch_unwind(|| { own::video::read(&mut &m[..]); }).is_err() {
-+                panics += 1;
-+                std::fs::write(format!("/tmp/rfs/crash-{panics}"), &m).unwrap();
-+            }
-+            slow = slow.max(t.elapsed().as_millis());
-+        }
-+    }
-+    println!("panics {panics}, slowest {slow} ms");
 +}
 diff --git a/lang/ar-SA.toml b/lang/ar-SA.toml
 index 7664d13..2486ebd 100644
