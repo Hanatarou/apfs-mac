@@ -1,5 +1,5 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 345befa..0504644 100644
+index 345befa..ef8812d 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -4,6 +4,43 @@ All notable changes to Raw FS Manager are listed here. The format follows
@@ -19,7 +19,7 @@ index 345befa..0504644 100644
 +  (DMG, HFS+ or APFS).
 +- The preview shows one picture of a video, with its codec, size and length:
 +  MP4/MOV, MKV/WebM, AVI, MPEG program and transport streams (.mpg, .vob,
-+  .ts, .m2ts) with H.264 (8 bit 4:2:0, not interlaced), H.265, VP8, VP9, AV1,
++  .ts, .m2ts) with H.264 (8 and 10 bit, 4:2:0, progressive or interlaced), H.265, VP8, VP9, AV1,
 +  ProRes, MPEG-4 Part 2 (DivX, Xvid), MPEG-1 and MPEG-2.
 +- The preview shows the text of documents: DOCX, XLSX, PPTX, ODT, ODS, ODP,
 +  RTF, DOC, XLS, PPT and PDF. Layout, pictures and fonts are not shown.
@@ -101,7 +101,7 @@ index f7b8a40..dc5e4be 100644
  # without the whole-program linking, which costs minutes and finds nothing.
  # `cargo test --profile ci`.
 diff --git a/README.md b/README.md
-index 17645aa..bb9742b 100644
+index 17645aa..6b45979 100644
 --- a/README.md
 +++ b/README.md
 @@ -47,7 +47,7 @@ Reading and writing were tested and retested on every one of these file systems,
@@ -130,7 +130,7 @@ index 17645aa..bb9742b 100644
 -- 👀 Preview as text or hex (F3), log window (F4), light and dark themes.
 -- 📦 Portable: the log, the settings and the language files live next to the program. The settings file keeps the language, the theme, which panels are open and where the window was; write mode and reading a dirty volume always start off.
 +- 👀 Preview as text, hex, picture, one frame of a video or the list inside a compressed file or Mac disk image (F3), also for a deleted file in the recovery window; log window (F4), light and dark themes.
-+- 🎞️ Videos (MP4/MOV, MKV/WebM, AVI, MPEG) show one frame: H.264 (8 bit 4:2:0, not interlaced), H.265, VP8, VP9, AV1, ProRes, MPEG-4 Part 2, MPEG-1/2. Compressed files (ZIP, TAR, 7z, RAR, deb, rpm, pkg, SquashFS, AppImage, DMG) show their list. Documents (DOCX, XLSX, PPTX, ODF, RTF, DOC, XLS, PPT, PDF) show their text.
++- 🎞️ Videos (MP4/MOV, MKV/WebM, AVI, MPEG) show one frame: H.264 (8 and 10 bit, 4:2:0, progressive or interlaced), H.265, VP8, VP9, AV1, ProRes, MPEG-4 Part 2, MPEG-1/2. Compressed files (ZIP, TAR, 7z, RAR, deb, rpm, pkg, SquashFS, AppImage, DMG) show their list. Documents (DOCX, XLSX, PPTX, ODF, RTF, DOC, XLS, PPT, PDF) show their text.
 +- 🖼️ Pictures (PNG, JPEG, GIF, BMP, ICO, ICNS, TIFF, WebP, HEIC, SVG, TGA, QOI, PNM, farbfeld, XPM, XBM), videos and compressed files are read in a second process confined to a Windows AppContainer: no network, no access to your files, limited memory and time.
 +- 📦 Portable: the log, the settings and the language files live next to the program. The settings file keeps the language, the theme, which panels are open and where the window was; write mode always starts off.
  - 🌍 26 languages (Arabic, Hebrew and Persian mirror the whole interface).
@@ -800,7 +800,7 @@ HcmV?d00001
 
 diff --git a/crates/own/codecs/src/av1/copy.rs b/crates/own/codecs/src/av1/copy.rs
 new file mode 100644
-index 0000000..5572ccc
+index 0000000..5f3576e
 --- /dev/null
 +++ b/crates/own/codecs/src/av1/copy.rs
 @@ -0,0 +1,280 @@
@@ -911,7 +911,7 @@ index 0000000..5572ccc
 +        }
 +        for n in 2..=3usize {
 +            if n > rows && n <= max_rows {
-+                let y = (by & !31) + (((by & 31) + 1).saturating_sub(2 * n) | 1);
++                let y = (by + 1).saturating_sub(2 * n) | 1;
 +                rows += s.scan(self, (bx | 1, y), true, bw4, w4, 1 + max_rows - n, if bw4 >= 16 { 4 } else { 2 });
 +            }
 +            if n > cols && n <= max_cols {
@@ -962,11 +962,11 @@ index 0000000..5572ccc
 +        // Kept inside the tile, above or left of the superblock being decoded.
 +        let mut left = self.start.0 as i32 * 4;
 +        let mut top = self.start.1 as i32 * 4;
-+        if chroma && self.seq.sub == 1 {
-+            if bw4 < 2 {
++        if chroma {
++            if bw4 < 2 && self.seq.ssx == 1 {
 +                left += 4;
 +            }
-+            if bh4 < 2 {
++            if bh4 < 2 && self.seq.ssy == 1 {
 +                top += 4;
 +            }
 +        }
@@ -1002,16 +1002,16 @@ index 0000000..5572ccc
 +
 +    /// Copies a plane's block from `from` eighths of a luma sample away.
 +    pub(crate) fn copy(&mut self, p: usize, at: &At, (dx, dy): (i32, i32)) {
-+        let s = if p == 0 { 0 } else { self.seq.sub };
++        let (sx, sy) = if p == 0 { (0, 0) } else { (self.seq.ssx, self.seq.ssy) };
 +        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
-+        let (w, h) = ((((1 << lw) + s) >> s) * 4, (((1 << lh) + s) >> s) * 4);
-+        let (x, y) = ((at.x >> s) * 4, (at.y >> s) * 4);
++        let (w, h) = ((((1 << lw) + sx) >> sx) * 4, (((1 << lh) + sy) >> sy) * 4);
++        let (x, y) = ((at.x >> sx) * 4, (at.y >> sy) * 4);
 +        let plane = &mut self.planes[p];
 +        let stride = plane.w;
 +        // Chroma of an odd displacement lies between two samples.
 +        let (vx, vy) = (dx >> 3, dy >> 3);
-+        let (fx, fy) = ((vx & s as i32) as usize, (vy & s as i32) as usize);
-+        let (ox, oy) = ((x as i32 + (vx >> s)).max(0) as usize, (y as i32 + (vy >> s)).max(0) as usize);
++        let (fx, fy) = ((vx & sx as i32) as usize, (vy & sy as i32) as usize);
++        let (ox, oy) = ((x as i32 + (vx >> sx)).max(0) as usize, (y as i32 + (vy >> sy)).max(0) as usize);
 +        let mut out = vec![0u16; w * h];
 +        for (i, o) in out.iter_mut().enumerate() {
 +            let (cx, cy) = (ox + i % w, oy + i / w);
@@ -1086,17 +1086,17 @@ index 0000000..5572ccc
 +}
 diff --git a/crates/own/codecs/src/av1/mod.rs b/crates/own/codecs/src/av1/mod.rs
 new file mode 100644
-index 0000000..e2a0df7
+index 0000000..e0955b7
 --- /dev/null
 +++ b/crates/own/codecs/src/av1/mod.rs
-@@ -0,0 +1,559 @@
+@@ -0,0 +1,564 @@
 +//! AV1: the first key frame of a stream. The filters that run after a whole frame
 +//! is rebuilt (deblocking, CDEF, restoration, grain) are left out: nothing later
 +//! reads this picture, so they are read from the stream and not applied.
-+//! Quantiser matrices, which encoders leave off unless asked, are not applied either.
 +
 +mod copy;
 +mod pred;
++mod qm;
 +mod tile;
 +mod tx;
 +
@@ -1129,7 +1129,9 @@ index 0000000..e2a0df7
 +    restoration: bool,
 +    depth: usize,
 +    mono: bool,
-+    sub: usize,
++    /// How far chroma is halved across and down.
++    ssx: usize,
++    ssy: usize,
 +    matrix: u8,
 +    full_range: bool,
 +    separate_uv: bool,
@@ -1151,6 +1153,8 @@ index 0000000..e2a0df7
 +    q: i32,
 +    /// Luma DC, U DC, U AC, V DC, V AC.
 +    deltas: [i32; 5],
++    /// The level of the quantiser matrices of each plane, if any.
++    qm: Option<[u8; 3]>,
 +    seg: Option<Seg>,
 +    delta_q: Option<u32>,
 +    delta_lf: Option<bool>,
@@ -1282,21 +1286,25 @@ index 0000000..e2a0df7
 +        transfer = b.get(8);
 +        s.matrix = b.get(8) as u8;
 +    }
-+    s.sub = 1;
++    (s.ssx, s.ssy) = (1, 1);
 +    if s.mono {
 +        s.full_range = flag(&mut b);
 +    } else if primaries == 1 && transfer == 13 && s.matrix == 0 {
 +        s.full_range = true;
-+        s.sub = 0;
++        (s.ssx, s.ssy) = (0, 0);
 +    } else {
 +        s.full_range = flag(&mut b);
 +        if profile == 1 {
-+            s.sub = 0;
++            (s.ssx, s.ssy) = (0, 0);
 +        } else if profile == 2 {
-+            // 4:2:2 and 12 bits are left to professional players.
-+            return None;
++            // 4:2:2, unless twelve bits say otherwise.
++            (s.ssx, s.ssy) = (1, 0);
++            if s.depth == 12 {
++                s.ssx = b.get(1) as usize;
++                s.ssy = if s.ssx == 1 { b.get(1) as usize } else { 0 };
++            }
 +        }
-+        if s.sub == 1 {
++        if s.ssx & s.ssy == 1 {
 +            b.get(2);
 +        }
 +    }
@@ -1304,7 +1312,7 @@ index 0000000..e2a0df7
 +        s.separate_uv = flag(&mut b);
 +    }
 +    s.grain = flag(&mut b);
-+    (s.depth <= 10 && s.matrix != 0).then_some(s)
++    (s.matrix != 0).then_some(s)
 +}
 +
 +/// The header of a shown key frame; anything else is `None`.
@@ -1367,12 +1375,9 @@ index 0000000..e2a0df7
 +            h.deltas[4] = delta(b);
 +        }
 +    }
-+    // The quantiser matrices are not applied: the picture is read the same without.
 +    if flag(b) {
-+        b.get(8);
-+        if s.separate_uv {
-+            b.get(4);
-+        }
++        let (y, u) = (b.get(4) as u8, b.get(4) as u8);
++        h.qm = Some([y, u, if s.separate_uv { b.get(4) as u8 } else { u }]);
 +    }
 +    if flag(b) {
 +        let mut seg = Seg::default();
@@ -1436,7 +1441,7 @@ index 0000000..e2a0df7
 +                } else if shift != 0 {
 +                    shift += b.get(1);
 +                }
-+                let chroma = if s.sub == 1 && (h.lr[1].0 | h.lr[2].0) != 0 { b.get(1) } else { 0 };
++                let chroma = if s.ssx & s.ssy == 1 && (h.lr[1].0 | h.lr[2].0) != 0 { b.get(1) } else { 0 };
 +                (h.lr[0].1, h.lr[1].1, h.lr[2].1) = (6 + shift, 6 + shift - chroma, 6 + shift - chroma);
 +            }
 +        }
@@ -1459,7 +1464,7 @@ index 0000000..e2a0df7
 +    }
 +    let from_luma = !s.mono && flag(b);
 +    let mut points = [0; 2];
-+    if !(s.mono || from_luma || (s.sub == 1 && luma == 0)) {
++    if !(s.mono || from_luma || (s.ssx & s.ssy == 1 && luma == 0)) {
 +        for n in &mut points {
 +            *n = b.get(4);
 +            for _ in 0..*n {
@@ -1635,13 +1640,13 @@ index 0000000..e2a0df7
 +}
 +
 +fn paint(planes: &[Plane; 3], s: &Seq, width: usize, height: usize) -> Option<Img> {
-+    let sub = if s.sub == 1 { 2 } else { 1 };
++    let (sx, sy) = (1usize << s.ssx, 1usize << s.ssy);
 +    let y = Yuv {
 +        planes,
 +        width: planes[0].w,
 +        height: planes[0].h,
-+        crop: [0, (planes[0].w - width) / sub, 0, (planes[0].h - height) / sub],
-+        chroma: if s.mono { 0 } else if s.sub == 1 { 1 } else { 3 },
++        crop: [0, (planes[0].w - width) / sx, 0, (planes[0].h - height) / sy],
++        chroma: if s.mono { 0 } else if s.ssy == 1 { 1 } else if s.ssx == 1 { 2 } else { 3 },
 +        depth_y: s.depth,
 +        depth_c: s.depth,
 +        matrix: s.matrix,
@@ -1651,20 +1656,21 @@ index 0000000..e2a0df7
 +}
 diff --git a/crates/own/codecs/src/av1/pred.rs b/crates/own/codecs/src/av1/pred.rs
 new file mode 100644
-index 0000000..467db54
+index 0000000..22c4481
 --- /dev/null
 +++ b/crates/own/codecs/src/av1/pred.rs
-@@ -0,0 +1,338 @@
+@@ -0,0 +1,339 @@
 +//! Intra prediction: the edge samples around a block and what is made of them.
 +
 +const TABS: &[u8] = include_bytes!("tabs.bin");
 +const SMOOTH: usize = 2048;
 +const SLOPES: usize = 2176;
 +const TAPS: usize = 2264;
++const DEEP: usize = 2584;
 +
 +/// The DC and AC steps of a quantiser index.
 +pub fn steps(depth: usize, q: usize) -> (u32, u32) {
-+    let at = (depth > 8) as usize * 1024 + q * 4;
++    let at = [0, 1024, DEEP][(depth - 8) / 2] + q * 4;
 +    let v = |k: usize| u32::from(u16::from_le_bytes([TABS[k], TABS[k + 1]]));
 +    (v(at), v(at + 2))
 +}
@@ -1993,60 +1999,340 @@ index 0000000..467db54
 +        }
 +    }
 +}
+diff --git a/crates/own/codecs/src/av1/qm.bin b/crates/own/codecs/src/av1/qm.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..65b0bd2c05f8dce781d06c64343f39431927b294
+GIT binary patch
+literal 9591
+zcmV--C5YO1+U<P}liNCSEgAqRjqP>nre0E&t)ynE^8bHc)*eYjzy1QyASsDs&+gls
+zdh)&Yj7X6n`s?)R2K0t8v=<;C{T*VEf9Tf`=s4J~koY7%Cr%jn574`GGRXV#K|XG8
+z%yb46xeEQ6<dk}&koqrjM$#YA4hNXs>H5|S(yg)oPIrf}c|k;wA)sAZhBN^Wmww;@
+z!4eYOGL$5T3%!XkULh|_iuA6Ir9dbVt|?toy3)h&`@lnh62mQr%c)#X<?<4iob_Hb
+z1AJ&&aJt0&;{|S0lF7gl5#y3@nXW0^&Oc9Zo%w2fn@9&kyya`g<@9sD&ha{Bo=koO
+z{?skeZ_E7Se2pQd>zqXf5SGYKly1{yzDzf|?iBJxj`D~3ll<qF`1#^8y`M|IoU+Ok
+z`L-opr|Wb%y`O)){CN4FZ@2vZ@}>$vvYuj`rj+M%ggNmmr%X>8<?g7{N&lhzi>4T8
+z(hi^p^r%Wy#1VO3`35F!(Jd?`*qKoT96`@kDbnwxgasGGa^`!{i~+wDpz6!AECEP(
+z@kIwkpJdh4v4rJ{F_UC&Wtp+*l@3)0Hl@q$mgxy+J&Jl+R(g7-G%Y`2n#=Wi{Vs}+
+zrdWIvpr3D-dA`0c^E{o=#*C_?fe#~ofxqGD^!|QPso!E;N-l+mc}*`%3d{NY{v)4G
+zqGPd;wvn<dOD?Rk@l=3h^%8#mNHT0B$<in1TZjwm50YRYU&EId)!j&!CcV6zE-Zak
+zAe>`?`Fc$@t#pBWo!(FH^ZV&S8gzs5C6sV}CjTIk;W;Qg5A?UHf=(xfj4a=nBEKPy
+zpicOL3q95!eEvdjlQqQ{RRraFBY^^6>|4_;nS3#ENMsXNk~p34?|NIPC$MUSaLuRN
+zh3<_w)3al|u+VABXcoy-Pxz&juc`3hW)=Gt3Mo`b7cxk;g`B1oZ}XI2*@>O<%ls{!
+zr}=dH%MJ1z`Drm+uOa;Rt=urhIg|S+>2K)|Sgvq^YhJ!i|B}Aqo2VZ9M0v6VJkkjZ
+z`;&~KIw2Q(KzR%~Q{59kD@{WHwc!w|>qRvkta>GG*G$enX4eY#SM`jhsema|#Z>=n
+zE*HBy6?ImTfpgV79u#Rp9hC$Hv}@7NC9qjXwF&m8q`ox&EC~)4P)8zu2lzlp^ou^B
+zXbJgEHUj!P2R@)zC!=TWXM<o58R|!hjD{UFsW-d8R1fjHC<oImiua@|V`>)+;=a`*
+z@@FX)WH3?KWEOUrk*^!+zR^!4eKsxXq4?75eWP8K4#uJvr&H(}nFd7{f8*!OWJj!Z
+zksMT_!6axe7Arjm*=x}u>QuMspGAQdwKA+4Ad(VUkZRFvtFoCl6bDu8#F>9AQT?E~
+zXpNj|xe`%X1<8403{|W=AU;V#zK)E7kK9E37sX39*J9xSY<i$N)&xtTxl54D8R}v4
+zxG|O+%><T(?6D3(l~PY2(~4!Gn{X^PClb7-=5Pyq$^xR53x#dgBKd60>@#zsgFM+1
+z?ohQ4O^fLak{>DD4b%!n;HnsU7g7OwJEv&AjrD=0Z?i~0vURhYmCsA)XPsI^<rbb6
+zwz#MApCW^hD}^r!fhLns15@})(}1_6!axhLGNVO2F#D7u)||oO9lcAJ6A)LzR6ihL
+zL8li)JnD2bUe<^PhN()VN0XTn?Tk0ZFcfR#;xyuk;)!~vq=H{mj64Z4KO8{F=R|mg
+ze4=x5qz9$vkN<k5IiF?tfk*kBG>xv9W2V6Z;Vcp=$(BrL%BMJmH;+%%8HMT*S)M`u
+z)niGOF_?o>O$LLij7=eh1~Ub$VppjNy*DJd+NaG<4ntVaT`5(u!#sRMJ~d&p<u>x%
+zl^LsZ0Y#!XDmm#1x|14OPNLIn_Z+(zqTa&15H_@nswcfoc%AX`LO3F+iPAX9P;P`f
+zCc?BoU+5H@5Vr8h2WA2&ghEepsNvJXZt^nGmEPyuOjl@VT~Q`Uu1r4(pOVCHQ#O;4
+zAqqYvd_lm2OeQwitJfu0%jUvhmB0$7%PE;FQCGWU!o~CD^yB5{neZv$6~!kE9SE~U
+zHmrGKXkstJr>w1}*cDh}_2SKUs*A)1_A2DV02cMSG>eH5b5TRe`jLuzqkvd)sb~HW
+z$3q4If*$307xiWUF3+jxQxSP4z{mJBc*NY?e2$mf!jJh)A1HMEBPTBJFinI{mou)_
+zND=Tf-QLSI3%+e&L+64Y^$b7CdA__~&gxslv`QqyPYankndHmK<I}*&OfDjN`uvGb
+zWqkVMr>Yu(F2<+R!uWLI2t1KXsrZ!TE5V!9qTy4r<LPos>S78<(5qn6_tTY<9>S-b
+z|IN?jZy|)|Xp#H_8$i{-A-+1YR{)o{@H4ag%2$=2X1hJXya_O)So*JeK@nPH@EIlc
+z0^?J9s_?z#Lp?#@{9?Xc82^>8982Pj{;-YGrDz5zZzFt4lS*iRX6K1;74t?;(8v>~
+zLeM)=4wt7_8QEz%y__i9m}kPL@WN_Fx_7w-_^)N5xlQbE0rTJD{|Ou<udK28FY$}w
+zQw_q3PgR{|$O#n%ofmmV=s8;G5xxSYp2ZoW1edSzi3&B)QomSXKnP8-n+KH1Y~ZEl
+zRw;C=HEoVPH><cfboYqRJZ&5tadn|!q(B%c4^bG92yZ@;@o60+3J9gQlla>PH8tLW
+zguJ-0hYTe*0Im2Gqv2DAnHs0i@Tnq9&fa2$p!V=Z@_MEVSTuUjAg16`MVN|D>(Pp^
+zihxjw!1Vcg*rX>eSKTh5Q!?Ku_!KBNPA8OXivddHe@1*t5CnoEBLk>a5LvSl0h6jl
+z1~CnzCe0CQQe(nUZh(LL!b$yN(52a;{)~tf9J2XE^HzL;!tlh>Lj$0qfKW3O==fAU
+zszFQ3UJaj$AE;hjN38iR*^J`TjBWm$M`aL12U8+9)Est&P~v9biYb#n&n@S&%dq?8
+z2_t+;EI<~#M(;@wtd>Q_pga`gQ-z-_aPhV}5C-e?Lu$#3Y7;Alox;`=B^gIkN2Zc8
+z=QbR2i=L65$)6rk_=c;6ROd`(Xn!FfS#Ci-5Hz1K$RpGMKa<FlFU1bSvd>c8?@2X5
+zPGNsyA`K#6$>%Lbs|r^cCYt`hIq#&;#t23yS%NWH&?E*T9)shb;Zx>K6rXYeLs5kA
+z=|t3I<lw>ZT<|H)JdgcG=YHd$PPY?AgLs8Ar$%%+o~skgWs6U%l32ptG=_zWCf=YZ
+zNRUIs?x8eEx3HYO`vY*kjIQnAssxPO*nmo))}gfbW`}TX8nY)|Q88)^q38LP%Y8vy
+z<5O|s5W>LITDlc>UKEb16_|tMs|$OqNg}893|;dQ@-@bHLaqihMYQBAu}s8)GCn10
+zHR^Choe8{7mmHS)=S&o?;Zu=##is;aPdCoI1oNs7lAKTYQ=)I!{)jP}Q+sZ9kBm<#
+zP77ChBK~wrmE;gl${ZT~nSU}q{mO`?;uF#+ppcz2QAP1AV1<<^2|neKJAhg}2v({^
+zKq{&^^_1V@c2F<UaAfBjQ8HWRUr4Kxi+&2Y3o`+!D^VB{i$yRM5&LQ=p}9-*_Bm2k
+zxs;bWX5&8FSyv+4=ry6!!)gd}$2phV?Ru&zV2@<@h!E2CQpgm)TRPhOX*AvcfhRiU
+z5*;M5oJp0D(Cg1U&nJyOoRL5zV7bi9#uI`it$4xrcO#y~pWY^7AvBZ{K4t#&d`_Yj
+z%nj0;j88eT6G$yH8QFBbsd{vL`abhXe5G;@4xiqWf5ZHew@borPE|u!mhm%j(&TH(
+zq4-qzWeFisrl!e9@G0X@r4h`Z@?S#BPym+`{;l55qLsP&KomA5p@=V4;TQ%<#bOCG
+zf3SR^d7%@g!1EJsOjpq`$aokNk)aX<C)3J`PxEv-O)nF@&U7}_B!q<ugirr^W6vIm
+zZYB4ae!zd|b5T+|5!Y4mslq>Tp%q07jj9A{(wIT%bukoSQ4wKOYUpSJMh~iox}IW%
+zt45cGxMrQ8V>iRKj)AR2e+-o+#Q@FDn!@+!P`Ov|<bWSxrD1hwfNNhGs_zT~ByK5R
+z&k+TmN;yDldFoFq0A2H^!T3>OM}_T-dJG$qKp|v>KV|MWLvxAZ)5YP+b%DLF$EU?e
+z(x9Jj^lHm41h;D8iZXxpuw+j}Do{2v89-s8GO21SJ{7<~#UV}C&0{u%YWFXSK^p;D
+zQw0_T7#OW5IF60^x564)3ApB{wFKr;aV-Q{J}-xDfQ@ca?L?ylq?%ELBrIT@ZgYlg
+zeu_^cI_U$}vKW1e@F|^>9DEH*;A-KP`BR#>IW#6cbcZS#t?{QlNPr9YM5Yl(OGb^3
+ziswj3K7hm{B{(8smjR!0(ywGO8%Jc^1Xgd7l!jS>D(fgPw^X|ljmS5pgknRm>6!ea
+z_&6e@Z=r_N!B)OAS}P?gSTV<kp-}_S3fU>t1j9HzIWTn(OgF<?QIrTnfJOMz22d>~
+zit{i4n{EC`uQ}F8zR&ZAlTLV4p)TT21*A(BprVh$pHd8A?ubx2{r<;tql}+DHI0B+
+zi5JGF6j-v{_Zq(PLoKLWGfmnGpEmbV5uku!tf<n2AFIphm3h<I;8ZaoRHg$|TG$x_
+zs2QnQn$%sjIHM{agY%1_`9!lO8{pJ@Fgk+HCHD2*d4!>6D#_Ij8ZWGk31M`#eMtVY
+zjmzjA4i&hX7s#y))(+Lv)pBY*YN0?G%Je=hnam(owpSPc!5E593A4-zd%h2ns}qBI
+zV^2#0o}*1`(dvHI`Y&BX_)~_jTK-pG$|z-G-jq31Myqc&vrN!)ErMwIDb5s*1N}sQ
+zu(oh?+O#P+b|S_y3v@2A1)j=Tc32uh>k&vAxg{Iy^+^S&Tup8|11_#x^@43e>+6M0
+zERI#L!0Gyuj3B6)bd{Z8KEkJS!_&dln<UC+yxwjvjSpxw7>zQBS0Yh!@_ObgtyE~3
+zub1ohK4BF~Xre@%-p@48sjH*=S1|$A_upr%^(d)%QochPp^YDePhU<^X<L*KP1Jan
+zq=`O2nMq)Ls)8@VoO5pn<tI0y5y`=vNEhcL@&_~Q+S`FvAL3`qXbl3%vWgnukc*V1
+zycFe#Vi05*hUmrkQoA#(QAAUI3z}TR!*8z2X}u&m|C$}+AJ`J6swQH&f-X|Qv!WEr
+z_tTXFiDZC`SkK(;l9S-mz{qqypE41uG?8g8!5SIhucSl7DiDFnPVi^^E2sOcmo!6(
+z(%`pRVu#e>oz<6Xfj(7xnFXH~B_wKys8H3a3_Yj!<)w(8AjPrKN$YaKeE_PScRsZ;
+z01a?Js2&d0M5=;f`>$eRDKVi_@}|kHtmelPD-L$b92}etwYb%;)K#LJ0O}MvzuW?W
+zb2}D9K+|%83V;<wTJ5}oTIn=mo(wwYU{zYiuKYly;!^=MMvr#>wDc=OXHXTL5<aCW
+zv)~g-j>(G9QZBZQ2$d4k6q!w<)|0R$`a!y0lmIjX!@=oswGcux!m1-^6GQ)>IkO`0
+ztG9vfZIxETWDuu%RDW&5r&{}^+8ux@UcC+DQ|P@9MoTs6D?WAZ5_;L1PfncKW%R^<
+zFg{Lun1pdyYgtSD1)r9=C&1v;kpJWQeuR<b_mP_@kVQyz@d(y}$HV|v9JQ|`o8@ls
+zX^`4RTCg%&Dt9_T@M)3UhcVDI`9l=oUkHs?fLgtmJnJ{10dCOQv*!N<pHfLEaBm2q
+z!3+Z-V>O%59BQRwGy~AuBTl`YEj08G)rS!O+UGY^8P{e#J}Fz@i!?_RY4<6TlO!%b
+z0P&|3I}*3!ReV~ml66{@>`V_%{x(fKB?QvHO68x~XXY=~_%!&S4=p!$4#nVMZ0eMH
+zMvR>_(MC{T`$-Lqh>FK{1c&-mFBG;~M9sTmGu!5qGOP*B=7{Tqs6x%%owjVh(i)rB
+zG&Ep&IJ;`is_1&gvGu@g*cjR&gLExiyDY7B7{D-h9cT0NSj$JSN>dRSO5Tv0K1ytj
+z5>ngh^(czIT#qtBhpQA(`=kh;P}?eVs03&lK9x+5+D52CGKCXGU#e&3hEIh+wU*vc
+zb2!gC+7NwBQDa=4`v6YyvB}y6yXYczHCW2mvG!l3s+`!}PgEYh=_`!kuKPo@2G_B-
+zgA(0SGuGNj+lg3iV2wRVvaz~LP?7js?YMO<teRv3bF^2uD|7xl)sr25?V#SqP%iJ$
+zgZ5f&v-2=gO}din(35&5*BJvX(vYeCR`UGJoy*L=v*Rr%?Uy<r|5}GshsxfmmGWcl
+zj}$J>=P<&!mQy1~lO*&3Twf%4;;(28#7ZW{Vg6fvA03YfeSRqxf4?(-pri=lQ!T{?
+zYZ_B1k$8THKaI?v3W1uLLY;{aC-j(RN%sW;{K37_T#t&{jrX66w5A3r+>rrxd}@__
+z<yyLD585*ptiW#`?Yt-x-PNhnK@EwAmd#gi+1gm3`6BFS&9RbLEAl<_>cG$S?zdZ`
+z=PL$>hqYg-7e;Dxc}1}e$*O%?4<evH<_O_1JXvTcw8Fjsy@8-Z6@(TKz<R*iZ9CVC
+z{ouAAp$C#3l&PQe=oJi|)(*tpo~p|%lwj4ifAYzc+7!Vj5}e^=jZJJ=p&}H?yR;eV
+z)>;faLWOD{=nbXCAzs!I)e@KByl5-(r0QQoXPC@3<o$CIJb)d#IKX1~v<nOdF-Z@4
+z1O5RTZ_wgE434Bn%SWL~EC@EiM%bfo5fOlt;#4cz4Tr?uxy89+H<X558uvx4-PF*y
+zHC!3}g@PuQ#Vb^3Sy)xKlv0b{uKmN37lcyV#L+Sn>p_(k5@x^RGx;0o$pm`M=3CDq
+z59qAmSi4Lsp;IXv&gU1dt#h9Rw?aji$Lc?>|H3+m0b1zd`hE-HEoSyif>Y?)QGz`~
+z=zYY}$=hb98owEju&A%JRw?Ju0O}vyWv2jD>Tj7_2ZE;ie4TGns8Y6x-`c^aJ;BA5
+zi;Arn;NR@sw`q*_!Fjv&T_$XtS=>58!KdwBxO+lnT{TShqW$iPQ&<zI;T}@pMput!
+zpIq5Ku)g}^J7~*6z_3{a_T)}7uMOgEK=1Qcu3dqxgg4&1;uBHk#I1YuKOq!)#xwt3
+z@oB(NdTKoM?mv71Htz!NQze8WpO*S@G0ZouX!1k%KiB)k-tr${H4BfV)}Pm*&yf>;
+z^lJQH*R6Vua72jT{cMA)-qxna=g;r>-PJYd^}F(aCf{fBdnTV}^Z#sqpUt1*(;xtK
+zo=(&^!EG}JP?eu0Hp&1hedMo2m{kGfX~3u52iDsp2xHzm>BN*l@C;SOb+7$EgM_f-
+zA{<=x?fiG05$vjJ^!(Z*uNT7(l7&YO3tjCCp4i%0glHdm;ugcohrmHcydetkm?`>+
+z7$?Ks^G!*tEH;Fui-J%%K@+Y<byEOp1tHEyKY7hnr(}UmuR|U6r(cVF@}}kCX0?Z>
+zp*3(p&=PZv=LbiStk!I2#)byqSXi63_lbV(!PEKkKCCMmJW=Vj*4>2{zbpS|@_i=1
+zXYzSA|Ig<4+5EjyNiC<O0F^u><@d`i7=s$Pe}MaL!2l}YSM3|)<U$H;Z+M49>}3QP
+z5>0(G8j6Q|PB6COl%d=>&;sZSuR&J4`exOjO<FaZ0N-r@y+gkFB-o_jTYTE-*cv@z
+zt+`hs$`Z@kT-%b=&?yM$`C_ZYx|IfgCMxCXiVK}>=v+l#gznk`RwWI`BDXRH1}~r5
+z!>#~qg+W@y{kgrpwew{O5(Qnct;`xEIbiIg?(N#(*GRc|32pq1@55f^ht^9|t!OOZ
+z)Rnq!0qvl8vDfBX`7u`Z1ggq8PQ?@#+Rg#cNj7vDPfa*0^VT>YSA%q<u%FhK?n7E5
+zb?b&b5cOVKg~#ijHjzYWbzZGO!7<pMS1`RT*D({CTXTc2wRRf#sQe++g=D4(woa}t
+z?XkbHw|?lrnZGVJui3eQN)MflkC*BafTwk2x?fyVYhUu)`!Jr(-`A1pZ|z6*zgNTN
+z+=|TYz`V{pO6P#|0OA+^K|1}lT>o#nj8^J)ygu*EmC?24BabnxsgKZUO&dxMbusmz
+zBC|2mMVS`trBKHoLhu|=rFL-eAdP}+_0@<g1{J&mb*<5NU>SyC1A#h?Yf9DtAZ#-6
+zN_5q77WOKfAjYwup-t$BBOTS%S;gLl*qUgg?+L)&fHm|KK=;>abklu`ARP3kq8yy+
+zO|`fXgD#cP1~c94AqbHv#?h8ou9JyIr}vs+Tc8z$ce3`=Zu+tB6VZIAuW3zcndq_}
+z@U0ut>n6KT^dQ_h)3VbA=hOyk%PSOHmDF9~S`Lnh?=?<MRoc=qXY6<|pU<rqcifW#
+zz?TG|cjq}H;2&EV7kn2&_o%VO7W6HG4FMdIzX8-zz;&OhBb=L2Re(A&L0^j$b|`0#
+zp{=H99<KG*SqHH;yQ(=TDQ)xHR@T`1spi0+&EMn~p1A!&sxlBh<pRI9zmiw|%8g#7
+zR$h7KFTDi0s^rhg14z0bYQDb@QDJSmuqlbGOccN^5XJ6?0;oT%A!UcNjlERc&};Qz
+z&^E7H*(@Y<bz*p+u*tVYp<7|)OktZ7<G}ibjOz{^eCDL`u*4^f>$9F`<*i}YJJRgx
+zYO75Tp4;o>>+U-;e{*yQXw5*X5lJA5@n^1n5C)4H_ycr{g>gr<pcQwW6ahW0wPFGe
+z@BztIzy@3XJ+8p$-E@tr?hS0%{o$Zz;Pa^oTX`FNx6@8o-hG{dC+9JMU&<vN3h49&
+z{Nn0?FMz#l9s2d1=CrMfj_Ai>`O74g;1<9&w+QZreFF#WuX-k*j3ep>r`kv6|D~<V
+z^V>A^uBmTBCWVgC*CwM^sKq7Pynt3s)itfw;#a<Lc^~rxR*(8_>%**NI=<ns5VR7A
+zmJGFp*NPlt2(Z>S-2oxgE{MJfTSz@Rfh@Li53-T0i=``XgCo<h=3vL7(Y-Dt*eu^i
+z*b5`z?&oSX*a?T`%kPhCg^OWG>pgYSLC(rL{KBnOqeQ(XdRL0hLmlK#Yo5?Pj;$WS
+z1RAM&rq!EmdoTehQTvF^3Th1(N8Y0MNoe|l!A)6<o3?1b$-VxYyBlo@Wxzcba=+eE
+zq;sZLqG5#ZSQpQadWLI#0>7@gd$v{`u2u-EB@EBzA2tsY{Yb#~HunYq*U{1wrEP=~
+zezB%~Z6B@iai06rC-OH2gyH8BIzrWHouMTReJelgq~#I$c#Dp!F+ZFCzQB96B-l=w
+zy5S7-6YT=8ve}?4I~GVji}NE2)mB!2qjEnjh9EjX?>u3Pi$bWrbvJrXU)MRN6ELiI
+zXYyO7MC_Kj>kC`sN%K|hdV4#Y`Xsn!)gzgN`yaFjv8w$H%ek=oaZl}f_EI-A3t^`@
+z6`b$GVNSqzX5--SGQw~v9Cj?~=-f?f-LeSqj=+R^y^la2G0a<hV!bhu_r~Kb+cI~Q
+zdwdFGC3Um=7Y-|PS8ZRu!)?vGcK-tI(!)AX>>TwfR&`)foAx~an$UIg`ZaIE@(-Vt
+zjOEbSx$3q%W#<ea%-(}IUJf2L9PihQ{C+`Ac=NF7!I~R?4nSwz&zS0kj>{if#2XrJ
+zacEJ2>fUhR+Ip7VF@?%U_804&X0@HVb#b3tvocy>*X=_!1BTz8zgI($<Q--E0_hvI
+zMdPgQvljDXHmm;^)Bqt%acQnbeA?*-TkGOHCSYA{t9yj@O)Wh0sIx4yl-l+}JEosq
+zE4bqPv5vB*8NCkR9aTkZR=2{t?b0}QsX~Cw%BWr~+AA;l2ln|?+(*yBmyGb9YwJ~-
+z0in3o_^sX};IJQa?_lgX!gkfIPo<yW6DGG3n@`GqKL)5<(bjDVT*f!LwEA?VJ632Z
+zP~Dax;1<&5(AP7y%>XN*3K;qxJ&xxYtOI&AV#j~Kl)B+YaZ6`*zyt0Q;Cm~Mp*z-=
+z;R;pTl1O;o1h>9F!fJW8O<u$`3u5>Vju8&gfe)8WwzXPE<X=nb(x6{=X0$<P0JnvW
+ziO|U}_2t(c8aV{;rOF43-4TW)0^HJ(%8(fTgwL42S1H~rGG`w->+{ei($ZEd`%Ca<
+zV^KGa#$0!Ak&O<(<I_8fHlFoUI<N$zGuhLWTAzsMwemhR9`}>-R3h|ER)$?p?xwjd
+z&+IA$BMc06%gTF=O0ZYPXVq(-0T0)H91Q@jNZnS8!MdZ#*SN56-3{9<Tn}_<K@Z<8
+z4nfB!9ibRR;r*VHl$SSK!r+Jna1WvG_vjq(D~@5paRW48+$+bg58hWItdp$dD&Nvg
+z0C5{|(K%38W;oP8JB+gz=fRXS2W&Jywhhydvg0aWx2vyjA6ai?vFVjNB>!=v;=UhB
+z->Tua<d-TV-?lf6W5V}j{?FY{D}rqhR!@C4Kd;c12_z}lyLC-%|1&;pJ0q_5i+IB=
+zwK&wBaLkFeQjMYS_5oqo-)ZB~x*$_u^^3dyG>%CmFTJ&oSXB|)l2+Hi^eCfsxgofQ
+z09@6j;K4f3-Az<iDZ7gik2Ad88?6Zgzx~w{1`Lk6ld<2RKR@66%{;8;T4Y6FJDRp{
+zEb-}hT{t&3C9g1@+wt>Af2?m)LlbwOtlU-5cV_Qt+@0r#Vd?Rz0|HMKbX%37?Fel{
+zNaz}?ol6b}qZ+LG%KD}%D|p;I20RM!_vPD{VS(FS+wa>xBzx6kACW(J`J?Vxh4?x0
+zll{7F{!49yYAutxcJa~t*ZFPp2bxX8nn%1dKd(}}CV-mtyPjsvN|C>IfS0K<K1JC)
+zu(ooI`$as&rw3fXgB0UVqfa;nsC+@n$LEhUukX=v>o4HgWOnciSNF^TI^Skn$l~J(
+z`QR)1Em=0HLBe&%>+o;~`BT3ylKmfLM~=Sa9ajqq_Le7sr`A5@1$&A3W=OC?^RVuS
+z_`S*3Z|oQw3T?_aAr#!kke_h>G+e{6$Tpw}-SgsF@(?~({?J=I01u`II98nDV|tQt
+zHUB)G6c5ke+3#OlYv?UVMB`5_FeKd|#06p7{?}F;pj)3|>l5DgT-&`ipxBC!aDa@9
+zV_VhX5~%kJJ~fF$LV+Jr&+MBznn<%(1ccx7bS?456^*klet#f)dmN__wnV@-w}uZn
+z@wYljvR|g!5VL5#{cVeK*UNK<2h`pA53a^M;LmnCL;8+TvOarMGjtmUBK-FKr<&r{
+znh1>Up>29ze9sH~ZVcTnEL^pgR^I}9;S|D=rKrc{@1IHVd})O0^YvY8`IIiB126r)
+z6zunnFzy6)$e*toIl$J}00=&n^<h~{i){l|UeiUNcu_=Ms+G?ujnqX}j{)x=yDRHo
+zjii9Tcm=>m%S}JQ7GT)!9X4O%=QhP$Glcs+lpno$ZG3XyBk23D99023R3!SM$L~zT
+zu3T{Fm)hw-u2uxYhDtaJ4<8GDUxF~GH++u2S@l-*MND`<M_6|!guW69KFJx6P#VUy
+z7Fslk;cmMw_(Ti01xEM`kNsT!5bnqy!x8x&l+UoT2aeBu>Le2k8{_G2F8FNzUWbQ<
+zRbkk#|58Vs>(^oFs;cnzgmBzj)3#@!I>I<E9r}QUxN5t4wTQzqqP_cnK*M8Or0Uy6
+z;$~sySa}cOcX3r(UEgt_sTUbxeJuL*VmS5{{jSNZ7L~0o`sUVB$Et<0t*3lr&b}yi
+zy6soJ6Syvb;Bbz$g?xg)iamC@zPjGx9#>oVIUYdw@5a%9JFkN98RJX7Uw`~!X@uUd
+z-U~FV^}@-0JHVE+|NYld`NO!K<hZcofqb9ICvV9<N3|Z<@1|~K)%LdPIRYG*zgP3h
+zyvUThqFQ6Sen<AEzgE_J@m&`Ec9yqsFSzh`e8C5*GoL+@-K!s`jUO#${r#cBYCXe-
+z5*+$|cbg3Qvfi=br|o5n2TLYz_@ICVuw_N?&a~o()!@-Y!l#n3J8dVvczl<x-8547
+zC&s;;D&PkyRiFAiYt7kw&1D!5v><ap{(G@>Y)`*4D*OdY-F#E=2ya_>KU`LMGC!|t
+zTt4=LcpZ2B34MHTACWb}_D48gNLZDF)~i-G-C6i~kr(bZfc0-wX&pb~x_$`jbRQ5_
+zyXF0wi|^a)uZd-VVeimUA9weca$ml(Sxom4SM)a88`Sn@#ddKe_c8xKz{i_};nu?7
+zjv;{O>+tX4K)0I}25f7;?x?@pchXA@dizrxOmwAL0ssE)bf27R9wFnP9z){5zkN*p
+zqwH{Zv$PM_`{15@q+e<Er5S_f;qTASYv<`>)bCUtI$-nI8-%fUQVa0i^QZ91(DR?;
+z^^q~&iLv`{{|TP`*^}XYe7aJKyCmqt-Ua-~jQzPL^po@uo^{b3l;5F7xgB&~FL6lz
+zyNhi?_)UQE$qgXk@iszxt9V+zANH2$;*;CKhw<sJ5_P+li0~=hLx({LZde)cjsU{u
+zEBJ<mFt&JcZvoA)d*83|yZ=aagY6oh{@xqzhHZe|6{|3OS?2?U01tUS_bo8@z~tU?
+zB^bU-@gD>LKLZ_a2J5z)-z+r?>y4uP&zt9mVKQLYiMX!+U#({t6yO)-f1nEdAPRq?
+z{Nk$Sw|#zZ-COVK{VBj^yP2@9f59rhgMS$6`;&px|Lt>ej6ePL8sM)IfBys+_kTG=
+z{zu3kK8_;)8Rq}>fM(*u`GfHPUw^mP!wsJvPW@xK{HoO8H|z<Y-1vE(_h(l%2)|k}
+hgYYNu(7z@B|9A5bpOu}wJ__P{CC8Pc{l5tZHfMX4{M`Tm
+
+literal 0
+HcmV?d00001
+
+diff --git a/crates/own/codecs/src/av1/qm.rs b/crates/own/codecs/src/av1/qm.rs
+new file mode 100644
+index 0000000..8250c40
+--- /dev/null
++++ b/crates/own/codecs/src/av1/qm.rs
+@@ -0,0 +1,61 @@
++//! The quantiser matrices: each frequency's share of the step. The format's
++//! thirty sets derive from four matrices each, kept here as the deflated
++//! differences between neighbours.
++
++/// Triangle of 32x32, then 16x32, 8x32 and 4x16.
++const KEPT: usize = 528 + 512 + 256 + 64;
++
++/// The matrices of one level for luma or chroma.
++pub struct Set {
++    square: Vec<u8>,
++    two: Vec<u8>,
++    four: Vec<u8>,
++    narrow: Vec<u8>,
++}
++
++/// Undoes the differences of a `w`-wide matrix; a symmetric one has only its
++/// lower half written.
++fn matrix(d: &mut impl Iterator<Item = u8>, w: usize, h: usize, symmetric: bool) -> Vec<u8> {
++    let mut m = vec![0u8; w * h];
++    for y in 0..h {
++        for x in 0..if symmetric { y + 1 } else { w } {
++            let at = |x: usize, y: usize| m[y * w + x];
++            let up = if y > 0 { at(x, y - 1) } else { 0 };
++            let left = if x > 0 { at(x - 1, y) } else { 0 };
++            let both = if x > 0 && y > 0 { at(x - 1, y - 1) } else { 0 };
++            let v = d.next().unwrap_or(0).wrapping_add(up).wrapping_add(left).wrapping_sub(both);
++            m[y * w + x] = v;
++            if symmetric {
++                m[x * w + y] = v;
++            }
++        }
++    }
++    m
++}
++
++/// The set of `level` (below 15) for luma or chroma.
++pub fn set(level: u8, chroma: bool) -> Option<Set> {
++    let all = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(include_bytes!("qm.bin"), 30 * KEPT).ok()?;
++    let at = (usize::from(level) * 2 + chroma as usize) * KEPT;
++    let mut d = all.get(at..at + KEPT)?.iter().copied();
++    Some(Set { square: matrix(&mut d, 32, 32, true), two: matrix(&mut d, 32, 16, false), four: matrix(&mut d, 32, 8, false), narrow: matrix(&mut d, 16, 4, false) })
++}
++
++impl Set {
++    /// The weight of coefficient `i` (column * h + row) of a `w` by `h` block.
++    pub fn weight(&self, i: usize, w: usize, h: usize) -> u32 {
++        let (y, x) = if w <= h { (i / h, i % h) } else { (i % h, i / h) };
++        let m = match (w.min(h), w.max(h)) {
++            (32, _) => self.square[y * 32 + x],
++            (16, 16) => self.square[y * 64 + x * 2],
++            (8, 8) => self.square[(y * 4 + 1) * 32 + x * 4 + 1],
++            (4, 4) => self.square[(y * 8 + 3) * 32 + x * 8 + 3],
++            (16, _) => self.two[y * 32 + x],
++            (8, 16) => self.two[y * 64 + x * 2],
++            (4, 8) => self.two[(y * 4 + 1) * 32 + x * 4 + 1],
++            (8, _) => self.four[y * 32 + x],
++            _ => self.narrow[y * 16 + x],
++        };
++        u32::from(m)
++    }
++}
 diff --git a/crates/own/codecs/src/av1/tabs.bin b/crates/own/codecs/src/av1/tabs.bin
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a5fe6c419f8be0cede81e78f57dc78da3d66937
+index 0000000000000000000000000000000000000000..36c422bc600ec1c7108ffadaee06da7ffe6b044c
 GIT binary patch
-literal 2584
-zcmX|=32@Hm8pVIl^S=N8x8}>2J&_PXY>7(67C{gdL=mEmt+gvx8zI#ey@^tzYHDdM
-z7hSa4;;Pa`FV$*GSKPX^x3x@NbQx_8Ep6=IokYiT&dixPGiT28zB7--;;n-ZAAbA<
-z2oNMl6hT5n5lx6N(ZmoYmKfrQC7w7Eh$E4Bl1Lz#L{dni9?7JVLK^j`PdyrtN;+vY
-zq&|&kKnCeFrXfveNG6SFN(RknOmmvhf=pV{lq{N(O*2~2oZDzYYg&>+7Ppf{8?woz
-z6>YhVcC@BFIdmY0j@(WjZRkWU`Lv}o?dU=~y3(EkI?#=dbSIA<<WWc`dXmo_bfy<w
-zD55L9=}I38=u0<>=}td-a3?+JPay;7$w2O)gkB7y7lSFHl->-X4|ma*yXi|A#SEn%
-z!?=^-^k)S98OZ?dVIcQX!YE1@%^=1wn6Z>Hjv<U^2ot!Q`zT{F!<fPd9$+L>xtD2-
-zqLMMpU@Q+ao|#NwHuv#&CQ;4bc#J8`;{oPV&H^e}$TSvF$x}SY5@xWBhk1raSivk-
-z@hEGk;yLE9j=8L7KCiNXO)TU!7O|D5c#|b;XBj(qhFz>+H>>!F)qKoaKI1v|v5qfU
-z&tYES8#Z!`&75Ehr`g6&yu~kU=Nvn@z`NA&K3DmG2z#*dDL(mvkQ^XR4w5W~sW1N}
-zLypi)j*~4XxLr=sL4Kr*oS{(8(nroSKrS#uY8Wn87%kVCC?XGtBM*vCW=oXJm9Q+7
-zcv&jRvP#nA1!*W7q={^m=JGGemJcLHK9hFxAIX!W(nU^75BXJk$sf{JZpZ-fYN^C(
-znWX7RX{uu+M<+_YPLW<(AtgFPM(8Y=sMRuEAD1e9Ql8W$vQk&bdR-&ibe+7fugX4s
-zO^)cB@{{h6KXkVk^NGZo1JcMGmK<|Tx|vfl(43J`<~OM@m*p`d`n2)u%O+OeF{%2w
-z$<*VfwVpG1s<u!QZGUZPhiQSGprv-2PO{ZnWuMaJcCBu<n{|)frN`_6y<q>RLFa;I
-zIv!Ktq?w^kuBmj2&0=S~`KMEDK6Rco-#hObagUpH_lD`>X4nyKUpw2KZr8dm*!SFn
-z_JpgBcse>wJQn-c<p+qWyY?_Kbr+sMBFUtXN*WDFrx6)sl1X!#lT8*mv?iA}bf6vi
-z<WWFp3h71>Jt?M$0TeTs{**C@5!}TnhB1zjOky<mGoEQoVg~m!lM1S+WG)Z0fY~gf
-znx)KRISW|LBA#P0FYz=RSjlGAu#M+=o0r(hE4<Gp_OOLdd4v6I=O8=yn)f)uhkVD!
-zoZ>TnVn4rdkn?=SMZV!O$GFZ3R8HZ_j|Ail(Q=kJ`Hf_`NSa)tkz6HHBD4@Aw}~rl
-z#4jBrO7bN}3M5{7O0x8pROu(_QX&~LL^5Tlw2+aKEn_4{CP=PKmiAIEon*Rnk%y$a
-z%#xl`Ek!a<ie-WHmqk({OXY6)hukCUWSnf2$+Ar<WQRN?AIhWhh0K*hvQUo75;-L+
-z<Y!qczsrkqMK*})776HE5~n*QRX>o%`iW%ee#zBClCR%Np?)X*^m{4QpJjwzko)wi
-zRI1f#jnYM$psTcjuGglzRa@&W?Vz7)H~m_B>q#A`XLYDv*3s&iNg87+w7!|CEzCU4
-zGmEv4S*=6OdYxom*GJ4weZuV3)#l&2$sEz0=Cpoc&gxN9qdyxpS4_x+Y^uqy%}jfn
-zYx>#(bC2z3rr9zx-;Oh@?NqbH&N3g_h32STWq!9W8^80W$#6b2ot!VtAm_N5?3^)k
-zof@;oaqT-!f<5eH+H+1@8*qErW^RcsbVu2H-3nXf&auzC%j|CVMSH@1!$#bXY`W(w
-zTj=@0PW05+Cp}*0bx%F#uqVr@@pN_4y(LbOcdS$Ho#CwXE^u~x*E+v=w>n9_y-uO;
-zTc_OjtFy)@?ml0Vd)1fiX8F6j!~JFMVt={2$3Ne#@vn8W0&lxx0|(qSfgjz&fruLj
-zrg(~iZ9Q{?13bHfQ#_I26P|*oS3FfwpLq5}{owJ0TyJrxx%cT%vG-W0+}k92xp!*x
-zF7K}B@4en|w683j@7oZb?7J3T?Hd@g-?u(S{MTYS`b%S{`?tn!^9SR8_fLuI5ZE7A
-z9mt8_A9yCdLGW69WpG@=!QjD!)=`}kS43@2)KFT|jL?##b0M2t5j{Kka`eUIMd7I_
-zEo087d>J#f-kjKr^}5H+PW8vzwA1lR(jZbDSw5s&<l|+N`n1Vx7&*Cj)6!WJN_)1?
-zYE&;iCLB3`^3dMx8=qbJ_{{S0BL?^Fk>9pevyA#F2{ECd-{<v4E}cJf^5~&`d*9o>
-zb>mBGS1eihc-147<&(#c8h+QHJNw+xy-QyEHm$Q;G;Q3lerif$d~7&6sy66xUB|K3
-zLc~C0trUP5`387{mB2hIfeFAc1_DKN1M<iPS^>>z45X6^BoPNh0|CH;;fnvNUYF}~
-z&AqPI^}2u`@r#0sx~c^6;qg0YEnHLEUORO*4u6KPaE%+c6vB19rG8v&SZ}7nH-*|3
-z7mISqdx=_Hv)8Bvc<TtZj)ZIB{VQm1<?C$1-0((BM3IQC)ri)HjaN-=*jP0;i@b`#
-vV(qQ{Z}uB5hW@06OZ*wEkxN_#LUpWtAwh%?K>{IvU9kk~e!q6=Y<&D55O5};
+literal 3608
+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
 
 literal 0
 HcmV?d00001
 
 diff --git a/crates/own/codecs/src/av1/tile.rs b/crates/own/codecs/src/av1/tile.rs
 new file mode 100644
-index 0000000..7e2c38b
+index 0000000..8958889
 --- /dev/null
 +++ b/crates/own/codecs/src/av1/tile.rs
-@@ -0,0 +1,1298 @@
+@@ -0,0 +1,1325 @@
 +//! The tiles of a key frame: the arithmetic decoder, the block tree, each
 +//! block's modes and coefficients, and its reconstruction.
 +
@@ -2256,6 +2542,7 @@ index 0000000..7e2c38b
 +const TR: u8 = 7;
 +const BL: u8 = 56;
 +const TR444: u8 = 1;
++const TR422: u8 = 2;
 +const TR420: u8 = 4;
 +const BL444: u8 = 8;
 +const BL422: u8 = 16;
@@ -2324,6 +2611,8 @@ index 0000000..7e2c38b
 +    pub(crate) end: (usize, usize),
 +    q: i32,
 +    cdef_read: u8,
++    /// The quantiser matrices of each plane, for frames that use them.
++    weights: [Option<std::rc::Rc<super::qm::Set>>; 3],
 +    /// Kept only for frames that may copy blocks.
 +    pub(crate) cells: Vec<Cell>,
 +    /// Luma transform types of the copied block at hand, per 4x4 samples.
@@ -2344,12 +2633,25 @@ index 0000000..7e2c38b
 +        let (bw, bh) = (2 * h.width.div_ceil(8), 2 * h.height.div_ceil(8));
 +        let (wide, tall) = ((bw * 4).next_multiple_of(128), (bh * 4).next_multiple_of(128));
 +        crate::base::img_fits(wide, tall)?;
-+        let sub = if s.sub == 1 { 2 } else { 1 };
-+        let plane = |k: usize| Plane { w: wide / k, h: tall / k, px: vec![1 << (s.depth - 1); (wide / k) * (tall / k)] };
++        let plane = |sx: usize, sy: usize| Plane { w: wide >> sx, h: tall >> sy, px: vec![1 << (s.depth - 1); (wide >> sx) * (tall >> sy)] };
 +        Some(Frame {
 +            seq: s.clone(),
 +            head_q: h.q,
 +            deltas: h.deltas,
++            weights: {
++                // level 15 is flat; U and V often share theirs
++                let mut all: [Option<std::rc::Rc<super::qm::Set>>; 3] = Default::default();
++                if let Some(levels) = h.qm {
++                    for p in 0..3 {
++                        all[p] = match p {
++                            2 if levels[2] == levels[1] => all[1].clone(),
++                            _ if levels[p] < 15 => Some(std::rc::Rc::new(super::qm::set(levels[p], p > 0)?)),
++                            _ => None,
++                        };
++                    }
++                }
++                all
++            },
 +            seg: h.seg,
 +            delta_q: h.delta_q,
 +            delta_lf: h.delta_lf,
@@ -2366,7 +2668,7 @@ index 0000000..7e2c38b
 +            height: h.height,
 +            bw,
 +            bh,
-+            planes: [plane(1), plane(sub), plane(sub)],
++            planes: [plane(0, 0), plane(s.ssx, s.ssy), plane(s.ssx, s.ssy)],
 +            above: vec![FRESH; wide / 4],
 +            above_chroma: vec![FRESH; wide / 4],
 +            left: [FRESH; 32],
@@ -2419,12 +2721,12 @@ index 0000000..7e2c38b
 +            if kind == 0 {
 +                continue;
 +            }
-+            let ss = if p > 0 { self.seq.sub } else { 0 };
-+            let starts = |at: usize, size: usize| {
++            let (sx, sy) = if p > 0 { (self.seq.ssx, self.seq.ssy) } else { (0, 0) };
++            let starts = |at: usize, size: usize, ss: usize| {
 +                let (at, size) = (at * 4 >> ss, (size + ss) >> ss);
 +                at & ((1 << unit) - 1) == 0 && (at == 0 || at + (1 << unit) / 2 <= size)
 +            };
-+            if !starts(y, self.height) || !starts(x, self.width) {
++            if !starts(y, self.height, sy) || !starts(x, self.width, sx) {
 +                continue;
 +            }
 +            // 1: any of the three, 2: Wiener, 3: self-guided.
@@ -2584,10 +2886,10 @@ index 0000000..7e2c38b
 +    fn block(&mut self, m: &mut Msac, at: At) -> Option<()> {
 +        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
 +        let (bw4, bh4) = (1 << lw, 1 << lh);
-+        let ss = self.seq.sub;
-+        let chroma = !self.seq.mono && (bw4 > ss || at.x & 1 == 1) && (bh4 > ss || at.y & 1 == 1);
++        let (sx, sy) = (self.seq.ssx, self.seq.ssy);
++        let chroma = !self.seq.mono && (bw4 > sx || at.x & 1 == 1) && (bh4 > sy || at.y & 1 == 1);
 +        let (lx, ly) = (at.x, at.y & 31);
-+        let (cbw, cbh) = ((bw4 + ss) >> ss, (bh4 + ss) >> ss);
++        let (cbw, cbh) = ((bw4 + sx) >> sx, (bh4 + sy) >> sy);
 +        let mut b = Info::default();
 +        let seg = self.seg;
 +        let update = seg.is_some();
@@ -2640,10 +2942,10 @@ index 0000000..7e2c38b
 +        let q = self.index(b.seg, self.q);
 +        let lossless = self.index(b.seg, self.head_q) == 0 && self.deltas.iter().all(|&d| d == 0);
 +        let largest = (lw.min(4), lh.min(4));
-+        let cap = |l: usize| l.saturating_sub(ss).min(3);
++        let cap = |l: usize, ss: usize| l.saturating_sub(ss).min(3);
 +        if self.intrabc && m.flag(INTRABC) {
 +            b.from = Some(self.displacement(m, &at, chroma)?);
-+            b.uv_tx = (cap(lw), cap(lh));
++            b.uv_tx = (cap(lw, sx), cap(lh, sy));
 +            // The transform tree.
 +            if !b.skip && (lossless || largest == (0, 0)) {
 +                b.uv_tx = (0, 0);
@@ -2719,13 +3021,13 @@ index 0000000..7e2c38b
 +        let h4 = bh4.min(self.bh - at.y);
 +        for p in 0..2 {
 +            if b.colors[p] > 0 {
-+                let s = if p == 0 { 0 } else { ss };
-+                b.map[p] = color_map(m, b.colors[p], p, ((bw4 + s) >> s) * 4, ((bh4 + s) >> s) * 4, ((w4 + s) >> s) * 4, ((h4 + s) >> s) * 4);
++                let (x, y) = if p == 0 { (0, 0) } else { (sx, sy) };
++                b.map[p] = color_map(m, b.colors[p], p, ((bw4 + x) >> x) * 4, ((bh4 + y) >> y) * 4, ((w4 + x) >> x) * 4, ((h4 + y) >> y) * 4);
 +            }
 +        }
 +        // Transform sizes.
 +        b.tx = largest;
-+        b.uv_tx = (cap(lw), cap(lh));
++        b.uv_tx = (cap(lw, sx), cap(lh, sy));
 +        if lossless {
 +            (b.tx, b.uv_tx) = ((0, 0), (0, 0));
 +        } else if self.tx_select && largest != (0, 0) {
@@ -2749,9 +3051,9 @@ index 0000000..7e2c38b
 +    fn finish(&mut self, m: &mut Msac, at: &At, b: Info, q: i32, lossless: bool, chroma: bool) -> Option<()> {
 +        let (lw, lh) = (SIZES[at.bs].0 as usize, SIZES[at.bs].1 as usize);
 +        let (bw4, bh4) = (1usize << lw, 1usize << lh);
-+        let ss = self.seq.sub;
++        let (sx, sy) = (self.seq.ssx, self.seq.ssy);
 +        let (lx, ly) = (at.x, at.y & 31);
-+        let (cbw, cbh) = ((bw4 + ss) >> ss, (bh4 + ss) >> ss);
++        let (cbw, cbh) = ((bw4 + sx) >> sx, (bh4 + sy) >> sy);
 +        let w4 = bw4.min(self.bw - at.x);
 +        let h4 = bh4.min(self.bh - at.y);
 +        self.rebuild(m, at, &b, q, lossless, chroma)?;
@@ -2774,7 +3076,7 @@ index 0000000..7e2c38b
 +            (a.colors[1], a.palette[1]) = (if chroma { b.colors[1] as u8 } else { 0 }, b.palette[1]);
 +        }
 +        if chroma {
-+            let (cx, cy) = (lx >> ss, ly >> ss);
++            let (cx, cy) = (lx >> sx, ly >> sy);
 +            for i in 0..cbw {
 +                if let Some(a) = self.above_chroma.get_mut(cx + i) {
 +                    a.uv_mode = b.uv_mode as u8;
@@ -2895,11 +3197,11 @@ index 0000000..7e2c38b
 +        let (bw4, bh4) = (1usize << lw, 1usize << lh);
 +        let w4 = bw4.min(self.bw - at.x);
 +        let h4 = bh4.min(self.bh - at.y);
-+        let ss = self.seq.sub;
++        let (ssx, ssy) = (self.seq.ssx, self.seq.ssy);
 +        let max = (1i32 << self.seq.depth) - 1;
 +        let smooth_mode = |mode: u8| (9..12).contains(&mode);
 +        let smooth_near = smooth_mode(self.above[at.x].mode) || smooth_mode(self.left[at.y & 31].mode);
-+        let smooth_uv = smooth_mode(self.above_chroma[at.x >> ss].uv_mode) || smooth_mode(self.left_chroma[(at.y & 31) >> ss].uv_mode);
++        let smooth_uv = smooth_mode(self.above_chroma[at.x >> ssx].uv_mode) || smooth_mode(self.left_chroma[(at.y & 31) >> ssy].uv_mode);
 +        if let Some(from) = b.from {
 +            for p in 0..if chroma { 3 } else { 1 } {
 +                self.copy(p, at, from);
@@ -2910,24 +3212,27 @@ index 0000000..7e2c38b
 +        for oy in (0..h4).step_by(16) {
 +            for ox in (0..w4).step_by(16) {
 +                for p in 0..if chroma { 3 } else { 1 } {
-+                    let s = if p == 0 { 0 } else { ss };
++                    let (sx, sy) = if p == 0 { (0, 0) } else { (ssx, ssy) };
 +                    let (tw, th) = if p == 0 { b.tx } else { b.uv_tx };
 +                    let (tw4, th4) = (1usize << tw, 1usize << th);
 +                    // The block in this plane, in units of 4 samples.
-+                    let (px, py) = (at.x >> s, at.y >> s);
-+                    let (first_x, first_y) = (ox >> s, oy >> s);
-+                    let last_x = ((w4 + s) >> s).min((ox + 16) >> s);
-+                    let last_y = ((h4 + s) >> s).min((oy + 16) >> s);
-+                    let tr_flag = if p == 0 || s == 0 { TR444 } else { TR420 };
-+                    let bl_flag = if p == 0 || s == 0 { BL444 } else { BL420 };
-+                    let more_right = ((ox + 16) >> s) < ((w4 + s) >> s) || (oy == 0 && at.edges & tr_flag != 0);
-+                    let more_below = ox == 0 && (((oy + 16) >> s) < ((h4 + s) >> s) || at.edges & bl_flag != 0);
++                    let (px, py) = (at.x >> sx, at.y >> sy);
++                    let (first_x, first_y) = (ox >> sx, oy >> sy);
++                    let last_x = ((w4 + sx) >> sx).min((ox + 16) >> sx);
++                    let last_y = ((h4 + sy) >> sy).min((oy + 16) >> sy);
++                    let (tr_flag, bl_flag) = match (sx, sy) {
++                        (0, _) => (TR444, BL444),
++                        (_, 0) => (TR422, BL422),
++                        _ => (TR420, BL420),
++                    };
++                    let more_right = ((ox + 16) >> sx) < ((w4 + sx) >> sx) || (oy == 0 && at.edges & tr_flag != 0);
++                    let more_below = ox == 0 && (((oy + 16) >> sy) < ((h4 + sy) >> sy) || at.edges & bl_flag != 0);
 +                    let cfl = p > 0 && b.uv_mode == 13 && b.alpha[p - 1] != 0;
 +                    let stride = self.planes[p].w;
 +                    let colors = b.colors[(p > 0) as usize];
 +                    let copied = b.from.is_some();
 +                    if colors > 0 && ox == 0 && oy == 0 {
-+                        let wide = ((bw4 + s) >> s) * 4;
++                        let wide = ((bw4 + sx) >> sx) * 4;
 +                        let start = py * 4 * stride + px * 4;
 +                        for (i, &c) in b.map[(p > 0) as usize].iter().enumerate() {
 +                            self.planes[p].px[start + i / wide * stride + i % wide] = b.palette[p][c as usize & 7];
@@ -2956,15 +3261,15 @@ index 0000000..7e2c38b
 +                            let (tw4, th4) = (1usize << tw, 1usize << th);
 +                            // Position in the plane, and in luma units.
 +                            let (x, y) = (px + tx, py + ty);
-+                            let (lux, luy) = (at.x + (tx << s), at.y + (ty << s));
++                            let (lux, luy) = (at.x + (tx << sx), at.y + (ty << sy));
 +                            if colors == 0 && !copied {
 +                                let (mode, delta) = match p {
 +                                    0 => (b.y_mode, b.y_delta),
 +                                    _ if b.uv_mode == 13 => (pred::DC, 0),
 +                                    _ => (b.uv_mode, b.uv_delta),
 +                                };
-+                                let end = (self.end.0 >> s, self.end.1 >> s);
-+                                let start = (self.start.0 >> s, self.start.1 >> s);
++                                let end = (self.end.0 >> sx, self.end.1 >> sy);
++                                let start = (self.start.0 >> sx, self.start.1 >> sy);
 +                                let block = Block {
 +                                    x: x * 4,
 +                                    y: y * 4,
@@ -2972,7 +3277,7 @@ index 0000000..7e2c38b
 +                                    h: th4 * 4,
 +                                    start: (start.0 * 4, start.1 * 4),
 +                                    end: (end.0 * 4, end.1 * 4),
-+                                    frame: (((4 * self.bw + s).saturating_sub(4 * (lux & !s))) >> s, ((4 * self.bh + s).saturating_sub(4 * (luy & !s))) >> s),
++                                    frame: (((4 * self.bw + sx).saturating_sub(4 * (lux & !sx))) >> sx, ((4 * self.bh + sy).saturating_sub(4 * (luy & !sy))) >> sy),
 +                                    top_right: !cfl && (((ty > first_y || !more_right) && tx + tw4 >= last_x) == false),
 +                                    bottom_left: !cfl && !(tx > first_x || (!more_below && ty + th4 >= last_y)),
 +                                    mode,
@@ -2988,13 +3293,13 @@ index 0000000..7e2c38b
 +                                }
 +                            }
 +                            // Coefficients.
-+                            let (cx, cy) = (x, ((at.y & 31) >> s) + ty);
-+                            let nx = if p == 0 { tw4.min(self.bw - lux) } else { tw4.min((self.bw - lux + s) >> s) };
-+                            let ny = if p == 0 { th4.min(self.bh - luy) } else { th4.min((self.bh - luy + s) >> s) };
++                            let (cx, cy) = (x, ((at.y & 31) >> sy) + ty);
++                            let nx = if p == 0 { tw4.min(self.bw - lux) } else { tw4.min((self.bw - lux + sx) >> sx) };
++                            let ny = if p == 0 { th4.min(self.bh - luy) } else { th4.min((self.bh - luy + sy) >> sy) };
 +                            let mut left_value = 0x40;
 +                            let mut decoded = None;
 +                            if !b.skip {
-+                                let luma_kind = if copied && p > 0 { usize::from(self.kinds[(ty << s) * 32 + (tx << s)]) } else { 0 };
++                                let luma_kind = if copied && p > 0 { usize::from(self.kinds[(ty << sy) * 32 + (tx << sx)]) } else { 0 };
 +                                let (value, found) = self.coefficients(m, at, b, p, (tw, th), cx, cy, q, lossless, luma_kind);
 +                                if copied && p == 0 {
 +                                    let kind = found.as_ref().map_or(if lossless { tx::WHT } else { 0 }, |f| f.1);
@@ -3032,24 +3337,28 @@ index 0000000..7e2c38b
 +
 +    /// The reconstructed luma under a chroma block, scaled to it, less its mean.
 +    fn luma_shape(&self, at: &At, bw4: usize, bh4: usize, w4: usize, h4: usize, tw: usize, th: usize) -> Vec<i32> {
-+        let s = self.seq.sub;
-+        let (cbw, cbh) = ((bw4 + s) >> s, (bh4 + s) >> s);
-+        let (cw, ch) = ((w4 + s) >> s, (h4 + s) >> s);
++        let (sx, sy) = (self.seq.ssx, self.seq.ssy);
++        let (cbw, cbh) = ((bw4 + sx) >> sx, (bh4 + sy) >> sy);
++        let (cw, ch) = ((w4 + sx) >> sx, (h4 + sy) >> sy);
 +        let (tw4, th4) = (1usize << tw, 1usize << th);
 +        // How far the luma transforms reach; the rest repeats the last samples.
-+        let used_w = 4 * ((((cw << s) + tw4 - 1) & !(tw4 - 1)) >> s);
-+        let used_h = 4 * ((((ch << s) + th4 - 1) & !(th4 - 1)) >> s);
++        let used_w = 4 * ((((cw << sx) + tw4 - 1) & !(tw4 - 1)) >> sx);
++        let used_h = 4 * ((((ch << sy) + th4 - 1) & !(th4 - 1)) >> sy);
 +        let (w, h) = (cbw * 4, cbh * 4);
 +        let used_w = used_w.min(w);
 +        let used_h = used_h.min(h);
 +        let luma = &self.planes[0];
-+        let start = (at.y & !s) * 4 * luma.w + (at.x & !s) * 4;
++        let start = (at.y & !sy) * 4 * luma.w + (at.x & !sx) * 4;
 +        let mut ac = vec![0i32; w * h];
 +        for y in 0..h {
 +            for x in 0..w {
-+                let (x2, y2) = (x.min(used_w - 1) << s, y.min(used_h - 1) << s);
++                let (x2, y2) = (x.min(used_w - 1) << sx, y.min(used_h - 1) << sy);
 +                let v = |dx: usize, dy: usize| i32::from(luma.px[start + (y2 + dy) * luma.w + x2 + dx]);
-+                ac[y * w + x] = if s == 1 { (v(0, 0) + v(1, 0) + v(0, 1) + v(1, 1)) << 1 } else { v(0, 0) << 3 };
++                ac[y * w + x] = match (sx, sy) {
++                    (0, _) => v(0, 0) << 3,
++                    (_, 0) => (v(0, 0) + v(1, 0)) << 2,
++                    _ => (v(0, 0) + v(1, 0) + v(0, 1) + v(1, 1)) << 1,
++                };
 +            }
 +        }
 +        let n = (w * h) as i32;
@@ -3071,8 +3380,8 @@ index 0000000..7e2c38b
 +        let l = |i: usize| left.get(cy + i).map_or(0x40, |n| n.coef[p]);
 +        let (tw4, th4) = (1usize << tw, 1usize << th);
 +        let ctx = if p > 0 {
-+            let s = self.seq.sub;
-+            let bigger = lw - (lw > 0 && s > 0) as usize > tw || lh - (lh > 0 && s > 0) as usize > th;
++            let (sx, sy) = (self.seq.ssx, self.seq.ssy);
++            let bigger = lw - (lw > 0 && sx > 0) as usize > tw || lh - (lh > 0 && sy > 0) as usize > th;
 +            let ca = (0..tw4).any(|i| a(i) != 0x40) as usize;
 +            let cl = (0..th4).any(|i| l(i) != 0x40) as usize;
 +            7 + 3 * bigger as usize + ca + cl
@@ -3093,7 +3402,8 @@ index 0000000..7e2c38b
 +        let large = tw.max(th);
 +        let kind = if lossless {
 +            tx::WHT
-+        } else if large + 1 >= 4 {
++        } else if large >= 4 || (large == 3 && b.from.is_none()) {
++            // Blocks of this frame may choose identity at 32; predicted ones may not.
 +            0
 +        } else if p > 0 && b.from.is_some() {
 +            // A copied block's chroma takes the type of its luma, if its size has it.
@@ -3263,6 +3573,9 @@ index 0000000..7e2c38b
 +        let mut c = vec![0i32; w * h];
 +        let mut total = 0u32;
 +        let mut dc_value = 0x40u8;
++        // Matrices weigh the two-dimensional transforms only.
++        let weights = self.weights[p].clone().filter(|_| !lossless && kind < 9);
++        let weighed = |step: u32, at: usize| weights.as_ref().map_or(step, |s| (step * s.weight(at, w, h) + 16) >> 5);
 +        let value = |m: &mut Msac, mut tok: u32, step: u32, minus: bool, total: &mut u32| {
 +            if tok >= 15 {
 +                tok = m.golomb().wrapping_add(15) & 0xfffff;
@@ -3275,11 +3588,11 @@ index 0000000..7e2c38b
 +        if dc > 0 {
 +            let minus = m.flag(DC_SIGN + (chroma * 3 + sign_ctx) * 2);
 +            dc_value = if minus { 0 } else { 0x80 };
-+            c[0] = value(m, dc, dc_step, minus, &mut total);
++            c[0] = value(m, dc, weighed(dc_step, 0), minus, &mut total);
 +        }
 +        for &(rc, tok) in found.iter().rev() {
 +            let minus = m.equal();
-+            c[rc] = value(m, tok, ac_step, minus, &mut total);
++            c[rc] = value(m, tok, weighed(ac_step, rc), minus, &mut total);
 +        }
 +        (total.min(63) as u8 | dc_value, Some((c, kind)))
 +    }
@@ -4049,17 +4362,16 @@ index 0000000..fb06da5
 +}
 diff --git a/crates/own/codecs/src/h264/deblock.rs b/crates/own/codecs/src/h264/deblock.rs
 new file mode 100644
-index 0000000..2dbc9f4
+index 0000000..10c00e5
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/deblock.rs
-@@ -0,0 +1,112 @@
-+//! The loop filter (8.7) of an intra picture: strength 4 on macroblock edges,
-+//! 3 inside.
+@@ -0,0 +1,177 @@
++//! The loop filter (8.7) of an intra picture: strength 4 on macroblock edges
++//! (3 across the lines of fields), 3 inside.
 +
-+use super::slice::{I8, chroma_qp};
++use super::slice::{I8, Mb, chroma_qp};
 +use super::{Frame, TABLES};
 +use crate::base::Lim;
-+use crate::hevc::decode::Plane;
 +
 +const T_ALPHA: usize = 2184;
 +const T_BETA: usize = 2236;
@@ -4074,52 +4386,54 @@ index 0000000..2dbc9f4
 +    pub chroma_offset: [i32; 2],
 +}
 +
-+/// Filters one edge of `len` samples; `step` crosses it, `along` follows it.
++/// Filters `len` samples of an edge. `q` and `p` are the first samples on each
++/// side, `qs` and `ps` the steps away from the edge, `along` the step along it.
 +#[allow(clippy::too_many_arguments)]
-+fn edge(p: &mut Plane, at: usize, step: usize, along: usize, len: usize, strong: bool, qp: i32, f: &Params, luma: bool) {
++fn edge(px: &mut [u16], (q, qs): (usize, usize), (p, ps): (usize, usize), along: usize, len: usize, strong: bool, qp: i32, f: &Params, luma: bool, depth: usize) {
 +    let a = qp.saturating_add(f.alpha).lim(0, 51) as usize;
 +    let b = qp.saturating_add(f.beta).lim(0, 51) as usize;
-+    let (alpha, beta) = (TABLES[T_ALPHA + a] as i32, TABLES[T_BETA + b] as i32);
-+    let tc0 = TABLES[T_TC + 3 * a + 2] as i32;
++    let up = depth - 8;
++    let max = (1i32 << depth) - 1;
++    let (alpha, beta) = ((TABLES[T_ALPHA + a] as i32) << up, (TABLES[T_BETA + b] as i32) << up);
++    let tc0 = (TABLES[T_TC + 3 * a + 2] as i32) << up;
 +    for i in 0..len {
-+        let o = at + i * along;
-+        let px = &mut p.px;
-+        let (p0, p1) = (px[o - step] as i32, px[o - 2 * step] as i32);
-+        let (q0, q1) = (px[o] as i32, px[o + step] as i32);
++        let (o, m) = (q + i * along, p + i * along);
++        let (p0, p1) = (px[m] as i32, px[m - ps] as i32);
++        let (q0, q1) = (px[o] as i32, px[o + qs] as i32);
 +        if (p0 - q0).abs() >= alpha || (p1 - p0).abs() >= beta || (q1 - q0).abs() >= beta {
 +            continue;
 +        }
-+        let (p2, q2) = if luma { (px[o - 3 * step] as i32, px[o + 2 * step] as i32) } else { (p0, q0) };
++        let (p2, q2) = if luma { (px[m - 2 * ps] as i32, px[o + 2 * qs] as i32) } else { (p0, q0) };
 +        let (ap, aq) = (luma && (p2 - p0).abs() < beta, luma && (q2 - q0).abs() < beta);
 +        if strong {
 +            let deep = (p0 - q0).abs() < (alpha >> 2) + 2;
 +            if ap && deep {
-+                let p3 = px[o - 4 * step] as i32;
-+                px[o - step] = ((p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3) as u16;
-+                px[o - 2 * step] = ((p2 + p1 + p0 + q0 + 2) >> 2) as u16;
-+                px[o - 3 * step] = ((2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3) as u16;
++                let p3 = px[m - 3 * ps] as i32;
++                px[m] = ((p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3) as u16;
++                px[m - ps] = ((p2 + p1 + p0 + q0 + 2) >> 2) as u16;
++                px[m - 2 * ps] = ((2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3) as u16;
 +            } else {
-+                px[o - step] = ((2 * p1 + p0 + q1 + 2) >> 2) as u16;
++                px[m] = ((2 * p1 + p0 + q1 + 2) >> 2) as u16;
 +            }
 +            if aq && deep {
-+                let q3 = px[o + 3 * step] as i32;
++                let q3 = px[o + 3 * qs] as i32;
 +                px[o] = ((q2 + 2 * q1 + 2 * q0 + 2 * p0 + p1 + 4) >> 3) as u16;
-+                px[o + step] = ((q2 + q1 + q0 + p0 + 2) >> 2) as u16;
-+                px[o + 2 * step] = ((2 * q3 + 3 * q2 + q1 + q0 + p0 + 4) >> 3) as u16;
++                px[o + qs] = ((q2 + q1 + q0 + p0 + 2) >> 2) as u16;
++                px[o + 2 * qs] = ((2 * q3 + 3 * q2 + q1 + q0 + p0 + 4) >> 3) as u16;
 +            } else {
 +                px[o] = ((2 * q1 + q0 + p1 + 2) >> 2) as u16;
 +            }
 +        } else {
 +            let tc = if luma { tc0 + ap as i32 + aq as i32 } else { tc0 + 1 };
 +            let d = ((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3).lim(-tc, tc);
-+            px[o - step] = (p0 + d).lim(0, 255) as u16;
-+            px[o] = (q0 - d).lim(0, 255) as u16;
++            px[m] = (p0 + d).lim(0, max) as u16;
++            px[o] = (q0 - d).lim(0, max) as u16;
 +            let mean = (p0 + q0 + 1) >> 1;
 +            if ap {
-+                px[o - 2 * step] = (p1 + ((p2 + mean - 2 * p1) >> 1).lim(-tc0, tc0)) as u16;
++                px[m - ps] = (p1 + ((p2 + mean - 2 * p1) >> 1).lim(-tc0, tc0)) as u16;
 +            }
 +            if aq {
-+                px[o + step] = (q1 + ((q2 + mean - 2 * q1) >> 1).lim(-tc0, tc0)) as u16;
++                px[o + qs] = (q1 + ((q2 + mean - 2 * q1) >> 1).lim(-tc0, tc0)) as u16;
 +            }
 +        }
 +    }
@@ -4127,39 +4441,103 @@ index 0000000..2dbc9f4
 +
 +pub(crate) fn apply(f: &mut Frame, slices: &[Params]) {
 +    let w = f.mbs_w;
-+    for at in 0..f.mbs.len() {
++    for n in 0..f.mbs.len() {
++        // In decoding order: a pair's two macroblocks come one after the other.
++        let (at, y, bottom) = if f.mbaff {
++            let (x, y, bottom) = (n / 2 % w, n / 2 / w, n % 2);
++            ((2 * y + bottom) * w + x, y, bottom)
++        } else {
++            (n, n / w, 0)
++        };
 +        let mb = f.mbs[at];
 +        let Some(params) = (mb.slice as usize).checked_sub(1).and_then(|i| slices.get(i)) else { continue };
 +        if params.off == 1 {
 +            continue;
 +        }
-+        let (x, y) = (at % w, at / w);
-+        for across in [true, false] {
-+            // the macroblock on the other side of the first edge
-+            let other = if across { (x > 0).then(|| at - 1) } else { (y > 0).then(|| at - w) };
-+            let other = other.map(|i| f.mbs[i]).filter(|o| o.slice != 0 && (params.off != 2 || o.slice == mb.slice));
-+            let mean = |q: i32, p: i32| (p + q + 1) >> 1;
-+            for plane in 0..3 {
-+                let luma = plane == 0;
-+                let p = &mut f.planes[plane];
-+                if p.px.is_empty() {
++        let x = at % w;
++        let seen = |i: usize| {
++            let o = f.mbs[i];
++            (o.slice != 0 && (params.off != 2 || o.slice == mb.slice)).then_some(o)
++        };
++        // The macroblocks of the pairs (or single ones) to the left and above.
++        let tall = 1 + f.mbaff as usize;
++        let pair_at = |x: usize, y: usize| {
++            let top = seen(tall * y * w + x)?;
++            Some([top, if f.mbaff { f.mbs[(2 * y + 1) * w + x] } else { top }])
++        };
++        let left = (x > 0).then(|| pair_at(x - 1, y)).flatten();
++        let above = (y > 0).then(|| pair_at(x, y - 1)).flatten();
++        for plane in 0..3 {
++            let luma = plane == 0;
++            let (depth, field_picture, mbaff) = (f.depth, f.field, f.mbaff);
++            let p = &mut f.planes[plane];
++            if p.px.is_empty() {
++                continue;
++            }
++            let side = if luma { 16 } else { 8 };
++            let low = 6 * (depth as i32 - 8);
++            let qp = |m: &Mb| if luma { m.qp as i32 } else { chroma_qp(m.qp as i32, params.chroma_offset[plane - 1], low) };
++            let mean = |a: i32, b: i32| (a + b + 1) >> 1;
++            let inner = |e: usize| !(luma && mb.kind == I8 && e != 8);
++            // The macroblock's first row and the step between its rows.
++            let top = y * tall * side;
++            let (first, step) = match (mbaff, mb.field) {
++                (false, _) => (top, 1),
++                (true, false) => (top + bottom * side, 1),
++                (true, true) => (top + bottom, 2),
++            };
++            let (at, row) = (first * p.w + x * side, step * p.w);
++            let px = &mut p.px;
++            for e in (0..side).step_by(4) {
++                if e > 0 {
++                    if inner(e) {
++                        edge(px, (at + e, 1), (at + e - 1, 1), row, side, false, qp(&mb), params, luma, depth);
++                    }
++                } else if let Some(o) = left {
++                    if !mbaff {
++                        edge(px, (at, 1), (at - 1, 1), row, side, true, mean(qp(&mb), qp(&o[0])), params, luma, depth);
++                        continue;
++                    }
++                    // Each line has on its left whichever macroblock holds it.
++                    for r in 0..side {
++                        let line = first + r * step - top;
++                        let k = if o[0].field { line % 2 } else { usize::from(line >= side) };
++                        edge(px, (at + r * row, 1), (at + r * row - 1, 1), row, 1, true, mean(qp(&mb), qp(&o[k])), params, luma, depth);
++                    }
++                }
++            }
++            for e in (0..side).step_by(4) {
++                let q = (at + e * row, row);
++                if e > 0 {
++                    if inner(e) {
++                        edge(px, q, (q.0 - row, row), 1, side, false, qp(&mb), params, luma, depth);
++                    }
 +                    continue;
 +                }
-+                let side = if luma { 16 } else { 8 };
-+                let at = y * side * p.w + x * side;
-+                let (step, along) = if across { (1, p.w) } else { (p.w, 1) };
-+                let qp = |v: u8| if luma { v as i32 } else { chroma_qp(v as i32, params.chroma_offset[plane - 1]) };
-+                for e in (0..side).step_by(4) {
-+                    let q = if e == 0 {
-+                        let Some(o) = other else { continue };
-+                        mean(qp(mb.qp), qp(o.qp))
-+                    } else {
-+                        if luma && mb.kind == I8 && e != 8 {
-+                            continue;
-+                        }
-+                        qp(mb.qp)
-+                    };
-+                    edge(p, at + e * step, step, along, side, e == 0, q, params, luma);
++                let top_edge = |px: &mut [u16], from: usize, ps: usize, o: &Mb, strong: bool| {
++                    edge(px, q, (from, ps), 1, side, strong, mean(qp(&mb), qp(o)), params, luma, depth);
++                };
++                if mbaff && !mb.field && bottom == 1 {
++                    if let Some(o) = seen((2 * y) * w + x) {
++                        top_edge(px, at - p.w, p.w, &o, true);
++                    }
++                    continue;
++                }
++                let Some(o) = above else { continue };
++                if !mbaff {
++                    top_edge(px, at - row, row, &o[0], !field_picture);
++                } else if mb.field {
++                    let k = if o[0].field { bottom } else { 1 };
++                    // Lines of a field are never filtered hardest across.
++                    top_edge(px, at - 2 * p.w, 2 * p.w, &o[k], false);
++                } else if o[0].field {
++                    // A frame macroblock under fields: once against each field.
++                    // The lines of each field are filtered among themselves.
++                    for (k, o) in o.iter().enumerate() {
++                        edge(px, (at + k * p.w, 2 * p.w), (at + k * p.w - 2 * p.w, 2 * p.w), 1, side, false, mean(qp(&mb), qp(o)), params, luma, depth);
++                    }
++                } else {
++                    top_edge(px, at - p.w, p.w, &o[1], true);
 +                }
 +            }
 +        }
@@ -4167,10 +4545,10 @@ index 0000000..2dbc9f4
 +}
 diff --git a/crates/own/codecs/src/h264/intra.rs b/crates/own/codecs/src/h264/intra.rs
 new file mode 100644
-index 0000000..638ce99
+index 0000000..c3f85c2
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/intra.rs
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,181 @@
 +//! Intra prediction (8.3).
 +
 +use crate::base::Lim;
@@ -4183,14 +4561,16 @@ index 0000000..638ce99
 +    pub top: bool,
 +    pub corner: bool,
 +    pub top_right: bool,
++    /// Half the sample range: what a missing neighbour reads as.
++    pub mid: i32,
 +}
 +
 +/// A 4x4 or 8x8 luma block of side `n`.
 +pub(crate) fn block(p: &mut Plane, x0: usize, y0: usize, n: usize, mode: u8, near: Near) {
 +    let w = p.w;
 +    // top[i + 1] is sample i of the row above; left likewise; 0 is the corner
-+    let (mut top, mut left) = ([128i32; 17], [128i32; 9]);
-+    let corner = if near.corner { p.px[(y0 - 1) * w + x0 - 1] as i32 } else { 128 };
++    let (mut top, mut left) = ([near.mid; 17], [near.mid; 9]);
++    let corner = if near.corner { p.px[(y0 - 1) * w + x0 - 1] as i32 } else { near.mid };
 +    if near.top {
 +        for i in 0..2 * n {
 +            let i2 = if i < n || near.top_right { i } else { n - 1 };
@@ -4236,7 +4616,7 @@ index 0000000..638ce99
 +            (true, true) => (sum(&top) + sum(&left) + n as i32) >> (shift + 1),
 +            (true, false) => (sum(&top) + n as i32 / 2) >> shift,
 +            (false, true) => (sum(&left) + n as i32 / 2) >> shift,
-+            _ => 128,
++            _ => near.mid,
 +        }
 +    };
 +    let n = n as isize;
@@ -4293,8 +4673,8 @@ index 0000000..638ce99
 +/// A 16x16 luma or 8x8 chroma block.
 +pub(crate) fn whole(p: &mut Plane, x0: usize, y0: usize, n: usize, mode: usize, near: Near) {
 +    let w = p.w;
-+    let (mut top, mut left) = ([128i32; 17], [128i32; 17]);
-+    let corner = if near.corner { p.px[(y0 - 1) * w + x0 - 1] as i32 } else { 128 };
++    let (mut top, mut left) = ([near.mid; 17], [near.mid; 17]);
++    let corner = if near.corner { p.px[(y0 - 1) * w + x0 - 1] as i32 } else { near.mid };
 +    for i in 0..n {
 +        if near.top {
 +            top[i + 1] = p.px[(y0 - 1) * w + x0 + i] as i32;
@@ -4330,7 +4710,7 @@ index 0000000..638ce99
 +            (true, _) if qx > qy => one(t),
 +            (_, true) => one(l),
 +            (true, false) => one(t),
-+            _ => 128,
++            _ => near.mid,
 +        }
 +    };
 +    let dc: [i32; 4] = std::array::from_fn(|q| if n == 16 { mean(0, 0) } else { mean(q % 2 * 4, q / 2 * 4) });
@@ -4342,7 +4722,7 @@ index 0000000..638ce99
 +                left[y + 1]
 +            } else if plane {
 +                let mid = half as i32 - 1;
-+                ((a + b * (x as i32 - mid) + c * (y as i32 - mid) + 16) >> 5).lim(0, 255)
++                ((a + b * (x as i32 - mid) + c * (y as i32 - mid) + 16) >> 5).lim(0, 2 * near.mid - 1)
 +            } else {
 +                dc[if n == 16 { 0 } else { y / 4 * 2 + x / 4 }]
 +            };
@@ -4350,17 +4730,176 @@ index 0000000..638ce99
 +        }
 +    }
 +}
+diff --git a/crates/own/codecs/src/h264/mbaff.rs b/crates/own/codecs/src/h264/mbaff.rs
+new file mode 100644
+index 0000000..f9dbc50
+--- /dev/null
++++ b/crates/own/codecs/src/h264/mbaff.rs
+@@ -0,0 +1,152 @@
++//! Frame pictures whose macroblock pairs are each coded as two frame or two
++//! field macroblocks (MBAFF, 6.4.10 and table 6-4): who is beside whom, and
++//! where the samples of a macroblock lie.
++
++use super::Frame;
++use super::intra::Near;
++use super::slice::Mb;
++use crate::hevc::decode::Plane;
++
++/// What one macroblock sees around it.
++pub(crate) struct Around {
++    pub left: Option<Mb>,
++    pub top: Option<Mb>,
++    pub near: (bool, bool, bool, bool),
++}
++
++/// The macroblock of the left pair, and its row, beside row `y` of a macroblock
++/// `h` rows high.
++fn beside(y: usize, h: usize, field: bool, bottom: usize, left_field: bool) -> (usize, usize) {
++    match (field, left_field) {
++        (false, false) => (bottom, y),
++        (false, true) => (0, (y + bottom * h) >> 1),
++        (true, false) => {
++            let at = (y << 1) + bottom;
++            (usize::from(at >= h), at % h)
++        }
++        (true, true) => (bottom, y),
++    }
++}
++
++impl Frame {
++    /// The pair at column `x`, pair row `y`, if this slice has decoded it.
++    fn pair(&self, x: usize, y: usize, slice: u16) -> Option<[Mb; 2]> {
++        if x >= self.mbs_w {
++            return None;
++        }
++        let at = 2 * y * self.mbs_w + x;
++        let top = *self.mbs.get(at)?;
++        (top.slice == slice).then(|| [top, self.mbs[at + self.mbs_w]])
++    }
++
++    /// Whether the pairs left of and above this one are field pairs.
++    pub(crate) fn field_pairs(&self, x: usize, y: usize, slice: u16) -> usize {
++        let left = x.checked_sub(1).and_then(|x| self.pair(x, y, slice));
++        let top = y.checked_sub(1).and_then(|y| self.pair(x, y, slice));
++        left.is_some_and(|p| p[0].field) as usize + top.is_some_and(|p| p[0].field) as usize
++    }
++
++    pub(crate) fn around(&self, x: usize, y: usize, bottom: usize, field: bool, slice: u16) -> Around {
++        let w = self.mbs_w;
++        let left = x.checked_sub(1).and_then(|x| self.pair(x, y, slice));
++        let above = y.checked_sub(1).and_then(|y| self.pair(x, y, slice));
++        let right = y.checked_sub(1).and_then(|y| self.pair(x + 1, y, slice));
++        let corner = y.checked_sub(1).and_then(|y| x.checked_sub(1).and_then(|x| self.pair(x, y, slice)));
++        let own = (!field && bottom == 1).then(|| self.mbs[2 * y * w + x]);
++        let top = own.or_else(|| above.map(|p| p[if field && bottom == 0 && p[0].field { 0 } else { 1 }]));
++        // The left neighbour is put together from the rows that are beside.
++        let left_mb = left.map(|p| {
++            let lf = p[0].field;
++            let (first, _) = beside(0, 16, field, bottom, lf);
++            let mut m = p[first];
++            m.cbp &= !0x0f;
++            for row in 0..4 {
++                let (k, at) = beside(row * 4, 16, field, bottom, lf);
++                let (from, to) = (at / 4 * 4 + 3, row * 4 + 3);
++                m.modes[to] = p[k].modes[from];
++                m.nz[to] = p[k].nz[from];
++                if row % 2 == 0 {
++                    let bit = at / 8 * 2 + 1;
++                    m.cbp |= (p[k].cbp >> bit & 1) << (row + 1);
++                }
++            }
++            for row in 0..2 {
++                let (k, at) = beside(row * 4, 8, field, bottom, lf);
++                for i in 0..2 {
++                    m.nz[16 + 4 * i + 2 * row + 1] = p[k].nz[16 + 4 * i + at / 4 * 2 + 1];
++                }
++            }
++            m
++        });
++        let near = if own.is_some() {
++            (left.is_some(), true, left.is_some(), false)
++        } else {
++            (left.is_some(), above.is_some(), corner.is_some(), right.is_some())
++        };
++        Around { left: left_mb, top, near }
++    }
++
++    /// Fills `to` with the macroblock's neighbouring samples, so that the
++    /// macroblock sits at column 1, row 1. `side` is 16 for luma, 8 for chroma.
++    #[allow(clippy::too_many_arguments)]
++    pub(crate) fn gather(&self, plane: usize, to: &mut Plane, side: usize, x: usize, y: usize, bottom: usize, field: bool) {
++        let from = &self.planes[plane];
++        let (x0, y0) = (x * side, y * 2 * side);
++        let (first, step) = if field { (y0 + bottom, 2) } else { (y0 + bottom * side, 1) };
++        let get = |x: usize, y: usize| from.px.get(y * from.w + x).copied().unwrap_or(0);
++        // The row above, for a pair or for one macroblock.
++        let up = || -> Option<usize> {
++            if !field && bottom == 1 {
++                return Some(y0 + side - 1);
++            }
++            // A top field looks at the line of its own field.
++            let back = if field && bottom == 0 { 2 } else { 1 };
++            y0.checked_sub(back)
++        };
++        if let Some(row) = up() {
++            let wide = (from.w - x0).min(side + side / 2);
++            for i in 0..wide {
++                to.px[1 + i] = get(x0 + i, row);
++            }
++        }
++        if let Some(row) = up()
++            && x0 > 0
++        {
++            to.px[0] = get(x0 - 1, row);
++        }
++        if x0 > 0 {
++            for r in 0..side {
++                to.px[(r + 1) * to.w] = get(x0 - 1, first + r * step);
++            }
++        }
++    }
++
++    /// Puts the macroblock decoded in `from` back into the picture.
++    #[allow(clippy::too_many_arguments)]
++    pub(crate) fn scatter(&mut self, plane: usize, from: &Plane, side: usize, x: usize, y: usize, bottom: usize, field: bool) {
++        let to = &mut self.planes[plane];
++        let y0 = y * 2 * side;
++        let (first, step) = if field { (y0 + bottom, 2) } else { (y0 + bottom * side, 1) };
++        for r in 0..side {
++            let at = (first + r * step) * to.w + x * side;
++            to.px[at..at + side].copy_from_slice(&from.px[(r + 1) * from.w + 1..][..side]);
++        }
++    }
++
++    /// The availability of a macroblock's neighbours outside MBAFF.
++    pub(crate) fn plain(&self, at: usize, slice: u16) -> Around {
++        let w = self.mbs_w;
++        let (x, y) = (at % w, at / w);
++        let get = |ok: bool, at: usize| (ok && self.mbs[at].slice == slice).then(|| self.mbs[at]);
++        let left = get(x > 0, at.wrapping_sub(1));
++        let top = get(y > 0, at.wrapping_sub(w));
++        let corner = get(x > 0 && y > 0, at.wrapping_sub(w + 1)).is_some();
++        let right = get(y > 0 && x + 1 < w, (at + 1).wrapping_sub(w)).is_some();
++        Around { near: (left.is_some(), top.is_some(), corner, right), left, top }
++    }
++}
++
++/// Availability as the predictors take it.
++pub(crate) fn near(n: (bool, bool, bool, bool), mid: i32) -> Near {
++    Near { left: n.0, top: n.1, corner: n.2, top_right: n.3, mid }
++}
 diff --git a/crates/own/codecs/src/h264/mod.rs b/crates/own/codecs/src/h264/mod.rs
 new file mode 100644
-index 0000000..3d9270a
+index 0000000..1ae729b
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/mod.rs
-@@ -0,0 +1,438 @@
-+//! H.264 (AVC), intra pictures only: one key frame of a video. 8 bits, 4:2:0
-+//! or grey, progressive; other forms are not decoded.
+@@ -0,0 +1,463 @@
++//! H.264 (AVC), intra pictures only: one key frame of a video. 8 to 10 bits,
++//! 4:2:0 or grey, progressive or interlaced.
 +
 +mod deblock;
 +mod intra;
++mod mbaff;
 +mod slice;
 +
 +use crate::base::{at, be};
@@ -4380,6 +4919,7 @@ index 0000000..3d9270a
 +struct Sps {
 +    id: usize,
 +    chroma: usize,
++    depth: usize,
 +    mbs_w: usize,
 +    mbs_h: usize,
 +    log2_frame_num: usize,
@@ -4387,6 +4927,8 @@ index 0000000..3d9270a
 +    log2_poc: usize,
 +    delta_pic_zero: bool,
 +    frame_only: bool,
++    /// Each macroblock pair chooses frame or field coding.
++    mbaff: bool,
 +    crop: [usize; 4],
 +    matrix: u8,
 +    full_range: bool,
@@ -4493,6 +5035,7 @@ index 0000000..3d9270a
 +    let mut s = Sps {
 +        id,
 +        chroma: 1,
++        depth: 8,
 +        mbs_w: 0,
 +        mbs_h: 0,
 +        log2_frame_num: 0,
@@ -4500,6 +5043,7 @@ index 0000000..3d9270a
 +        log2_poc: 0,
 +        delta_pic_zero: false,
 +        frame_only: true,
++        mbaff: false,
 +        crop: [0; 4],
 +        matrix: 2,
 +        full_range: false,
@@ -4508,8 +5052,13 @@ index 0000000..3d9270a
 +    };
 +    if matches!(profile, 100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135) {
 +        s.chroma = b.ue();
-+        if s.chroma > 1 || b.ue() != 0 || b.ue() != 0 || b.flag() {
-+            return None; // 4:2:2, 4:4:4, more than 8 bits or lossless
++        if s.chroma > 1 {
++            return None; // 4:2:2 and 4:4:4
++        }
++        s.depth = 8 + b.ue().min(8);
++        let other = 8 + b.ue().min(8);
++        if s.depth > 10 || (s.chroma != 0 && other != s.depth) || b.flag() {
++            return None; // more than 10 bits, or lossless
 +        }
 +        s.has_scale = b.flag();
 +        if s.has_scale {
@@ -4538,9 +5087,7 @@ index 0000000..3d9270a
 +    let units = b.ue().checked_add(1)?;
 +    s.frame_only = b.flag();
 +    s.mbs_h = units.checked_mul(2 - s.frame_only as usize)?;
-+    if !s.frame_only && b.flag() {
-+        return None; // field and frame macroblocks mixed
-+    }
++    s.mbaff = !s.frame_only && b.flag();
 +    b.flag();
 +    if b.flag() {
 +        for c in &mut s.crop {
@@ -4549,10 +5096,6 @@ index 0000000..3d9270a
 +        if !s.frame_only {
 +            s.crop[2] *= 2;
 +            s.crop[3] *= 2;
-+        }
-+        if s.chroma == 0 {
-+            // without chroma the crop counts luma samples
-+            s.crop = s.crop.map(|c| c / 2);
 +        }
 +    }
 +    if b.flag() {
@@ -4623,6 +5166,11 @@ index 0000000..3d9270a
 +pub(crate) struct Frame {
 +    pub planes: [Plane; 3],
 +    pub mbs_w: usize,
++    pub depth: usize,
++    pub mbaff: bool,
++    /// A single field was coded, the bottom one or the top one.
++    pub field: bool,
++    pub bottom: bool,
 +    pub mbs: Vec<slice::Mb>,
 +}
 +
@@ -4705,20 +5253,19 @@ index 0000000..3d9270a
 +                let p = &pics.iter().find(|x| x.0 == id)?.1;
 +                let s = seqs.iter().find(|x| x.id == p.sps)?;
 +                b.u(s.log2_frame_num);
-+                if !s.frame_only && b.flag() {
-+                    return None; // one field
-+                }
++                let field = !s.frame_only && b.flag();
++                let bottom = field && b.flag();
 +                if kind == 5 {
 +                    b.ue();
 +                }
 +                if s.poc_type == 0 {
 +                    b.u(s.log2_poc);
-+                    if p.bottom_field_order {
++                    if p.bottom_field_order && !field {
 +                        b.se();
 +                    }
 +                } else if s.poc_type == 1 && !s.delta_pic_zero {
 +                    b.se();
-+                    if p.bottom_field_order {
++                    if p.bottom_field_order && !field {
 +                        b.se();
 +                    }
 +                }
@@ -4752,19 +5299,26 @@ index 0000000..3d9270a
 +                        filter.beta = 2 * b.se();
 +                    }
 +                }
-+                if !(0..=51).contains(&qp) {
++                if !(-6 * (s.depth as i32 - 8)..=51).contains(&qp) {
 +                    return None;
 +                }
 +                if frame.is_none() {
-+                    let (w, h) = (s.mbs_w * 16, s.mbs_h * 16);
++                    let mbs_h = if field { s.mbs_h / 2 } else { s.mbs_h };
++                    let (w, h) = (s.mbs_w * 16, mbs_h * 16);
 +                    let chroma = if s.chroma == 0 { 0 } else { (w / 2) * (h / 2) };
-+                    let plane = |w: usize, n: usize| Plane { w, px: vec![128; n], h: if w == 0 { 0 } else { n / w.max(1) } };
++                    let plane = |w: usize, n: usize| Plane { w, px: vec![1 << (s.depth - 1); n], h: if w == 0 { 0 } else { n / w.max(1) } };
 +                    let planes = [plane(w, w * h), plane(w / 2, chroma), plane(w / 2, chroma)];
-+                    let mbs = vec![slice::Mb::default(); s.mbs_w * s.mbs_h];
-+                    frame = Some((Frame { planes, mbs_w: s.mbs_w, mbs }, s.clone()));
++                    let mbs = vec![slice::Mb::default(); s.mbs_w * mbs_h];
++                    let mbaff = s.mbaff && !field;
++                    frame = Some((Frame { planes, mbs_w: s.mbs_w, depth: s.depth, mbaff, field, bottom, mbs }, s.clone()));
 +                }
 +                let (f, seq) = frame.as_mut()?;
-+                if first >= f.mbs.len() || slices >= 1024 || seq.mbs_w != s.mbs_w || seq.mbs_h != s.mbs_h {
++                // The other field of the pair is another picture.
++                if f.field != field || f.bottom != bottom {
++                    break;
++                }
++                let first = first.saturating_mul(1 + f.mbaff as usize);
++                if first >= f.mbs.len() || slices >= 1024 || seq.depth != s.depth || seq.mbs_w != s.mbs_w || seq.mbs_h != s.mbs_h {
 +                    break;
 +                }
 +                slices += 1;
@@ -4780,14 +5334,23 @@ index 0000000..3d9270a
 +        return None;
 +    }
 +    deblock::apply(&mut f, &filters);
++    // One field alone: every line twice.
++    if f.field {
++        for p in &mut f.planes {
++            if p.w > 0 {
++                p.px = p.px.chunks_exact(p.w).flat_map(|line| line.iter().chain(line).copied()).collect();
++                p.h *= 2;
++            }
++        }
++    }
 +    let y = Yuv {
 +        planes: &f.planes,
 +        width: s.mbs_w * 16,
 +        height: s.mbs_h * 16,
 +        crop: s.crop,
 +        chroma: s.chroma,
-+        depth_y: 8,
-+        depth_c: 8,
++        depth_y: s.depth,
++        depth_c: s.depth,
 +        // Not said: HD pictures are BT.709, smaller ones BT.601.
 +        matrix: if s.matrix == 2 && s.mbs_h > 36 { 1 } else { s.matrix },
 +        full_range: s.full_range,
@@ -4796,14 +5359,14 @@ index 0000000..3d9270a
 +}
 diff --git a/crates/own/codecs/src/h264/slice.rs b/crates/own/codecs/src/h264/slice.rs
 new file mode 100644
-index 0000000..a09f67a
+index 0000000..a41b1dd
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/slice.rs
-@@ -0,0 +1,810 @@
+@@ -0,0 +1,884 @@
 +//! The macroblocks of an intra slice: syntax (CAVLC or CABAC), dequantization,
 +//! transforms and reconstruction (H.264 7.3 to 9.3).
 +
-+use super::{Frame, Pps, Sps, TABLES, intra, zigzag};
++use super::{Frame, Pps, Sps, TABLES, intra, mbaff, zigzag};
 +use crate::base::Lim;
 +use crate::hevc::cabac::{Cabac, state};
 +use crate::hevc::params::Bits;
@@ -4815,14 +5378,16 @@ index 0000000..a09f67a
 +    pub kind: u8,
 +    pub cbp: u8,
 +    chroma_mode: u8,
-+    pub qp: u8,
++    pub qp: i8,
++    /// Coded as one field of its pair.
++    pub field: bool,
 +    delta: bool,
 +    /// Coded flags of the luma, Cb and Cr DC blocks.
-+    dc: u8,
++    pub(crate) dc: u8,
 +    /// Prediction mode of each 4x4 block, in raster order.
-+    modes: [u8; 16],
++    pub(crate) modes: [u8; 16],
 +    /// Coefficients of each 4x4 block: 16 luma, 4 Cb, 4 Cr.
-+    nz: [u8; 24],
++    pub(crate) nz: [u8; 24],
 +}
 +
 +pub(crate) const I4: u8 = 0;
@@ -4841,6 +5406,11 @@ index 0000000..a09f67a
 +const T_V8_AT: usize = 2578;
 +const T_SIG8: usize = 2594;
 +const T_LAST8: usize = 2657;
++const T_CTX8F: usize = 2720;
++const T_SCAN8F: usize = 2768;
++const T_SIG8F: usize = 2832;
++/// The scan of a 4x4 field block, in raster places.
++const FIELD4: [u8; 16] = [0, 4, 1, 8, 12, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15];
 +
 +/// Coded block pattern of an intra macroblock by its code number.
 +const CBP: [u8; 48] = [
@@ -4849,8 +5419,9 @@ index 0000000..a09f67a
 +const CBP_GREY: [u8; 16] = [15, 0, 7, 11, 13, 14, 3, 5, 10, 12, 1, 2, 4, 8, 6, 9];
 +const QPC: [u8; 22] = [29, 30, 31, 32, 32, 33, 34, 34, 35, 35, 36, 36, 37, 37, 37, 38, 38, 38, 39, 39, 39, 39];
 +
-+pub(crate) fn chroma_qp(qp: i32, offset: i32) -> i32 {
-+    let q = qp.saturating_add(offset).lim(0, 51);
++/// The chroma quantizer; `low` is how far below zero deeper samples reach.
++pub(crate) fn chroma_qp(qp: i32, offset: i32, low: i32) -> i32 {
++    let q = qp.saturating_add(offset).lim(-low, 51);
 +    if q < 30 { q } else { QPC[q as usize - 30] as i32 }
 +}
 +
@@ -4875,6 +5446,9 @@ index 0000000..a09f67a
 +    grey: bool,
 +    id: u16,
 +    qp: i32,
++    /// Six steps of the quantizer for each bit beyond eight.
++    low: i32,
++    depth: usize,
 +    /// Whether the macroblock before changed the quantizer.
 +    delta: bool,
 +    x: usize,
@@ -4884,6 +5458,15 @@ index 0000000..a09f67a
 +    mb: Mb,
 +    left: Option<Mb>,
 +    top: Option<Mb>,
++    /// Whether the neighbours left, above, above left and above right exist.
++    near: (bool, bool, bool, bool),
++    /// Where the macroblock's luma and chroma start in the planes.
++    org: [(usize, usize); 2],
++    mbaff: bool,
++    field_picture: bool,
++    /// The frame and the field scans.
++    scans4: [[u8; 16]; 2],
++    scans8: [[u8; 64]; 2],
 +    zz4: [u8; 16],
 +    zz8: [u8; 64],
 +}
@@ -4902,17 +5485,26 @@ index 0000000..a09f67a
 +    let src = if pps.cabac {
 +        let pos = b.pos.div_ceil(8) * 8;
 +        data = b.data();
-+        let ctx = std::array::from_fn(|i| state(TABLES[2 * i] as i8 as i32, TABLES[2 * i + 1] as i8 as i32, qp));
++        // The contexts of 8x8 field blocks were added after the other tables.
++        let ctx = std::array::from_fn(|i| {
++            let at = if i < 436 { 2 * i } else { T_CTX8F + 2 * (i - 436) };
++            state(TABLES[at] as i8 as i32, TABLES[at + 1] as i8 as i32, qp.lim(0, 51))
++        });
 +        Source::Cabac(Cabac::at(&data, pos, ctx))
 +    } else {
 +        Source::Vlc(b)
 +    };
 +    let total = f.mbs.len();
-+    let mut s = Slice { f, src, pps, grey: sps.chroma == 0, id, qp, delta: false, x: 0, y: 0, at: 0, mb: Mb::default(), left: None, top: None, zz4, zz8 };
++    let depth = f.depth;
++    let (mbaff, field_picture) = (f.mbaff, f.field);
++    let mut scan8f = [0u8; 64];
++    scan8f.copy_from_slice(&TABLES[T_SCAN8F..T_SCAN8F + 64]);
++    let mut s = Slice { f, src, pps, grey: sps.chroma == 0, id, qp, low: 6 * (depth as i32 - 8), depth, delta: false, x: 0, y: 0, at: 0, mb: Mb::default(), left: None, top: None, near: (false, false, false, false), org: [(0, 0); 2], mbaff, field_picture, scans4: [zz4, FIELD4], scans8: [zz8, scan8f], zz4, zz8 };
 +    for at in first..total {
 +        s.macroblock(at)?;
 +        let end = match &mut s.src {
-+            Source::Cabac(c) => c.terminate() || c.over(),
++            // A pair's two macroblocks end together.
++            Source::Cabac(c) => (!(s.mbaff && at % 2 == 0) && c.terminate()) || c.over(),
 +            Source::Vlc(b) => !b.more(),
 +        };
 +        if end {
@@ -4923,16 +5515,56 @@ index 0000000..a09f67a
 +}
 +
 +impl Slice<'_, '_> {
-+    fn neighbour(&self, ok: bool, at: usize) -> Option<Mb> {
-+        (ok && self.f.mbs[at].slice == self.id).then(|| self.f.mbs[at])
++    fn set_field(&mut self, field: bool) {
++        self.mb.field = field;
++        (self.zz4, self.zz8) = (self.scans4[field as usize], self.scans8[field as usize]);
 +    }
 +
++    /// Decodes the macroblock of address `at`, in decoding order.
 +    fn macroblock(&mut self, at: usize) -> Option<()> {
 +        let w = self.f.mbs_w;
-+        (self.x, self.y, self.at) = (at % w, at / w, at);
-+        self.left = self.neighbour(self.x > 0, at.wrapping_sub(1));
-+        self.top = self.neighbour(self.y > 0, at.wrapping_sub(w));
-+        self.mb = Mb { slice: self.id, qp: self.qp as u8, ..Mb::default() };
++        self.mb = Mb { slice: self.id, qp: self.qp as i8, ..Mb::default() };
++        if !self.mbaff {
++            (self.x, self.y, self.at) = (at % w, at / w, at);
++            self.org = [(self.x * 16, self.y * 16), (self.x * 8, self.y * 8)];
++            self.set_field(self.field_picture);
++            let a = self.f.plain(at, self.id);
++            (self.left, self.top, self.near) = (a.left, a.top, a.near);
++            return self.body();
++        }
++        let (x, y, bottom) = (at / 2 % w, at / 2 / w, at % 2);
++        (self.x, self.y, self.at) = (x, y, (2 * y + bottom) * w + x);
++        let field = if bottom == 1 {
++            self.f.mbs[self.at - w].field
++        } else {
++            let inc = self.f.field_pairs(x, y, self.id);
++            match &mut self.src {
++                Source::Vlc(b) => b.flag(),
++                Source::Cabac(c) => c.decide(70 + inc),
++            }
++        };
++        self.set_field(field);
++        let a = self.f.around(x, y, bottom, field, self.id);
++        (self.left, self.top, self.near) = (a.left, a.top, a.near);
++        self.org = [(1, 1), (1, 1)];
++        // Decoded aside, among its neighbours, then put in its rows.
++        let blank = |w: usize, h: usize| Plane { w, h, px: vec![0; w * h] };
++        let mut own = [blank(32, 17), blank(16, 9), blank(16, 9)];
++        let planes = if self.grey { 1 } else { 3 };
++        for (p, to) in own.iter_mut().enumerate().take(planes) {
++            self.f.gather(p, to, if p == 0 { 16 } else { 8 }, x, y, bottom, field);
++        }
++        std::mem::swap(&mut self.f.planes, &mut own);
++        let done = self.body();
++        std::mem::swap(&mut self.f.planes, &mut own);
++        for (p, from) in own.iter().enumerate().take(planes) {
++            self.f.scatter(p, from, if p == 0 { 16 } else { 8 }, x, y, bottom, field);
++        }
++        done
++    }
++
++    fn body(&mut self) -> Option<()> {
++        let at = self.at;
 +        let kind = self.mb_type()?;
 +        if kind == 25 {
 +            self.pcm();
@@ -4962,12 +5594,12 @@ index 0000000..a09f67a
 +        }
 +        if self.mb.cbp != 0 || self.mb.kind == I16 {
 +            let d = self.qp_delta()?;
-+            self.qp = (self.qp + d + 52).rem_euclid(52);
++            self.qp = (self.qp + d + 52 + 2 * self.low).rem_euclid(52 + self.low) - self.low;
 +            self.delta = d != 0;
 +        } else {
 +            self.delta = false;
 +        }
-+        self.mb.qp = self.qp as u8;
++        self.mb.qp = self.qp as i8;
 +        self.mb.delta = self.delta;
 +        self.luma(mode16)?;
 +        if !self.grey {
@@ -5011,20 +5643,20 @@ index 0000000..a09f67a
 +        self.mb.dc = 7;
 +        self.mb.nz = [16; 24];
 +        self.mb.modes = [2; 16];
-+        let (x, y, planes) = (self.x, self.y, if self.grey { 1 } else { 3 });
++        let (org, planes) = (self.org, if self.grey { 1 } else { 3 });
 +        let mut samples = [0u16; 384];
 +        let n = if self.grey { 256 } else { 384 };
 +        match &mut self.src {
 +            Source::Vlc(b) => {
 +                b.pos = b.pos.div_ceil(8) * 8;
 +                for v in &mut samples[..n] {
-+                    *v = b.u(8) as u16;
++                    *v = b.u(self.depth) as u16;
 +                }
 +            }
 +            Source::Cabac(c) => {
 +                c.align();
 +                for v in &mut samples[..n] {
-+                    *v = c.raw(8) as u16;
++                    *v = c.raw(self.depth) as u16;
 +                }
 +                c.restart();
 +            }
@@ -5032,8 +5664,9 @@ index 0000000..a09f67a
 +        let mut from = 0;
 +        for (i, p) in self.f.planes.iter_mut().take(planes).enumerate() {
 +            let side = if i == 0 { 16 } else { 8 };
++            let (x, y) = org[(i > 0) as usize];
 +            for row in 0..side {
-+                let to = (y * side + row) * p.w + x * side;
++                let to = (y + row) * p.w + x;
 +                p.px[to..to + side].copy_from_slice(&samples[from..from + side]);
 +                from += side;
 +            }
@@ -5053,8 +5686,9 @@ index 0000000..a09f67a
 +        let step = if self.mb.kind == I8 { 2 } else { 1 };
 +        for i in 0..16 / (step * step) {
 +            let (bx, by) = if step == 2 { ((i % 2) * 2, (i / 2) * 2) } else { block_at(i) };
-+            let a = if bx > 0 { Some(self.mb.modes[by * 4 + bx - 1]) } else { self.left.map(|m| if m.kind <= I8 { m.modes[by * 4 + 3] } else { 2 }) };
-+            let b = if by > 0 { Some(self.mb.modes[by * 4 - 4 + bx]) } else { self.top.map(|m| if m.kind <= I8 { m.modes[12 + bx] } else { 2 }) };
++            // (Macroblocks not predicted block by block note the mean for every block.)
++            let a = if bx > 0 { Some(self.mb.modes[by * 4 + bx - 1]) } else { self.left.map(|m| m.modes[by * 4 + 3]) };
++            let b = if by > 0 { Some(self.mb.modes[by * 4 - 4 + bx]) } else { self.top.map(|m| m.modes[12 + bx]) };
 +            let guess = match (a, b) {
 +                (Some(a), Some(b)) => a.min(b),
 +                _ => 2,
@@ -5131,13 +5765,14 @@ index 0000000..a09f67a
 +
 +    fn qp_delta(&mut self) -> Option<i32> {
 +        let before = self.delta as usize;
++        let low = self.low;
 +        match &mut self.src {
-+            Source::Vlc(b) => Some(b.se()).filter(|d| (-26..=25).contains(d)),
++            Source::Vlc(b) => Some(b.se()).filter(|d| (-26 - low / 2..=25 + low / 2).contains(d)),
 +            Source::Cabac(c) => {
 +                let mut v = 0;
 +                while c.decide(if v == 0 { 60 + before } else if v == 1 { 62 } else { 63 }) {
 +                    v += 1;
-+                    if v > 52 {
++                    if v > 52 + low {
 +                        return None;
 +                    }
 +                }
@@ -5175,7 +5810,7 @@ index 0000000..a09f67a
 +                        return Some(0);
 +                    }
 +                }
-+                cabac_block(c, cat, out)
++                cabac_block(c, cat, out, self.mb.field)
 +            }
 +        }
 +    }
@@ -5210,11 +5845,10 @@ index 0000000..a09f67a
 +
 +    /// Predicts, then adds the residual of, the luma of the macroblock.
 +    fn luma(&mut self, mode16: usize) -> Option<()> {
-+        let (x0, y0, qp) = (self.x * 16, self.y * 16, self.qp);
++        let ((x0, y0), qp) = (self.org[0], self.qp + self.low);
++        let (mid, max) = (1i32 << (self.depth - 1), (1i32 << self.depth) - 1);
 +        let cabac = self.pps.cabac;
-+        let c = if self.y > 0 && self.x + 1 < self.f.mbs_w { self.neighbour(true, self.at + 1 - self.f.mbs_w) } else { None };
-+        let d = self.neighbour(self.x > 0 && self.y > 0, self.at.wrapping_sub(self.f.mbs_w + 1));
-+        let near = intra::Near { left: self.left.is_some(), top: self.top.is_some(), corner: d.is_some(), top_right: c.is_some() };
++        let near = mbaff::near(self.near, mid);
 +        match self.mb.kind {
 +            I16 => {
 +                intra::whole(&mut self.f.planes[0], x0, y0, 16, mode16, near);
@@ -5244,7 +5878,7 @@ index 0000000..a09f67a
 +                        }
 +                    }
 +                    block[0] = dc[r];
-+                    add4(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, &mut block);
++                    add4(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, &mut block, max);
 +                }
 +            }
 +            I4 => {
@@ -5263,6 +5897,7 @@ index 0000000..a09f67a
 +                            (false, false) => near.corner,
 +                        },
 +                        top_right,
++                        mid,
 +                    };
 +                    intra::block(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, 4, self.mb.modes[r], here);
 +                    if self.mb.cbp >> (i / 4) & 1 != 0 {
@@ -5276,7 +5911,7 @@ index 0000000..a09f67a
 +                                    block[p] = ((self.scale4(0, qp, p, v) + 8) >> 4) as i32;
 +                                }
 +                            }
-+                            add4(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, &mut block);
++                            add4(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, &mut block, max);
 +                        }
 +                    }
 +                }
@@ -5299,6 +5934,7 @@ index 0000000..a09f67a
 +                            2 => true,
 +                            _ => false,
 +                        },
++                        mid,
 +                    };
 +                    let r = by * 8 + bx * 2;
 +                    intra::block(&mut self.f.planes[0], x0 + bx * 8, y0 + by * 8, 8, self.mb.modes[r], here);
@@ -5331,7 +5967,7 @@ index 0000000..a09f67a
 +                            block[p] = (((v as i64 * norm * self.pps.scale.s8[p] as i64) << (qp / 6)) + 32 >> 6).lim(-(1 << 24), 1 << 24) as i32;
 +                        }
 +                    }
-+                    add8(&mut self.f.planes[0], x0 + bx * 8, y0 + by * 8, &mut block);
++                    add8(&mut self.f.planes[0], x0 + bx * 8, y0 + by * 8, &mut block, max);
 +                }
 +            }
 +        }
@@ -5339,11 +5975,11 @@ index 0000000..a09f67a
 +    }
 +
 +    fn chroma(&mut self) -> Option<()> {
-+        let (x0, y0) = (self.x * 8, self.y * 8);
-+        let d = self.neighbour(self.x > 0 && self.y > 0, self.at.wrapping_sub(self.f.mbs_w + 1));
-+        let near = intra::Near { left: self.left.is_some(), top: self.top.is_some(), corner: d.is_some(), top_right: false };
++        let (x0, y0) = self.org[1];
++        let near = mbaff::near(self.near, 1 << (self.depth - 1));
 +        let coded = self.mb.cbp >> 4;
-+        let qps = [chroma_qp(self.qp, self.pps.chroma_offset[0]), chroma_qp(self.qp, self.pps.chroma_offset[1])];
++        let max = (1i32 << self.depth) - 1;
++        let qps = [0, 1].map(|i| chroma_qp(self.qp, self.pps.chroma_offset[i], self.low) + self.low);
 +        let mut dc = [[0i32; 4]; 2];
 +        for (i, list) in dc.iter_mut().enumerate() {
 +            if coded != 0 {
@@ -5373,7 +6009,7 @@ index 0000000..a09f67a
 +                }
 +                block[0] = dc[i][k];
 +                if coded != 0 {
-+                    add4(&mut self.f.planes[1 + i], x0 + k % 2 * 4, y0 + k / 2 * 4, &mut block);
++                    add4(&mut self.f.planes[1 + i], x0 + k % 2 * 4, y0 + k / 2 * 4, &mut block, max);
 +                }
 +            }
 +        }
@@ -5488,7 +6124,7 @@ index 0000000..a09f67a
 +}
 +
 +/// One coded residual block in binary arithmetic coding (7.3.5.3.3).
-+fn cabac_block(c: &mut Cabac, cat: usize, out: &mut [i32]) -> Option<u8> {
++fn cabac_block(c: &mut Cabac, cat: usize, out: &mut [i32], field: bool) -> Option<u8> {
 +    const MAP: [usize; 5] = [0, 15, 29, 44, 47];
 +    let max = out.len();
 +    let mut places = [0u8; 64];
@@ -5496,10 +6132,11 @@ index 0000000..a09f67a
 +    let mut ended = false;
 +    for i in 0..max - 1 {
 +        let (sig, last) = match cat {
++            CAT_8X8 if field => (436 + TABLES[T_SIG8F + i] as usize, 451 + TABLES[T_LAST8 + i] as usize),
 +            CAT_8X8 => (402 + TABLES[T_SIG8 + i] as usize, 417 + TABLES[T_LAST8 + i] as usize),
 +            _ => {
 +                let inc = MAP[cat] + if cat == CAT_CDC { i.min(2) } else { i };
-+                (105 + inc, 166 + inc)
++                if field { (277 + inc, 338 + inc) } else { (105 + inc, 166 + inc) }
 +            }
 +        };
 +        if c.decide(sig) {
@@ -5563,16 +6200,16 @@ index 0000000..a09f67a
 +
 +type Plane = crate::hevc::decode::Plane;
 +
-+fn put(p: &mut Plane, x0: usize, y0: usize, n: usize, r: &[i32]) {
++fn put(p: &mut Plane, x0: usize, y0: usize, n: usize, r: &[i32], max: i32) {
 +    for y in 0..n {
 +        let row = (y0 + y) * p.w + x0;
 +        for (d, &v) in p.px[row..row + n].iter_mut().zip(&r[y * n..]) {
-+            *d = (*d as i32).saturating_add((v.saturating_add(32)) >> 6).lim(0, 255) as u16;
++            *d = (*d as i32).saturating_add((v.saturating_add(32)) >> 6).lim(0, max) as u16;
 +        }
 +    }
 +}
 +
-+fn add4(p: &mut Plane, x: usize, y: usize, c: &mut [i32; 16]) {
++fn add4(p: &mut Plane, x: usize, y: usize, c: &mut [i32; 16], max: i32) {
 +    for (step, line_step) in [(1, 4), (4, 1)] {
 +        for line in 0..4 {
 +            let i = line * line_step;
@@ -5585,10 +6222,10 @@ index 0000000..a09f67a
 +            c[i + 3 * step] = e0.wrapping_sub(e3);
 +        }
 +    }
-+    put(p, x, y, 4, c);
++    put(p, x, y, 4, c, max);
 +}
 +
-+fn add8(p: &mut Plane, x: usize, y: usize, c: &mut [i32; 64]) {
++fn add8(p: &mut Plane, x: usize, y: usize, c: &mut [i32; 64], max: i32) {
 +    for (step, line_step) in [(1, 8), (8, 1)] {
 +        for line in 0..8 {
 +            let i = line * line_step;
@@ -5608,45 +6245,48 @@ index 0000000..a09f67a
 +            }
 +        }
 +    }
-+    put(p, x, y, 8, c);
++    put(p, x, y, 8, c, max);
 +}
 diff --git a/crates/own/codecs/src/h264/tables.bin b/crates/own/codecs/src/h264/tables.bin
 new file mode 100644
-index 0000000000000000000000000000000000000000..f11ce37bcf6d115f9ec5e6bf427338060b18e725
+index 0000000000000000000000000000000000000000..8594f0cb4a707524005f5eab2e5e924bcb06a289
 GIT binary patch
-literal 2720
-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
-a2ci$UQ2Ws>Jg<j!`k3x+I)S>wiGKrqX<)|y
+literal 2895
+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
+A9{>OV
 
 literal 0
 HcmV?d00001
@@ -6072,7 +6712,7 @@ HcmV?d00001
 
 diff --git a/crates/own/codecs/src/hevc/cabac.rs b/crates/own/codecs/src/hevc/cabac.rs
 new file mode 100644
-index 0000000..db76ff9
+index 0000000..c9a3235
 --- /dev/null
 +++ b/crates/own/codecs/src/hevc/cabac.rs
 @@ -0,0 +1,120 @@
@@ -6109,7 +6749,7 @@ index 0000000..db76ff9
 +
 +/// Probability state << 1 | most probable symbol, for every context.
 +/// Room for H.264 too, which uses more of them.
-+pub type Contexts = [u8; 436];
++pub type Contexts = [u8; 460];
 +
 +pub fn contexts(qp: i32) -> Contexts {
 +    std::array::from_fn(|i| {
@@ -9868,7 +10508,7 @@ index 0000000..9aa0a6d
 +}
 diff --git a/crates/own/codecs/src/video/mp4.rs b/crates/own/codecs/src/video/mp4.rs
 new file mode 100644
-index 0000000..329972e
+index 0000000..1f3439b
 --- /dev/null
 +++ b/crates/own/codecs/src/video/mp4.rs
 @@ -0,0 +1,160 @@
@@ -9981,7 +10621,7 @@ index 0000000..329972e
 +        let chunks = end.checked_sub(start)?;
 +        let here = chunks.saturating_mul(n);
 +        if n > 0 && sample - first < here {
-+            (chunk, per) = (start - 1 + (sample - first) / n, n);
++            (chunk, per) = (start.checked_sub(1)?.checked_add((sample - first) / n)?, n);
 +            first += (sample - first) / n * n;
 +            break;
 +        }
@@ -9991,8 +10631,8 @@ index 0000000..329972e
 +        return None;
 +    }
 +    let mut at = match child(stbl, b"stco") {
-+        Some(c) => be(c, 8 + 4 * chunk, 4)?,
-+        None => be(child(stbl, b"co64")?, 8 + 8 * chunk, 8)?,
++        Some(c) => be(c, chunk.checked_mul(4)?.checked_add(8)?, 4)?,
++        None => be(child(stbl, b"co64")?, chunk.checked_mul(8)?.checked_add(8)?, 8)?,
 +    } as u64;
 +    for i in first..sample {
 +        at = at.checked_add(size_of(i)? as u64)?;
@@ -18816,7 +19456,7 @@ index 0000000..01280b0
 +    Some(nodes)
 +}
 diff --git a/lang/ar-SA.toml b/lang/ar-SA.toml
-index 7664d13..ef81def 100644
+index 7664d13..4428aef 100644
 --- a/lang/ar-SA.toml
 +++ b/lang/ar-SA.toml
 @@ -13,6 +13,10 @@ new_hardlink = "رابط صلب…"
@@ -18846,7 +19486,7 @@ index 7664d13..ef81def 100644
  
  [log]
 -allow_dirty_on = "سُمح بوحدة التخزين غير النظيفة: قد يلزم استرداد السجل؛ القراءة على مسؤوليتك"
-+ext_not_clean = "لم يُلغَ تحميل المجلد بشكل سليم: تظهر الملفات كما هي على القرص وقد تكون غير متسقة."
++ext_not_clean = "لم يُلغَ التحميل بسلامة؛ قد يوجد عدم اتساق."
 +ext_as_stored = "تعذرت قراءة سجل اليومية: تظهر الملفات كما هي على القرص."
 +ext_journal_memory = "طُبِّق سجل اليومية المعلق في الذاكرة فقط؛ لم يتغير القرص."
  write_mode_on = "وضع الكتابة مفعّل: استخدمه على وحدات تخزين غير مركّبة فقط واحتفظ بنسخة احتياطية."
@@ -18888,7 +19528,7 @@ index 7664d13..ef81def 100644
  need_select = "حدد ملفًا واحدًا أو أكثر أولًا."
  busy = "عملية أخرى قيد التشغيل."
 diff --git a/lang/bn-BD.toml b/lang/bn-BD.toml
-index 34e3ad2..a7f19ea 100644
+index 34e3ad2..390aeff 100644
 --- a/lang/bn-BD.toml
 +++ b/lang/bn-BD.toml
 @@ -13,6 +13,10 @@ new_hardlink = "হার্ড লিংক…"
@@ -18918,7 +19558,7 @@ index 34e3ad2..a7f19ea 100644
  
  [log]
 -allow_dirty_on = "অপরিচ্ছন্ন ভলিউম অনুমোদিত: জার্নাল পুনরুদ্ধার লাগতে পারে; পড়া নিজ ঝুঁকিতে"
-+ext_not_clean = "ভলিউমটি ঠিকভাবে আনমাউন্ট করা হয়নি: ফাইলগুলো ডিস্কে যেমন আছে তেমনই দেখানো হচ্ছে, অসংগতি থাকতে পারে।"
++ext_not_clean = "ঠিকভাবে আনমাউন্ট হয়নি; অসংগতি থাকতে পারে।"
 +ext_as_stored = "জার্নাল পড়া যায়নি: ফাইলগুলো ডিস্কে যেমন আছে তেমনই দেখানো হচ্ছে।"
 +ext_journal_memory = "মুলতুবি জার্নাল শুধু মেমরিতে প্রয়োগ করা হয়েছে; ডিস্ক বদলায়নি।"
  write_mode_on = "রাইট মোড চালু: শুধু আনমাউন্ট করা ভলিউমে ব্যবহার করুন এবং ব্যাকআপ রাখুন।"
@@ -18960,7 +19600,7 @@ index 34e3ad2..a7f19ea 100644
  need_select = "আগে এক বা একাধিক ফাইল নির্বাচন করুন।"
  busy = "অন্য একটি অপারেশন চলছে।"
 diff --git a/lang/cs-CZ.toml b/lang/cs-CZ.toml
-index 8a754dc..cd21c66 100644
+index 8a754dc..565fc58 100644
 --- a/lang/cs-CZ.toml
 +++ b/lang/cs-CZ.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Pevný odkaz…"
@@ -18990,7 +19630,7 @@ index 8a754dc..cd21c66 100644
  
  [log]
 -allow_dirty_on = "Povolen nečistý svazek: žurnál může vyžadovat obnovu; čtete na vlastní riziko"
-+ext_not_clean = "Svazek nebyl čistě odpojen: soubory se zobrazují tak, jak jsou na disku, a mohou být nekonzistentní."
++ext_not_clean = "Nečistě odpojeno; data mohou být nekonzistentní."
 +ext_as_stored = "Žurnál se nepodařilo přečíst: soubory se zobrazují tak, jak jsou na disku."
 +ext_journal_memory = "Nedokončený žurnál byl použit jen v paměti; disk se nezměnil."
  write_mode_on = "Režim zápisu ZAPNUT: používejte jen na ODPOJENÝCH svazcích a mějte zálohu."
@@ -19032,7 +19672,7 @@ index 8a754dc..cd21c66 100644
  need_select = "Nejprve vyberte jeden nebo více souborů."
  busy = "Probíhá jiná operace."
 diff --git a/lang/de-DE.toml b/lang/de-DE.toml
-index b40a523..7a64e5c 100644
+index b40a523..1ea1dea 100644
 --- a/lang/de-DE.toml
 +++ b/lang/de-DE.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Harter Link…"
@@ -19062,7 +19702,7 @@ index b40a523..7a64e5c 100644
  
  [log]
 -allow_dirty_on = "Unsauberes Volume erlaubt: Journal-Wiederherstellung evtl. nötig; Lesen auf eigene Gefahr"
-+ext_not_clean = "Das Volume wurde nicht sauber ausgehängt: Die Dateien werden so gezeigt, wie sie auf dem Datenträger liegen, und können inkonsistent sein."
++ext_not_clean = "Nicht sauber ausgehängt; evtl. inkonsistent."
 +ext_as_stored = "Das Journal konnte nicht gelesen werden: Die Dateien werden so gezeigt, wie sie auf dem Datenträger liegen."
 +ext_journal_memory = "Das ausstehende Journal wurde nur im Speicher angewendet; der Datenträger bleibt unverändert."
  write_mode_on = "Schreibmodus AKTIV: nur auf NICHT EINGEHÄNGTEN Volumes und mit Sicherung verwenden."
@@ -19104,7 +19744,7 @@ index b40a523..7a64e5c 100644
  need_select = "Wählen Sie zuerst eine oder mehrere Dateien aus."
  busy = "Ein anderer Vorgang läuft."
 diff --git a/lang/en-US.toml b/lang/en-US.toml
-index 67c7a94..5f61831 100644
+index 67c7a94..20cbcb0 100644
 --- a/lang/en-US.toml
 +++ b/lang/en-US.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Hard link…"
@@ -19134,7 +19774,7 @@ index 67c7a94..5f61831 100644
  
  [log]
 -allow_dirty_on = "Allow-dirty on: journal may need recovery; read at your own risk"
-+ext_not_clean = "The volume was not cleanly unmounted: files are shown as stored on disk and may be inconsistent."
++ext_not_clean = "Not cleanly unmounted; may be inconsistent."
 +ext_as_stored = "The journal could not be read: files are shown as stored on disk."
 +ext_journal_memory = "The pending journal was applied in memory only; the disk is unchanged."
  write_mode_on = "Write mode ON: use only on UNMOUNTED volumes and keep a backup."
@@ -19176,7 +19816,7 @@ index 67c7a94..5f61831 100644
  need_select = "Select one or more files first."
  busy = "Another operation is running."
 diff --git a/lang/es-ES.toml b/lang/es-ES.toml
-index d31a0ba..ad1cc87 100644
+index d31a0ba..ab6ce15 100644
 --- a/lang/es-ES.toml
 +++ b/lang/es-ES.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Enlace físico…"
@@ -19206,7 +19846,7 @@ index d31a0ba..ad1cc87 100644
  
  [log]
 -allow_dirty_on = "Permitir volumen sucio activado: el journal puede requerir recuperación; lea bajo su responsabilidad"
-+ext_not_clean = "El volumen no se desmontó correctamente: los archivos se muestran tal como están en el disco y pueden ser incoherentes."
++ext_not_clean = "Mal desmontado; puede haber incoherencias."
 +ext_as_stored = "No se pudo leer el diario: los archivos se muestran tal como están en el disco."
 +ext_journal_memory = "El diario pendiente se aplicó solo en memoria; el disco no cambió."
  write_mode_on = "Modo de escritura ACTIVADO: use sólo en volúmenes DESMONTADOS y con copia de seguridad."
@@ -19248,7 +19888,7 @@ index d31a0ba..ad1cc87 100644
  need_select = "Seleccione primero uno o más archivos."
  busy = "Hay otra operación en curso."
 diff --git a/lang/fa-IR.toml b/lang/fa-IR.toml
-index 76ca8c0..6d301e0 100644
+index 76ca8c0..d3c24d2 100644
 --- a/lang/fa-IR.toml
 +++ b/lang/fa-IR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "پیوند سخت…"
@@ -19278,7 +19918,7 @@ index 76ca8c0..6d301e0 100644
  
  [log]
 -allow_dirty_on = "حجم ناتمیز مجاز شد: شاید بازیابی ژورنال لازم باشد؛ خواندن به مسئولیت شماست"
-+ext_not_clean = "حجم به‌درستی جدا نشده است: پرونده‌ها همان‌طور که روی دیسک هستند نشان داده می‌شوند و ممکن است ناسازگار باشند."
++ext_not_clean = "به‌درستی جدا نشده؛ شاید ناسازگار باشد."
 +ext_as_stored = "ژورنال خوانده نشد: پرونده‌ها همان‌طور که روی دیسک هستند نشان داده می‌شوند."
 +ext_journal_memory = "ژورنال معلق فقط در حافظه اعمال شد؛ دیسک تغییری نکرد."
  write_mode_on = "حالت نوشتن روشن است: فقط روی ولوم‌های مونت‌نشده استفاده کنید و نسخهٔ پشتیبان نگه دارید."
@@ -19320,7 +19960,7 @@ index 76ca8c0..6d301e0 100644
  need_select = "ابتدا یک یا چند فایل را انتخاب کنید."
  busy = "عملیات دیگری در حال اجراست."
 diff --git a/lang/fr-FR.toml b/lang/fr-FR.toml
-index 3199e9f..9486948 100644
+index 3199e9f..f10d8b3 100644
 --- a/lang/fr-FR.toml
 +++ b/lang/fr-FR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Lien physique…"
@@ -19350,7 +19990,7 @@ index 3199e9f..9486948 100644
  
  [log]
 -allow_dirty_on = "Volume sale autorisé : le journal peut nécessiter une récupération ; lecture à vos risques"
-+ext_not_clean = "Le volume n’a pas été démonté proprement : les fichiers sont affichés tels qu’ils sont sur le disque et peuvent être incohérents."
++ext_not_clean = "Mal démonté ; incohérences possibles."
 +ext_as_stored = "Le journal n’a pas pu être lu : les fichiers sont affichés tels qu’ils sont sur le disque."
 +ext_journal_memory = "Le journal en attente a été appliqué en mémoire seulement ; le disque n’est pas modifié."
  write_mode_on = "Mode écriture ACTIVÉ : utilisez-le uniquement sur des volumes DÉMONTÉS et avec une sauvegarde."
@@ -19392,7 +20032,7 @@ index 3199e9f..9486948 100644
  need_select = "Sélectionnez d'abord un ou plusieurs fichiers."
  busy = "Une autre opération est en cours."
 diff --git a/lang/he-IL.toml b/lang/he-IL.toml
-index ef42141..eae506f 100644
+index ef42141..6d8c03b 100644
 --- a/lang/he-IL.toml
 +++ b/lang/he-IL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "קישור קשיח…"
@@ -19422,7 +20062,7 @@ index ef42141..eae506f 100644
  
  [log]
 -allow_dirty_on = "אופשר אמצעי אחסון לא נקי: ייתכן שנדרש שחזור יומן; הקריאה באחריותכם"
-+ext_not_clean = "הכרך לא נותק כראוי: הקבצים מוצגים כפי שהם שמורים בדיסק וייתכן שאינם עקביים."
++ext_not_clean = "לא נותק כראוי; ייתכנו אי־התאמות."
 +ext_as_stored = "לא ניתן היה לקרוא את היומן: הקבצים מוצגים כפי שהם שמורים בדיסק."
 +ext_journal_memory = "היומן הממתין הוחל בזיכרון בלבד; הדיסק לא השתנה."
  write_mode_on = "מצב כתיבה פעיל: השתמשו רק בכרכים שאינם מורכבים ושמרו גיבוי."
@@ -19464,7 +20104,7 @@ index ef42141..eae506f 100644
  need_select = "בחרו קובץ אחד או יותר קודם."
  busy = "פעולה אחרת רצה."
 diff --git a/lang/hi-IN.toml b/lang/hi-IN.toml
-index d0fea5c..991d00e 100644
+index d0fea5c..272c044 100644
 --- a/lang/hi-IN.toml
 +++ b/lang/hi-IN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "हार्ड लिंक…"
@@ -19494,7 +20134,7 @@ index d0fea5c..991d00e 100644
  
  [log]
 -allow_dirty_on = "अस्वच्छ वॉल्यूम की अनुमति: जर्नल रिकवरी लग सकती है; पढ़ना आपके जोखिम पर"
-+ext_not_clean = "वॉल्यूम ठीक से अनमाउंट नहीं हुआ था: फ़ाइलें वैसी ही दिखाई गई हैं जैसी डिस्क पर हैं और असंगत हो सकती हैं।"
++ext_not_clean = "ठीक से अनमाउंट नहीं; असंगति संभव।"
 +ext_as_stored = "जर्नल पढ़ा नहीं जा सका: फ़ाइलें वैसी ही दिखाई गई हैं जैसी डिस्क पर हैं।"
 +ext_journal_memory = "लंबित जर्नल केवल मेमोरी में लागू किया गया; डिस्क नहीं बदली।"
  write_mode_on = "राइट मोड चालू: केवल अनमाउंटेड वॉल्यूम पर उपयोग करें और बैकअप रखें।"
@@ -19536,7 +20176,7 @@ index d0fea5c..991d00e 100644
  need_select = "पहले एक या अधिक फ़ाइलें चुनें।"
  busy = "कोई अन्य ऑपरेशन चल रहा है।"
 diff --git a/lang/id-ID.toml b/lang/id-ID.toml
-index c2d8daa..5d1e2cf 100644
+index c2d8daa..73436d5 100644
 --- a/lang/id-ID.toml
 +++ b/lang/id-ID.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Tautan keras…"
@@ -19566,7 +20206,7 @@ index c2d8daa..5d1e2cf 100644
  
  [log]
 -allow_dirty_on = "Volume kotor diizinkan: jurnal mungkin perlu pemulihan; baca dengan risiko sendiri"
-+ext_not_clean = "Volume tidak dilepas dengan bersih: berkas ditampilkan seperti tersimpan di disk dan mungkin tidak konsisten."
++ext_not_clean = "Tidak dilepas bersih; bisa tidak konsisten."
 +ext_as_stored = "Jurnal tidak dapat dibaca: berkas ditampilkan seperti tersimpan di disk."
 +ext_journal_memory = "Jurnal tertunda diterapkan hanya di memori; disk tidak berubah."
  write_mode_on = "Mode tulis AKTIF: gunakan hanya pada volume yang TIDAK ter-mount dan simpan cadangan."
@@ -19608,7 +20248,7 @@ index c2d8daa..5d1e2cf 100644
  need_select = "Pilih satu file atau lebih terlebih dahulu."
  busy = "Operasi lain sedang berjalan."
 diff --git a/lang/it-IT.toml b/lang/it-IT.toml
-index 6097058..6411b67 100644
+index 6097058..3e9abe4 100644
 --- a/lang/it-IT.toml
 +++ b/lang/it-IT.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Collegamento fisico…"
@@ -19638,7 +20278,7 @@ index 6097058..6411b67 100644
  
  [log]
 -allow_dirty_on = "Volume sporco consentito: il journal può richiedere il ripristino; lettura a proprio rischio"
-+ext_not_clean = "Il volume non è stato smontato correttamente: i file sono mostrati come sono sul disco e potrebbero essere incoerenti."
++ext_not_clean = "Smontato male; possibili incoerenze."
 +ext_as_stored = "Impossibile leggere il journal: i file sono mostrati come sono sul disco."
 +ext_journal_memory = "Il journal in sospeso è stato applicato solo in memoria; il disco non è cambiato."
  write_mode_on = "Modalità scrittura ATTIVA: usa solo su volumi SMONTATI e con un backup."
@@ -19680,7 +20320,7 @@ index 6097058..6411b67 100644
  need_select = "Seleziona prima uno o più file."
  busy = "È in corso un'altra operazione."
 diff --git a/lang/ja-JP.toml b/lang/ja-JP.toml
-index 2498741..9df5b15 100644
+index 2498741..63994ca 100644
 --- a/lang/ja-JP.toml
 +++ b/lang/ja-JP.toml
 @@ -13,6 +13,10 @@ new_hardlink = "ハードリンク…"
@@ -19710,7 +20350,7 @@ index 2498741..9df5b15 100644
  
  [log]
 -allow_dirty_on = "ダーティボリュームを許可: ジャーナル回復が必要な場合があります。読み取りは自己責任です"
-+ext_not_clean = "ボリュームは正常にアンマウントされていません。ファイルはディスク上の状態のまま表示され、不整合の可能性があります。"
++ext_not_clean = "正常にアンマウントされていません。不整合の可能性があります。"
 +ext_as_stored = "ジャーナルを読み取れませんでした。ファイルはディスク上の状態のまま表示されます。"
 +ext_journal_memory = "未処理のジャーナルはメモリ上でのみ適用しました。ディスクは変更されていません。"
  write_mode_on = "書き込みモードが有効です: アンマウント済みのボリュームでのみ使用し、バックアップを保持してください。"
@@ -19752,7 +20392,7 @@ index 2498741..9df5b15 100644
  need_select = "先に 1 つ以上のファイルを選択してください。"
  busy = "別の操作が実行中です。"
 diff --git a/lang/ko-KR.toml b/lang/ko-KR.toml
-index 692a088..fc00ce3 100644
+index 692a088..a65cd8a 100644
 --- a/lang/ko-KR.toml
 +++ b/lang/ko-KR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "하드 링크…"
@@ -19782,7 +20422,7 @@ index 692a088..fc00ce3 100644
  
  [log]
 -allow_dirty_on = "더티 볼륨 허용됨: 저널 복구가 필요할 수 있습니다. 읽기는 본인 책임입니다"
-+ext_not_clean = "볼륨이 정상적으로 마운트 해제되지 않았습니다. 파일은 디스크에 저장된 상태로 표시되며 일관되지 않을 수 있습니다."
++ext_not_clean = "정상 마운트 해제 안 됨. 불일치가 있을 수 있습니다."
 +ext_as_stored = "저널을 읽을 수 없습니다. 파일은 디스크에 저장된 상태로 표시됩니다."
 +ext_journal_memory = "대기 중인 저널은 메모리에만 적용했습니다. 디스크는 변경되지 않았습니다."
  write_mode_on = "쓰기 모드 켜짐: 마운트 해제된 볼륨에서만 사용하고 백업을 보관하세요."
@@ -19824,7 +20464,7 @@ index 692a088..fc00ce3 100644
  need_select = "먼저 파일을 하나 이상 선택하세요."
  busy = "다른 작업이 실행 중입니다."
 diff --git a/lang/nl-NL.toml b/lang/nl-NL.toml
-index d12998f..34df480 100644
+index d12998f..bf5d22d 100644
 --- a/lang/nl-NL.toml
 +++ b/lang/nl-NL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Harde koppeling…"
@@ -19854,7 +20494,7 @@ index d12998f..34df480 100644
  
  [log]
 -allow_dirty_on = "Vuil volume toegestaan: journalherstel kan nodig zijn; lezen op eigen risico"
-+ext_not_clean = "Het volume is niet netjes ontkoppeld: bestanden worden getoond zoals ze op schijf staan en kunnen inconsistent zijn."
++ext_not_clean = "Niet netjes ontkoppeld; mogelijk inconsistent."
 +ext_as_stored = "Het journaal kon niet worden gelezen: bestanden worden getoond zoals ze op schijf staan."
 +ext_journal_memory = "Het openstaande journaal is alleen in het geheugen toegepast; de schijf is niet gewijzigd."
  write_mode_on = "Schrijfmodus AAN: gebruik alleen op NIET-AANGEKOPPELDE volumes en maak een reservekopie."
@@ -19896,7 +20536,7 @@ index d12998f..34df480 100644
  need_select = "Selecteer eerst een of meer bestanden."
  busy = "Er loopt al een andere bewerking."
 diff --git a/lang/pl-PL.toml b/lang/pl-PL.toml
-index 5995ddb..92efdd4 100644
+index 5995ddb..1abb21f 100644
 --- a/lang/pl-PL.toml
 +++ b/lang/pl-PL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Dowiązanie twarde…"
@@ -19926,7 +20566,7 @@ index 5995ddb..92efdd4 100644
  
  [log]
 -allow_dirty_on = "Dozwolony brudny wolumin: dziennik może wymagać odzyskania; czytasz na własne ryzyko"
-+ext_not_clean = "Wolumin nie został poprawnie odmontowany: pliki są pokazane tak, jak leżą na dysku, i mogą być niespójne."
++ext_not_clean = "Źle odmontowany; możliwe niespójności."
 +ext_as_stored = "Nie udało się odczytać dziennika: pliki są pokazane tak, jak leżą na dysku."
 +ext_journal_memory = "Oczekujący dziennik zastosowano tylko w pamięci; dysk się nie zmienił."
  write_mode_on = "Tryb zapisu WŁĄCZONY: używaj tylko na ODMONTOWANYCH woluminach i miej kopię zapasową."
@@ -19968,7 +20608,7 @@ index 5995ddb..92efdd4 100644
  need_select = "Najpierw zaznacz co najmniej jeden plik."
  busy = "Trwa inna operacja."
 diff --git a/lang/pt-BR.toml b/lang/pt-BR.toml
-index 4b78bee..a995dea 100644
+index 4b78bee..f73d647 100644
 --- a/lang/pt-BR.toml
 +++ b/lang/pt-BR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Link físico…"
@@ -19998,7 +20638,7 @@ index 4b78bee..a995dea 100644
  
  [log]
 -allow_dirty_on = "Permitir volume sujo ativado: o journal pode precisar de recuperação; leia por sua conta e risco"
-+ext_not_clean = "O volume não foi desmontado corretamente: os arquivos aparecem como estão no disco e podem estar inconsistentes."
++ext_not_clean = "Não desmontado direito; pode haver erros."
 +ext_as_stored = "Não foi possível ler o journal: os arquivos aparecem como estão no disco."
 +ext_journal_memory = "O journal pendente foi aplicado só na memória; o disco não mudou."
  write_mode_on = "Modo de escrita ATIVO: use apenas em volumes DESMONTADOS e mantenha um backup."
@@ -20040,7 +20680,7 @@ index 4b78bee..a995dea 100644
  need_select = "Selecione um ou mais arquivos primeiro."
  busy = "Outra operação está em andamento."
 diff --git a/lang/pt-PT.toml b/lang/pt-PT.toml
-index 4fda8bd..f875fbd 100644
+index 4fda8bd..c08b5a4 100644
 --- a/lang/pt-PT.toml
 +++ b/lang/pt-PT.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Ligação física…"
@@ -20070,7 +20710,7 @@ index 4fda8bd..f875fbd 100644
  
  [log]
 -allow_dirty_on = "Permitir volume sujo ativado: o journal pode precisar de recuperação; leia por sua conta e risco"
-+ext_not_clean = "O volume não foi desmontado corretamente: os ficheiros aparecem como estão no disco e podem estar inconsistentes."
++ext_not_clean = "Mal desmontado; pode haver incoerências."
 +ext_as_stored = "Não foi possível ler o journal: os ficheiros aparecem como estão no disco."
 +ext_journal_memory = "O journal pendente foi aplicado só na memória; o disco não mudou."
  write_mode_on = "Modo de escrita LIGADO: utilize apenas em volumes DESMONTADOS e mantenha uma cópia de segurança."
@@ -20112,7 +20752,7 @@ index 4fda8bd..f875fbd 100644
  need_select = "Selecione um ou mais ficheiros primeiro."
  busy = "Está em curso outra operação."
 diff --git a/lang/ru-RU.toml b/lang/ru-RU.toml
-index 2c7135e..47b3ef5 100644
+index 2c7135e..93f6ecf 100644
 --- a/lang/ru-RU.toml
 +++ b/lang/ru-RU.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Жёсткая ссылка…"
@@ -20142,7 +20782,7 @@ index 2c7135e..47b3ef5 100644
  
  [log]
 -allow_dirty_on = "Грязный том разрешён: может требоваться восстановление журнала; чтение на ваш риск"
-+ext_not_clean = "Том не был корректно размонтирован: файлы показаны так, как они лежат на диске, и могут быть несогласованными."
++ext_not_clean = "Не отмонтирован; возможны несоответствия."
 +ext_as_stored = "Не удалось прочитать журнал: файлы показаны так, как они лежат на диске."
 +ext_journal_memory = "Незавершённый журнал применён только в памяти; диск не изменён."
  write_mode_on = "Режим записи ВКЛЮЧЁН: используйте только на ОТМОНТИРОВАННЫХ томах и с резервной копией."
@@ -20184,7 +20824,7 @@ index 2c7135e..47b3ef5 100644
  need_select = "Сначала выберите один или несколько файлов."
  busy = "Выполняется другая операция."
 diff --git a/lang/sv-SE.toml b/lang/sv-SE.toml
-index 9fe9803..499b44d 100644
+index 9fe9803..db3be49 100644
 --- a/lang/sv-SE.toml
 +++ b/lang/sv-SE.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Hård länk…"
@@ -20214,7 +20854,7 @@ index 9fe9803..499b44d 100644
  
  [log]
 -allow_dirty_on = "Smutsig volym tillåten: journalen kan behöva återställas; läs på egen risk"
-+ext_not_clean = "Volymen avmonterades inte korrekt: filerna visas som de ligger på disken och kan vara inkonsekventa."
++ext_not_clean = "Inte rent avmonterad; kan vara inkonsekvent."
 +ext_as_stored = "Journalen kunde inte läsas: filerna visas som de ligger på disken."
 +ext_journal_memory = "Den väntande journalen tillämpades bara i minnet; disken är oförändrad."
  write_mode_on = "Skrivläge PÅ: använd bara på AVMONTERADE volymer och ha en säkerhetskopia."
@@ -20256,7 +20896,7 @@ index 9fe9803..499b44d 100644
  need_select = "Markera en eller flera filer först."
  busy = "En annan åtgärd pågår."
 diff --git a/lang/th-TH.toml b/lang/th-TH.toml
-index 471b14c..9b58d2d 100644
+index 471b14c..55916c7 100644
 --- a/lang/th-TH.toml
 +++ b/lang/th-TH.toml
 @@ -13,6 +13,10 @@ new_hardlink = "ฮาร์ดลิงก์…"
@@ -20286,7 +20926,7 @@ index 471b14c..9b58d2d 100644
  
  [log]
 -allow_dirty_on = "อนุญาตโวลุมค้างแล้ว: อาจต้องกู้เจอร์นัล อ่านโดยรับความเสี่ยงเอง"
-+ext_not_clean = "วอลุ่มไม่ได้ถูกเลิกเมานต์อย่างถูกต้อง: ไฟล์แสดงตามที่เก็บบนดิสก์และอาจไม่สอดคล้องกัน"
++ext_not_clean = "เลิกเมานต์ไม่สมบูรณ์ อาจไม่สอดคล้องกัน"
 +ext_as_stored = "อ่านเจอร์นัลไม่ได้: ไฟล์แสดงตามที่เก็บบนดิสก์"
 +ext_journal_memory = "ใช้เจอร์นัลที่ค้างอยู่ในหน่วยความจำเท่านั้น ดิสก์ไม่เปลี่ยนแปลง"
  write_mode_on = "โหมดเขียนเปิดอยู่: ใช้เฉพาะกับวอลุ่มที่ยังไม่ได้เมานต์ และสำรองข้อมูลไว้เสมอ"
@@ -20328,7 +20968,7 @@ index 471b14c..9b58d2d 100644
  need_select = "เลือกไฟล์อย่างน้อยหนึ่งไฟล์ก่อน"
  busy = "มีอีกการดำเนินการหนึ่งกำลังทำงานอยู่"
 diff --git a/lang/tr-TR.toml b/lang/tr-TR.toml
-index 0956e94..3d58edf 100644
+index 0956e94..fe4b017 100644
 --- a/lang/tr-TR.toml
 +++ b/lang/tr-TR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Sabit bağlantı…"
@@ -20358,7 +20998,7 @@ index 0956e94..3d58edf 100644
  
  [log]
 -allow_dirty_on = "Kirli birime izin verildi: günlük kurtarma gerekebilir; risk size ait"
-+ext_not_clean = "Birim düzgün çıkarılmamış: dosyalar diskte durduğu gibi gösteriliyor ve tutarsız olabilir."
++ext_not_clean = "Düzgün çıkarılmamış; tutarsız olabilir."
 +ext_as_stored = "Günlük okunamadı: dosyalar diskte durduğu gibi gösteriliyor."
 +ext_journal_memory = "Bekleyen günlük yalnızca bellekte uygulandı; disk değişmedi."
  write_mode_on = "Yazma modu AÇIK: yalnızca bağlanmamış birimlerde kullanın ve yedek alın."
@@ -20400,7 +21040,7 @@ index 0956e94..3d58edf 100644
  need_select = "Önce bir veya daha fazla dosya seçin."
  busy = "Başka bir işlem çalışıyor."
 diff --git a/lang/uk-UA.toml b/lang/uk-UA.toml
-index 385da9c..e436673 100644
+index 385da9c..6c8d86c 100644
 --- a/lang/uk-UA.toml
 +++ b/lang/uk-UA.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Жорстке посилання…"
@@ -20430,7 +21070,7 @@ index 385da9c..e436673 100644
  
  [log]
 -allow_dirty_on = "Брудний том дозволено: журнал може потребувати відновлення; читання на ваш ризик"
-+ext_not_clean = "Том не було коректно відмонтовано: файли показано так, як вони лежать на диску, і вони можуть бути неузгодженими."
++ext_not_clean = "Не відмонтовано; можливі неузгодженості."
 +ext_as_stored = "Не вдалося прочитати журнал: файли показано так, як вони лежать на диску."
 +ext_journal_memory = "Незавершений журнал застосовано лише в пам’яті; диск не змінено."
  write_mode_on = "Режим запису УВІМКНЕНО: використовуйте лише на РОЗМОНТОВАНИХ томах і робіть резервну копію."
@@ -20472,7 +21112,7 @@ index 385da9c..e436673 100644
  need_select = "Спершу виберіть один або кілька файлів."
  busy = "Виконується інша операція."
 diff --git a/lang/vi-VN.toml b/lang/vi-VN.toml
-index 9cc7dbd..8b12b9f 100644
+index 9cc7dbd..f161fe2 100644
 --- a/lang/vi-VN.toml
 +++ b/lang/vi-VN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Liên kết cứng…"
@@ -20502,7 +21142,7 @@ index 9cc7dbd..8b12b9f 100644
  
  [log]
 -allow_dirty_on = "Đã cho phép phân vùng bẩn: nhật ký có thể cần khôi phục; bạn tự chịu rủi ro khi đọc"
-+ext_not_clean = "Ổ đĩa chưa được tháo đúng cách: tệp hiển thị như đang lưu trên đĩa và có thể không nhất quán."
++ext_not_clean = "Chưa tháo đúng cách; có thể không nhất quán."
 +ext_as_stored = "Không đọc được nhật ký: tệp hiển thị như đang lưu trên đĩa."
 +ext_journal_memory = "Nhật ký đang chờ chỉ được áp dụng trong bộ nhớ; đĩa không thay đổi."
  write_mode_on = "Chế độ ghi BẬT: chỉ dùng trên volume CHƯA gắn kết và hãy giữ bản sao lưu."
@@ -20544,7 +21184,7 @@ index 9cc7dbd..8b12b9f 100644
  need_select = "Hãy chọn một hoặc nhiều tệp trước."
  busy = "Một thao tác khác đang chạy."
 diff --git a/lang/zh-CN.toml b/lang/zh-CN.toml
-index 309c075..f019a58 100644
+index 309c075..57e026d 100644
 --- a/lang/zh-CN.toml
 +++ b/lang/zh-CN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "硬链接…"
@@ -20574,7 +21214,7 @@ index 309c075..f019a58 100644
  
  [log]
 -allow_dirty_on = "已允许脏卷：可能需要恢复日志；读取风险自负"
-+ext_not_clean = "该卷未正常卸载：文件按磁盘上的原样显示，可能不一致。"
++ext_not_clean = "该卷未正常卸载，内容可能不一致。"
 +ext_as_stored = "无法读取日志：文件按磁盘上的原样显示。"
 +ext_journal_memory = "待处理的日志仅在内存中应用；磁盘未更改。"
  write_mode_on = "写入模式已开启：仅用于已卸载的卷，并请保留备份。"
@@ -20616,7 +21256,7 @@ index 309c075..f019a58 100644
  need_select = "请先选择一个或多个文件。"
  busy = "另一项操作正在进行。"
 diff --git a/lang/zh-TW.toml b/lang/zh-TW.toml
-index ffbd755..79d8151 100644
+index ffbd755..dc5c51c 100644
 --- a/lang/zh-TW.toml
 +++ b/lang/zh-TW.toml
 @@ -13,6 +13,10 @@ new_hardlink = "硬式連結…"
@@ -20646,7 +21286,7 @@ index ffbd755..79d8151 100644
  
  [log]
 -allow_dirty_on = "已允許未清潔磁碟區：日誌可能需要復原；讀取風險自負"
-+ext_not_clean = "此磁碟區未正常卸載：檔案依磁碟上的原樣顯示，可能不一致。"
++ext_not_clean = "此磁碟區未正常卸載，內容可能不一致。"
 +ext_as_stored = "無法讀取日誌：檔案依磁碟上的原樣顯示。"
 +ext_journal_memory = "待處理的日誌僅在記憶體中套用；磁碟未變更。"
  write_mode_on = "寫入模式已開啟：僅限用於未掛載的磁碟區，並請保留備份。"

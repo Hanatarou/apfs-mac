@@ -7,7 +7,7 @@ Block 'media' {
   Get-Process RawFSManager | ForEach-Object { Write-Host "PROCESS $($_.Id) $([int]($_.WorkingSet64/1MB)) MB" }
 }
 Block 'recover' {
-  Start-App; Open-Image (Fresh 'recover.img'); Click 940 52; Click 840 270; Start-Sleep 8; Shot 'r00' -fg
+  Start-App; Open-Image (Fresh 'recover.img'); Click 961 52; Screen 'r-menu'; Click 840 270; Start-Sleep 8; Screen 'r-screen'; Shot 'r00' -fg
   $r = Rect -fg; Write-Host "RECOVER $($r.R - $r.L) x $($r.B - $r.T)"
   foreach ($n in 1..6) { Keys '{DOWN}'; Start-Sleep 4; Shot ('r{0:d2}' -f $n) -fg }
 }
