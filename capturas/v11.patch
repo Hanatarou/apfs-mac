@@ -50476,6 +50476,22 @@ index 20bc232..1b8337b 100644
          let x = (or.left + (or.right - or.left - tw) / 2).min(a.right - tw).max(a.left);
          let y = (or.top + (or.bottom - or.top - tht) / 2).min(a.bottom - tht).max(a.top);
          SetWindowPos(hwnd, null_mut(), x, y, tw, tht, SWP_NOZORDER);
+diff --git a/src/bin/gui/theme.rs b/src/bin/gui/theme.rs
+index 551d5fb..4f3c571 100644
+--- a/src/bin/gui/theme.rs
++++ b/src/bin/gui/theme.rs
+@@ -992,8 +992,10 @@ pub fn wrap_lines(dc: HDC, font: HFONT, t: &str, width: i32) -> String {
+             } else {
+                 rawfscore::i18n_text::longest_fit(head, width, |p| text_width(dc, p))
+             };
++            // Two spaces set a column apart (the list of an archive): the
++            // name stays beside its size and date, cut where the row ends.
+             if n < rest.len()
+-                && let Some(i) = rest[..n].rfind(' ').filter(|&i| i > 0)
++                && let Some(i) = rest[..n].rfind(' ').filter(|&i| i > 0 && !rest[..i].ends_with(' '))
+             {
+                 n = i + 1;
+             }
 diff --git a/src/bin/gui/topbar.rs b/src/bin/gui/topbar.rs
 index a7f0a1a..3bd96ae 100644
 --- a/src/bin/gui/topbar.rs
@@ -52369,3 +52385,19 @@ index 718d573..4e1d117 100644
      d
  }
  
+diff --git a/tools/install_judges.sh b/tools/install_judges.sh
+index e0c0193..b7f6470 100755
+--- a/tools/install_judges.sh
++++ b/tools/install_judges.sh
+@@ -77,6 +77,11 @@ section_apfsprogs() {
+     # hence DESTDIR=/ with absolute BINDIR/MANDIR.
+     local d="$WORK/apfsprogs"; rm -rf "$d"
+     git clone -q --depth 1 https://github.com/linux-apfs/apfsprogs "$d"
++    # apfsck frees the superblock of an empty volume slot and goes on using it
++    # on the container's own blocks ("Transaction id in block is older than
++    # volume", from whatever the freed memory holds). Forget the pointer.
++    sed -i 's/^\t\t\tfree(vsb);$/&\n\t\t\tvsb = NULL;/' "$d/apfsck/super.c"
++    grep -q '^\t\t\tvsb = NULL;$' "$d/apfsck/super.c"
+     for t in mkapfs apfsck; do
+         make -C "$d/$t" -j"$JOBS"
+         $SUDO make -C "$d/$t" install DESTDIR=/ BINDIR="$PREFIX/bin" MANDIR="$PREFIX/share/man/man8"
