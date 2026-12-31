@@ -71,6 +71,7 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q cryptsetup btrfs-progs gdisk qemu-utils e2fsprogs python3-pil
           git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
           bash capturas/disks.sh "$PWD/rfs" "$PWD/disks"
+          xz -dc capturas/media.img.xz > disks/media.img
           tar -C disks -cf - . | zstd -q > disks.tar.zst
       - uses: actions/upload-artifact@v4
         with: { name: disks, path: disks.tar.zst, retention-days: 3 }
