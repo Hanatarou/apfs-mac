@@ -1,64 +1,44 @@
 name: capturas
 
-# The release recipe of RawFSManager, run on the 1.1.0.0 changes before they
-# are published anywhere.
+# Screenshots of RawFSManager on a real Windows, with made-up test disks.
 on:
   push:
     branches: [previa-teste]
 
 jobs:
-  release:
+  disks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q cryptsetup btrfs-progs gdisk qemu-utils e2fsprogs python3-pil
+          sudo apt-get install -y -q e2fsprogs
+          git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
+          bash capturas/disks-mini.sh "$PWD/disks"
+          tar -C disks -cf - . | zstd -q > disks.tar.zst
+      - uses: actions/upload-artifact@v4
+        with: { name: disks, path: disks.tar.zst, retention-days: 3 }
+  shots:
+    needs: disks
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v5
-      - name: The program with the 1.1.0.0 changes
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: disks }
+      - name: Build
         shell: bash
         run: |
           git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
-          git -C rfs apply --binary ../capturas/v11.patch
-          # the rest of the recipe runs inside it
-          shopt -s dotglob && cp -r rfs/* . && rm -rf rfs/.git
-
-      - name: Install Rust nightly
-        run: rustup toolchain install nightly --profile minimal --component rust-src --component clippy --target x86_64-pc-windows-msvc
-
-      - name: Clippy, warnings are errors
-        run: cargo +nightly clippy --release --all-targets --target x86_64-pc-windows-msvc -- -D warnings
-
-      - name: Test (unit tests; the filesystem fixtures are built in ci.yml, on Linux)
-        run: cargo +nightly test --lib
-
-      # RUSTFLAGS of the environment replaces the flags of .cargo/config.toml: the same ones here.
-      - name: Build (smallest executable, stops on panic)
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static -C control-flow-guard
-        run: cargo +nightly build --profile small --target x86_64-pc-windows-msvc -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
-
-      - name: The executable needs no C runtime DLL
+          cd rfs
+          git apply --binary ../capturas/v11.patch
+          cargo build --profile small --bin RawFSManager
+          stat -c 'SIZE %s' target/small/RawFSManager.exe
+          mkdir ../disks && tar -C ../disks -xf ../disks.tar.zst
+      - name: Screenshots
         shell: pwsh
-        run: |
-          $exe = "target\x86_64-pc-windows-msvc\small\RawFSManager.exe"
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -property installationPath
-          $dumpbin = Get-ChildItem (Join-Path $vs "VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe") | Sort-Object FullName | Select-Object -Last 1
-          if (-not $dumpbin) { throw "dumpbin.exe not found" }
-          $out = & $dumpbin.FullName /dependents $exe | Out-String
-          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed" }
-          Write-Host $out
-          if ($out -match 'vcruntime|msvcp|ucrtbase|api-ms-win-crt') {
-            throw "the executable depends on the C runtime as a DLL"
-          }
-
-      - name: Package the executable with the third-party licenses
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force pkg | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/small/RawFSManager.exe pkg/
-          Copy-Item THIRD-PARTY-LICENSES.txt pkg/
-          Compress-Archive -Path pkg/* -DestinationPath RawFSManager-windows-x64.zip
-
+        run: ./capturas/shoot.ps1 -Exe rfs/target/small/RawFSManager.exe -Disks "$PWD/disks" -Out "$PWD/shots"
       - uses: actions/upload-artifact@v4
-        with:
-          name: package
-          path: RawFSManager-windows-x64.zip
+        if: always()
+        with: { name: shots, path: shots, retention-days: 7 }
