@@ -52386,7 +52386,7 @@ index 718d573..4e1d117 100644
  }
  
 diff --git a/tools/install_judges.sh b/tools/install_judges.sh
-index e0c0193..b7f6470 100755
+index e0c0193..f539dd2 100755
 --- a/tools/install_judges.sh
 +++ b/tools/install_judges.sh
 @@ -77,6 +77,11 @@ section_apfsprogs() {
@@ -52397,7 +52397,7 @@ index e0c0193..b7f6470 100755
 +    # on the container's own blocks ("Transaction id in block is older than
 +    # volume", from whatever the freed memory holds). Forget the pointer.
 +    sed -i 's/^\t\t\tfree(vsb);$/&\n\t\t\tvsb = NULL;/' "$d/apfsck/super.c"
-+    grep -q '^\t\t\tvsb = NULL;$' "$d/apfsck/super.c"
++    grep -A1 'free(vsb);' "$d/apfsck/super.c" | grep -q 'vsb = NULL;'
      for t in mkapfs apfsck; do
          make -C "$d/$t" -j"$JOBS"
          $SUDO make -C "$d/$t" install DESTDIR=/ BINDIR="$PREFIX/bin" MANDIR="$PREFIX/share/man/man8"
