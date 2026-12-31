@@ -41573,7 +41573,7 @@ index acd8325..d0382a0 100644
          self.closed = true;
      }
 diff --git a/src/app_preview.rs b/src/app_preview.rs
-index 16f370b..9238a17 100644
+index 16f370b..0b726e2 100644
 --- a/src/app_preview.rs
 +++ b/src/app_preview.rs
 @@ -1,11 +1,12 @@
@@ -41689,7 +41689,7 @@ index 16f370b..9238a17 100644
      let mut data = vec![0u8; e.size.min(CAP) as usize];
      let mut got = 0;
      while got < data.len() {
-@@ -80,12 +135,110 @@ pub(super) fn render_preview(fs: &dyn FileSystem, lang: &Lang, path: &str, e: &E
+@@ -80,12 +135,114 @@ pub(super) fn render_preview(fs: &dyn FileSystem, lang: &Lang, path: &str, e: &E
          }
      }
      data.truncate(got);
@@ -41755,7 +41755,11 @@ index 16f370b..9238a17 100644
 +        Decoded::Video(v, p) => {
 +            let (m, s) = (v.seconds / 60, v.seconds % 60);
 +            let time = if m >= 60 { format!("{}:{:02}:{s:02}", m / 60, m % 60) } else { format!("{m}:{s:02}") };
-+            shown.caption = format!("{} \u{b7} {} \u{d7} {} \u{b7} {time}", v.codec, v.width, v.height);
++            shown.caption = format!("{} \u{b7} {} \u{d7} {}", v.codec, v.width, v.height);
++            // a stream does not say how long it is
++            if v.seconds > 0 {
++                shown.caption = format!("{} \u{b7} {time}", shown.caption);
++            }
 +            match p {
 +                Some(p) => {
 +                    shown.note = false;
@@ -41806,7 +41810,7 @@ index 16f370b..9238a17 100644
      } else {
          let mut s = format!("{}\n", lang.tr("ui.pv_binary"));
          for (i, b) in data.iter().take(PREVIEW_HEX_BYTES).enumerate() {
-@@ -100,16 +253,18 @@ pub(super) fn render_preview(fs: &dyn FileSystem, lang: &Lang, path: &str, e: &E
+@@ -100,16 +257,18 @@ pub(super) fn render_preview(fs: &dyn FileSystem, lang: &Lang, path: &str, e: &E
          text = text.chars().take(PREVIEW_TEXT_CHARS).collect();
          text.push_str(&format!("\n\n{}", lang.tr("ui.pv_truncated")));
      }
@@ -41827,7 +41831,7 @@ index 16f370b..9238a17 100644
      }
  }
  
-@@ -130,11 +285,13 @@ impl App {
+@@ -130,11 +289,13 @@ impl App {
          self.view.preview.clear();
          self.view.preview_is_text = true;
          self.view.preview_note = false;
@@ -41842,7 +41846,7 @@ index 16f370b..9238a17 100644
          self.show_preview_content(shown);
      }
  
-@@ -142,5 +299,7 @@ impl App {
+@@ -142,5 +303,7 @@ impl App {
          self.view.preview = shown.text;
          self.view.preview_is_text = shown.is_text;
          self.view.preview_note = shown.note;
