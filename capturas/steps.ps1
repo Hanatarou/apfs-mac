@@ -6,13 +6,8 @@ function WriteOn { $w = $script:rect.R - $script:rect.L; Click ($w - 141) 52; Ye
 function List($dir) { Get-ChildItem $dir -Recurse | ForEach-Object { Write-Host "  GOT $($_.FullName.Substring($dir.Length)) $($_.Length) $($_.LastWriteTime.ToString('s'))" } }
 
 Block 'recover' {
-  Start-App; Open-Image (Fresh 'deleted.img'); Click 940 52; Click 840 270; Start-Sleep 6
+  Start-App; Open-Image (Fresh 'deleted.img'); Click 962 52; Shot 'r-menu'; Click 840 270; Start-Sleep 8
   Keys '{DOWN}{DOWN}{DOWN}{DOWN}'; Start-Sleep 3; Shot '14-recover-deleted' -fg
-}
-
-Block 'duplicate' {
-  Start-App; Open-Image (Fresh 'home.img'); WriteOn
-  DClick 100 233; RClick 270 265; Click 330 295; Start-Sleep 4; Shot 'e2-duplicated'
 }
 
 foreach ($write in $false, $true) {
@@ -34,7 +29,7 @@ foreach ($write in $false, $true) {
     $script:p = $a; $script:hwnd = $ah; $script:rect = $ar
     $tx = $br.L + 450 - $ar.L; $ty = $br.T + 450 - $ar.T
     Drag 100 (391 + $dy) $tx $ty -hold "g-$write-over"; Start-Sleep 4
-    [W]::SetForegroundWindow($b.MainWindowHandle) | Out-Null; Start-Sleep 1; Yes; Start-Sleep 3
+    [W]::SetCursorPos(754, 440) | Out-Null; Start-Sleep 1; Down; Up; Start-Sleep 5
     Screen "g-$write-after"
     Write-Host "SOURCE alive=$(-not $a.HasExited) TARGET alive=$(-not $b.HasExited)"
   }
