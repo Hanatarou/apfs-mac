@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 345befa..c0d0784 100644
+index 345befa..0504644 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -4,6 +4,41 @@ All notable changes to Raw FS Manager are listed here. The format follows
+@@ -4,6 +4,43 @@ All notable changes to Raw FS Manager are listed here. The format follows
  [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
  [Semantic Versioning](https://semver.org/).
  
@@ -19,8 +19,10 @@ index 345befa..c0d0784 100644
 +  (DMG, HFS+ or APFS).
 +- The preview shows one picture of a video, with its codec, size and length:
 +  MP4/MOV, MKV/WebM, AVI, MPEG program and transport streams (.mpg, .vob,
-+  .ts, .m2ts) with H.264 (8 bit 4:2:0, not interlaced), H.265, VP8, VP9,
++  .ts, .m2ts) with H.264 (8 bit 4:2:0, not interlaced), H.265, VP8, VP9, AV1,
 +  ProRes, MPEG-4 Part 2 (DivX, Xvid), MPEG-1 and MPEG-2.
++- The preview shows the text of documents: DOCX, XLSX, PPTX, ODT, ODS, ODP,
++  RTF, DOC, XLS, PPT and PDF. Layout, pictures and fonts are not shown.
 +- Preview of a deleted file in the recovery window, before recovering it
 +  (recovered into memory only).
 +- Cut, copy, paste and duplicate inside a volume (right click, Ctrl+X, Ctrl+C,
@@ -99,7 +101,7 @@ index f7b8a40..dc5e4be 100644
  # without the whole-program linking, which costs minutes and finds nothing.
  # `cargo test --profile ci`.
 diff --git a/README.md b/README.md
-index 17645aa..491d39f 100644
+index 17645aa..bb9742b 100644
 --- a/README.md
 +++ b/README.md
 @@ -47,7 +47,7 @@ Reading and writing were tested and retested on every one of these file systems,
@@ -128,7 +130,7 @@ index 17645aa..491d39f 100644
 -- 👀 Preview as text or hex (F3), log window (F4), light and dark themes.
 -- 📦 Portable: the log, the settings and the language files live next to the program. The settings file keeps the language, the theme, which panels are open and where the window was; write mode and reading a dirty volume always start off.
 +- 👀 Preview as text, hex, picture, one frame of a video or the list inside a compressed file or Mac disk image (F3), also for a deleted file in the recovery window; log window (F4), light and dark themes.
-+- 🎞️ Videos (MP4/MOV, MKV/WebM, AVI, MPEG) show one frame: H.264 (8 bit 4:2:0, not interlaced), H.265, VP8, VP9, ProRes, MPEG-4 Part 2, MPEG-1/2. Compressed files (ZIP, TAR, 7z, RAR, deb, rpm, pkg, SquashFS, AppImage, DMG) show their list.
++- 🎞️ Videos (MP4/MOV, MKV/WebM, AVI, MPEG) show one frame: H.264 (8 bit 4:2:0, not interlaced), H.265, VP8, VP9, AV1, ProRes, MPEG-4 Part 2, MPEG-1/2. Compressed files (ZIP, TAR, 7z, RAR, deb, rpm, pkg, SquashFS, AppImage, DMG) show their list. Documents (DOCX, XLSX, PPTX, ODF, RTF, DOC, XLS, PPT, PDF) show their text.
 +- 🖼️ Pictures (PNG, JPEG, GIF, BMP, ICO, ICNS, TIFF, WebP, HEIC, SVG, TGA, QOI, PNM, farbfeld, XPM, XBM), videos and compressed files are read in a second process confined to a Windows AppContainer: no network, no access to your files, limited memory and time.
 +- 📦 Portable: the log, the settings and the language files live next to the program. The settings file keeps the language, the theme, which panels are open and where the window was; write mode always starts off.
  - 🌍 26 languages (Arabic, Hebrew and Persian mirror the whole interface).
@@ -18814,7 +18816,7 @@ index 0000000..01280b0
 +    Some(nodes)
 +}
 diff --git a/lang/ar-SA.toml b/lang/ar-SA.toml
-index 7664d13..2486ebd 100644
+index 7664d13..ef81def 100644
 --- a/lang/ar-SA.toml
 +++ b/lang/ar-SA.toml
 @@ -13,6 +13,10 @@ new_hardlink = "رابط صلب…"
@@ -18828,13 +18830,15 @@ index 7664d13..2486ebd 100644
  file.rename = "إعادة تسمية…"
  file.move = "نقل إلى…"
  file.properties = "الخصائص…"
-@@ -187,18 +191,24 @@ delete_error = "خطأ في الحذف"
+@@ -187,18 +191,26 @@ delete_error = "خطأ في الحذف"
  write_unavailable = "الكتابة غير متاحة: فعّل وضع الكتابة على وحدة تخزين قابلة للكتابة"
  
  [preview]
 +archive_count = "العناصر: {0}"
 +archive_more = "(هناك عناصر أخرى غير معروضة)"
 +archive_locked = "قائمة الأسماء محمية بكلمة مرور."
++doc_locked = "المستند محمي بكلمة مرور."
++doc_no_text = "لا يوجد نص لعرضه."
 +video_no_picture = "لا توجد صورة لهذا الترميز."
  directory = "[مجلد]"
  symlink = "[رابط رمزي]"
@@ -18855,7 +18859,7 @@ index 7664d13..2486ebd 100644
  warn = "تحذير: الكتابة تجريبية؛ تمر كتابة ext4 عبر الجورنال. افصل وحدة التخزين في نظامها (Linux أو macOS أو BSD)، واحتفظ بنسخة احتياطية، وافحص وحدة التخزين بأداة النسق نفسه بعد الكتابة (e2fsck وbtrfs check وxfs_repair وfsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). يعمل البرنامج بصلاحيات المسؤول."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "تمكين الكتابة على القرص الفعل
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "تمكين الكتابة على القرص الفعل
  files_word = "ملفات"
  folders_word = "مجلدات"
  sw_write = "كتابة"
@@ -18863,7 +18867,7 @@ index 7664d13..2486ebd 100644
  refused = "رُفضت الكتابة. تبقى وحدة التخزين للقراءة فقط. الأسباب:"
  skipped_word = "تم التخطي"
  drag_busy = "ما زال Windows ينسخ العناصر المسحوبة. انتظر حتى ينتهي."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "كُتب {0} ({1} بايت) — شغّل e2fsck للتحقق 
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "كُتب {0} ({1} بايت) — شغّل e2fsck للتحقق 
  log_wrote_btrfs = "كُتب {0} ({1} بايت) — تم تثبيت معاملة COW"
  log_wrote_other = "كُتب {0} ({1} بايت) — اكتملت المعاملة"
  log_skipped = "تم التخطي: {0}"
@@ -18875,7 +18879,7 @@ index 7664d13..2486ebd 100644
  log_replaced = "تم الاستبدال: {0}"
  log_kept_both = "استُورد {0} باسم {1}"
  log_subvolume_ok = "أُنشئت وحدة فرعية (subvolume): {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "فشل الاسترداد: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "فشل الاسترداد: {0}"
  tip_ok = "كل كتلة حرة وغير مشار إليها: المحتوى كما كان."
  tip_partial = "أخذت بيانات أخرى بعض الكتل؛ الباقي فقط سليم."
  tip_meta = "بقي الاسم والتواريخ والمالك فقط؛ المحتوى ضاع."
@@ -18884,7 +18888,7 @@ index 7664d13..2486ebd 100644
  need_select = "حدد ملفًا واحدًا أو أكثر أولًا."
  busy = "عملية أخرى قيد التشغيل."
 diff --git a/lang/bn-BD.toml b/lang/bn-BD.toml
-index 34e3ad2..863a1a2 100644
+index 34e3ad2..a7f19ea 100644
 --- a/lang/bn-BD.toml
 +++ b/lang/bn-BD.toml
 @@ -13,6 +13,10 @@ new_hardlink = "হার্ড লিংক…"
@@ -18898,13 +18902,15 @@ index 34e3ad2..863a1a2 100644
  file.rename = "নাম পরিবর্তন…"
  file.move = "এখানে সরান…"
  file.properties = "বৈশিষ্ট্য…"
-@@ -187,18 +191,24 @@ delete_error = "মোছার ত্রুটি"
+@@ -187,18 +191,26 @@ delete_error = "মোছার ত্রুটি"
  write_unavailable = "লেখা অনুপলব্ধ: লেখার উপযোগী ভলিউমে রাইট মোড চালু করুন"
  
  [preview]
 +archive_count = "{0}টি আইটেম"
 +archive_more = "(আরও আইটেম দেখানো হয়নি)"
 +archive_locked = "নামের তালিকা পাসওয়ার্ড দিয়ে সুরক্ষিত।"
++doc_locked = "নথিটি পাসওয়ার্ড দিয়ে সুরক্ষিত।"
++doc_no_text = "দেখানোর মতো কোনো লেখা নেই।"
 +video_no_picture = "এই কোডেকের জন্য কোনো ছবি নেই।"
  directory = "[ফোল্ডার]"
  symlink = "[সিম্বলিক লিঙ্ক]"
@@ -18925,7 +18931,7 @@ index 34e3ad2..863a1a2 100644
  warn = "সতর্কতা: লেখা পরীক্ষামূলক; ext4-এ লেখা জার্নালের মাধ্যমে হয়। এর সিস্টেমে (Linux, macOS বা BSD) ভলিউম আনমাউন্ট করুন, ব্যাকআপ রাখুন এবং লেখার পর ফরম্যাটের নিজস্ব টুল দিয়ে ভলিউম পরীক্ষা করুন (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…)। প্রোগ্রামটি অ্যাডমিনিস্ট্রেটর হিসেবে চলে।"
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "ফিজিক্যাল ডিস্কে লে
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "ফিজিক্যাল ডিস্কে লে
  files_word = "ফাইল"
  folders_word = "ফোল্ডার"
  sw_write = "লেখা"
@@ -18933,7 +18939,7 @@ index 34e3ad2..863a1a2 100644
  refused = "লেখা প্রত্যাখ্যাত। ভলিউম শুধু পড়া থাকবে। কারণ:"
  skipped_word = "বাদ দেওয়া হয়েছে"
  drag_busy = "Windows এখনও টেনে আনা আইটেমগুলো কপি করছে। শেষ না হওয়া পর্যন্ত অপেক্ষা করুন।"
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} লেখা হয়েছে ({1} বাইট) — ভ
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} লেখা হয়েছে ({1} বাইট) — ভ
  log_wrote_btrfs = "{0} লেখা হয়েছে ({1} বাইট) — COW ট্রানজ্যাকশন কমিট হয়েছে"
  log_wrote_other = "{0} লেখা হয়েছে ({1} বাইট) — ট্রানজ্যাকশন সম্পন্ন"
  log_skipped = "বাদ দেওয়া হয়েছে: {0}"
@@ -18945,7 +18951,7 @@ index 34e3ad2..863a1a2 100644
  log_replaced = "প্রতিস্থাপিত: {0}"
  log_kept_both = "{0} ইম্পোর্ট হয়েছে {1} নামে"
  log_subvolume_ok = "সাবভলিউম তৈরি হয়েছে: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "পুনরুদ্ধার ব্যর্থ: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "পুনরুদ্ধার ব্যর্থ: {0}"
  tip_ok = "প্রতিটি ব্লক ফাঁকা ও অনির্দেশিত: বিষয়বস্তু যেমন ছিল তেমনই আছে।"
  tip_partial = "কিছু ব্লক অন্য ডেটা নিয়ে নিয়েছে; শুধু বাকিটা অক্ষত।"
  tip_meta = "শুধু নাম, তারিখ ও মালিক রয়ে গেছে; বিষয়বস্তু চলে গেছে।"
@@ -18954,7 +18960,7 @@ index 34e3ad2..863a1a2 100644
  need_select = "আগে এক বা একাধিক ফাইল নির্বাচন করুন।"
  busy = "অন্য একটি অপারেশন চলছে।"
 diff --git a/lang/cs-CZ.toml b/lang/cs-CZ.toml
-index 8a754dc..ca9f6b9 100644
+index 8a754dc..cd21c66 100644
 --- a/lang/cs-CZ.toml
 +++ b/lang/cs-CZ.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Pevný odkaz…"
@@ -18968,13 +18974,15 @@ index 8a754dc..ca9f6b9 100644
  file.rename = "Přejmenovat…"
  file.move = "Přesunout do…"
  file.properties = "Vlastnosti…"
-@@ -187,18 +191,24 @@ delete_error = "chyba mazání"
+@@ -187,18 +191,26 @@ delete_error = "chyba mazání"
  write_unavailable = "Zápis není k dispozici: zapněte režim zápisu na zapisovatelném svazku"
  
  [preview]
 +archive_count = "Položky: {0}"
 +archive_more = "(další položky nejsou zobrazeny)"
 +archive_locked = "Seznam názvů je chráněn heslem."
++doc_locked = "Dokument je chráněn heslem."
++doc_no_text = "Není žádný text k zobrazení."
 +video_no_picture = "Pro tento kodek není obraz."
  directory = "[složka]"
  symlink = "[symbolický odkaz]"
@@ -18995,7 +19003,7 @@ index 8a754dc..ca9f6b9 100644
  warn = "Pozor: zápis je experimentální; zápisy ext4 procházejí žurnálem. Svazek odpojte v jeho systému (Linux, macOS nebo BSD), mějte zálohu a po zápisu svazek zkontrolujte nástrojem daného formátu (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Program běží jako správce."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "POVOLIT ZÁPIS NA FYZICKÝ DISK?\n\n\u0001Experimentá
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "POVOLIT ZÁPIS NA FYZICKÝ DISK?\n\n\u0001Experimentá
  files_word = "souborů"
  folders_word = "složek"
  sw_write = "Zápis"
@@ -19003,7 +19011,7 @@ index 8a754dc..ca9f6b9 100644
  refused = "Zápis odmítnut. Svazek zůstává jen pro čtení. Důvody:"
  skipped_word = "přeskočeno"
  drag_busy = "Windows stále kopíruje přetažené položky. Počkejte na dokončení."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "zapsáno {0} ({1} B) — spusťte e2fsck pro kontrolu svazku"
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "zapsáno {0} ({1} B) — spusťte e2fsck pro kontrolu svazku"
  log_wrote_btrfs = "zapsáno {0} ({1} B) — transakce COW potvrzena"
  log_wrote_other = "zapsáno {0} ({1} B) — transakce dokončena"
  log_skipped = "přeskočeno: {0}"
@@ -19015,7 +19023,7 @@ index 8a754dc..ca9f6b9 100644
  log_replaced = "nahrazeno: {0}"
  log_kept_both = "importováno {0} jako {1}"
  log_subvolume_ok = "podsvazek vytvořen: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Obnova selhala: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Obnova selhala: {0}"
  tip_ok = "Každý blok je volný a bez odkazů: obsah je takový, jaký byl."
  tip_partial = "Některé bloky zabrala jiná data; neporušený je jen zbytek."
  tip_meta = "Zůstal jen název, data a vlastník; obsah je pryč."
@@ -19024,7 +19032,7 @@ index 8a754dc..ca9f6b9 100644
  need_select = "Nejprve vyberte jeden nebo více souborů."
  busy = "Probíhá jiná operace."
 diff --git a/lang/de-DE.toml b/lang/de-DE.toml
-index b40a523..8e9cb21 100644
+index b40a523..7a64e5c 100644
 --- a/lang/de-DE.toml
 +++ b/lang/de-DE.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Harter Link…"
@@ -19038,13 +19046,15 @@ index b40a523..8e9cb21 100644
  file.rename = "Umbenennen…"
  file.move = "Verschieben nach…"
  file.properties = "Eigenschaften…"
-@@ -187,18 +191,24 @@ delete_error = "Fehler beim Löschen"
+@@ -187,18 +191,26 @@ delete_error = "Fehler beim Löschen"
  write_unavailable = "Schreiben nicht verfügbar: Schreibmodus auf einem beschreibbaren Volume aktivieren"
  
  [preview]
 +archive_count = "{0} Einträge"
 +archive_more = "(weitere Einträge nicht angezeigt)"
 +archive_locked = "Die Namensliste ist durch ein Passwort geschützt."
++doc_locked = "Das Dokument ist durch ein Passwort geschützt."
++doc_no_text = "Kein Text anzuzeigen."
 +video_no_picture = "Für diesen Codec gibt es kein Bild."
  directory = "[Ordner]"
  symlink = "[Symbolischer Link]"
@@ -19065,7 +19075,7 @@ index b40a523..8e9cb21 100644
  warn = "Achtung: Das Schreiben ist experimentell; bei ext4 läuft es über das Journal. Volume unter seinem System (Linux, macOS oder BSD) aushängen, Sicherung anlegen und danach mit dem Werkzeug des Formats prüfen (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs …). Das Programm läuft als Administrator."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "SCHREIBEN AUF DEM PHYSISCHEN DATENTRÄGER AKTIVIEREN?\
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "SCHREIBEN AUF DEM PHYSISCHEN DATENTRÄGER AKTIVIEREN?\
  files_word = "Dateien"
  folders_word = "Ordner"
  sw_write = "Schreiben"
@@ -19073,7 +19083,7 @@ index b40a523..8e9cb21 100644
  refused = "Schreiben abgelehnt. Das Volume bleibt schreibgeschützt. Gründe:"
  skipped_word = "übersprungen"
  drag_busy = "Windows kopiert noch die gezogenen Elemente. Bitte warten."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} geschrieben ({1} Bytes) — Volume zur Kontrolle mit e2fsc
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} geschrieben ({1} Bytes) — Volume zur Kontrolle mit e2fsc
  log_wrote_btrfs = "{0} geschrieben ({1} Bytes) — COW-Transaktion abgeschlossen"
  log_wrote_other = "{0} geschrieben ({1} Bytes) — Transaktion abgeschlossen"
  log_skipped = "übersprungen: {0}"
@@ -19085,7 +19095,7 @@ index b40a523..8e9cb21 100644
  log_replaced = "ersetzt: {0}"
  log_kept_both = "{0} als {1} importiert"
  log_subvolume_ok = "Subvolume erstellt: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Wiederherstellung fehlgeschlagen: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Wiederherstellung fehlgeschlagen: {0}"
  tip_ok = "Alle Blöcke sind frei und unreferenziert: Der Inhalt ist unverändert."
  tip_partial = "Einige Blöcke wurden von anderen Daten belegt; nur der Rest ist intakt."
  tip_meta = "Nur Name, Datum und Besitzer sind übrig; der Inhalt ist verloren."
@@ -19094,7 +19104,7 @@ index b40a523..8e9cb21 100644
  need_select = "Wählen Sie zuerst eine oder mehrere Dateien aus."
  busy = "Ein anderer Vorgang läuft."
 diff --git a/lang/en-US.toml b/lang/en-US.toml
-index 67c7a94..c494972 100644
+index 67c7a94..5f61831 100644
 --- a/lang/en-US.toml
 +++ b/lang/en-US.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Hard link…"
@@ -19108,13 +19118,15 @@ index 67c7a94..c494972 100644
  file.rename = "Rename…"
  file.move = "Move to…"
  file.properties = "Properties…"
-@@ -187,18 +191,24 @@ delete_error = "delete error"
+@@ -187,18 +191,26 @@ delete_error = "delete error"
  write_unavailable = "Writing is unavailable: enable write mode on a writable volume"
  
  [preview]
 +archive_count = "{0} items"
 +archive_more = "(more entries not shown)"
 +archive_locked = "The list of names is protected by a password."
++doc_locked = "The document is protected by a password."
++doc_no_text = "There is no text to show."
 +video_no_picture = "No picture is made for this codec."
  directory = "[folder]"
  symlink = "[symbolic link]"
@@ -19135,7 +19147,7 @@ index 67c7a94..c494972 100644
  warn = "Warning: writing is experimental; ext4 writes go through the journal. Unmount the volume on its own system (Linux, macOS or BSD), keep a backup and check the volume with the format's own tool after writing (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). The program runs as administrator."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "ENABLE WRITING ON THE PHYSICAL DISK?\n\n\u0001Experime
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "ENABLE WRITING ON THE PHYSICAL DISK?\n\n\u0001Experime
  files_word = "files"
  folders_word = "folders"
  sw_write = "Write"
@@ -19143,7 +19155,7 @@ index 67c7a94..c494972 100644
  refused = "Writing refused. The volume stays read-only. Reasons:"
  skipped_word = "skipped"
  drag_busy = "Windows is still copying the dragged items. Wait for it to finish."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "wrote {0} ({1} bytes) — run e2fsck to double-check the volum
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "wrote {0} ({1} bytes) — run e2fsck to double-check the volum
  log_wrote_btrfs = "wrote {0} ({1} bytes) — COW transaction committed"
  log_wrote_other = "wrote {0} ({1} bytes) — transaction complete"
  log_skipped = "skipped: {0}"
@@ -19155,7 +19167,7 @@ index 67c7a94..c494972 100644
  log_replaced = "replaced: {0}"
  log_kept_both = "imported {0} as {1}"
  log_subvolume_ok = "subvolume created: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Recovery failed: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Recovery failed: {0}"
  tip_ok = "Every block is free and unreferenced: the content is as it was."
  tip_partial = "Some blocks were taken by other data; only the rest is intact."
  tip_meta = "Only the name, dates and owner remain; the content is gone."
@@ -19164,7 +19176,7 @@ index 67c7a94..c494972 100644
  need_select = "Select one or more files first."
  busy = "Another operation is running."
 diff --git a/lang/es-ES.toml b/lang/es-ES.toml
-index d31a0ba..28d37a4 100644
+index d31a0ba..ad1cc87 100644
 --- a/lang/es-ES.toml
 +++ b/lang/es-ES.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Enlace físico…"
@@ -19178,13 +19190,15 @@ index d31a0ba..28d37a4 100644
  file.rename = "Renombrar…"
  file.move = "Mover a…"
  file.properties = "Propiedades…"
-@@ -187,18 +191,24 @@ delete_error = "error al eliminar"
+@@ -187,18 +191,26 @@ delete_error = "error al eliminar"
  write_unavailable = "Escritura no disponible: active el modo de escrita en un volumen escribible"
  
  [preview]
 +archive_count = "{0} elementos"
 +archive_more = "(hay más elementos sin mostrar)"
 +archive_locked = "La lista de nombres está protegida con contraseña."
++doc_locked = "El documento está protegido con contraseña."
++doc_no_text = "No hay texto que mostrar."
 +video_no_picture = "No hay imagen para este códec."
  directory = "[carpeta]"
  symlink = "[enlace simbólico]"
@@ -19205,7 +19219,7 @@ index d31a0ba..28d37a4 100644
  warn = "Atención: la escritura es experimental; en ext4 pasa por el journal. Desmonte el volumen en su sistema (Linux, macOS o BSD), tenga una copia y compruébelo después de escribir con la herramienta del propio formato (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). El programa se ejecuta como administrador."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "¿ACTIVAR LA ESCRITURA EN EL DISCO FÍSICO?\n\n\u0001E
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "¿ACTIVAR LA ESCRITURA EN EL DISCO FÍSICO?\n\n\u0001E
  files_word = "archivos"
  folders_word = "carpetas"
  sw_write = "Escritura"
@@ -19213,7 +19227,7 @@ index d31a0ba..28d37a4 100644
  refused = "Escritura rechazada. El volumen sigue en solo lectura. Motivos:"
  skipped_word = "omitidos"
  drag_busy = "Windows todavía está copiando los elementos arrastrados. Espere a que termine."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "escrito {0} ({1} bytes) — ejecute e2fsck para comprobar el v
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "escrito {0} ({1} bytes) — ejecute e2fsck para comprobar el v
  log_wrote_btrfs = "escrito {0} ({1} bytes) — transacción COW confirmada"
  log_wrote_other = "escrito {0} ({1} bytes) — transacción completada"
  log_skipped = "omitido: {0}"
@@ -19225,7 +19239,7 @@ index d31a0ba..28d37a4 100644
  log_replaced = "reemplazado: {0}"
  log_kept_both = "{0} importado como {1}"
  log_subvolume_ok = "subvolumen creado: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Falló la recuperación: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Falló la recuperación: {0}"
  tip_ok = "Todos los bloques están libres y sin referencias: el contenido es el original."
  tip_partial = "Otros datos ocuparon algunos bloques; solo el resto está intacto."
  tip_meta = "Solo quedan el nombre, las fechas y el propietario; el contenido se perdió."
@@ -19234,7 +19248,7 @@ index d31a0ba..28d37a4 100644
  need_select = "Seleccione primero uno o más archivos."
  busy = "Hay otra operación en curso."
 diff --git a/lang/fa-IR.toml b/lang/fa-IR.toml
-index 76ca8c0..d374051 100644
+index 76ca8c0..6d301e0 100644
 --- a/lang/fa-IR.toml
 +++ b/lang/fa-IR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "پیوند سخت…"
@@ -19248,13 +19262,15 @@ index 76ca8c0..d374051 100644
  file.rename = "تغییر نام…"
  file.move = "انتقال به…"
  file.properties = "ویژگی‌ها…"
-@@ -187,18 +191,24 @@ delete_error = "خطای حذف"
+@@ -187,18 +191,26 @@ delete_error = "خطای حذف"
  write_unavailable = "نوشتن در دسترس نیست: حالت نوشتن را روی ولوم قابل‌نوشتن فعال کنید"
  
  [preview]
 +archive_count = "موارد: {0}"
 +archive_more = "(موارد بیشتری نمایش داده نشده است)"
 +archive_locked = "فهرست نام‌ها با گذرواژه محافظت می‌شود."
++doc_locked = "این سند با گذرواژه محافظت شده است."
++doc_no_text = "متنی برای نمایش نیست."
 +video_no_picture = "برای این کدک تصویری وجود ندارد."
  directory = "[پوشه]"
  symlink = "[پیوند نمادین]"
@@ -19275,7 +19291,7 @@ index 76ca8c0..d374051 100644
  warn = "هشدار: نوشتن آزمایشی است؛ نوشتن در ext4 از طریق ژورنال انجام می‌شود. ولوم را در سیستم خودش (Linux، macOS یا BSD) جدا (unmount) کنید، نسخهٔ پشتیبان نگه دارید و پس از نوشتن ولوم را با ابزار خود قالب بررسی کنید (e2fsck، btrfs check، xfs_repair، fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). برنامه با دسترسی مدیر اجرا می‌شود."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "نوشتن روی دیسک فیزیکی فعال شو
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "نوشتن روی دیسک فیزیکی فعال شو
  files_word = "فایل"
  folders_word = "پوشه"
  sw_write = "نوشتن"
@@ -19283,7 +19299,7 @@ index 76ca8c0..d374051 100644
  refused = "نوشتن رد شد. ولوم فقط‌خواندنی می‌ماند. دلایل:"
  skipped_word = "رد شد"
  drag_busy = "Windows هنوز در حال کپی موارد کشیده‌شده است. صبر کنید تمام شود."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} نوشته شد ({1} بایت) — برای اطمینان
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} نوشته شد ({1} بایت) — برای اطمینان
  log_wrote_btrfs = "{0} نوشته شد ({1} بایت) — تراکنش COW ثبت شد"
  log_wrote_other = "{0} نوشته شد ({1} بایت) — تراکنش کامل شد"
  log_skipped = "رد شد: {0}"
@@ -19295,7 +19311,7 @@ index 76ca8c0..d374051 100644
  log_replaced = "جایگزین شد: {0}"
  log_kept_both = "{0} با نام {1} درون‌ریزی شد"
  log_subvolume_ok = "زیرولوم (subvolume) ایجاد شد: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "بازیابی ناموفق بود: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "بازیابی ناموفق بود: {0}"
  tip_ok = "همهٔ بلوک‌ها آزاد و بدون ارجاع‌اند: محتوا همان‌طور است که بود."
  tip_partial = "برخی بلوک‌ها را داده‌های دیگر گرفته‌اند؛ فقط بقیه سالم است."
  tip_meta = "فقط نام، تاریخ‌ها و مالک مانده است؛ محتوا از بین رفته است."
@@ -19304,7 +19320,7 @@ index 76ca8c0..d374051 100644
  need_select = "ابتدا یک یا چند فایل را انتخاب کنید."
  busy = "عملیات دیگری در حال اجراست."
 diff --git a/lang/fr-FR.toml b/lang/fr-FR.toml
-index 3199e9f..0f14427 100644
+index 3199e9f..9486948 100644
 --- a/lang/fr-FR.toml
 +++ b/lang/fr-FR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Lien physique…"
@@ -19318,13 +19334,15 @@ index 3199e9f..0f14427 100644
  file.rename = "Renommer…"
  file.move = "Déplacer vers…"
  file.properties = "Propriétés…"
-@@ -187,18 +191,24 @@ delete_error = "erreur de suppression"
+@@ -187,18 +191,26 @@ delete_error = "erreur de suppression"
  write_unavailable = "Écriture indisponible : activez le mode écriture sur un volume inscriptible"
  
  [preview]
 +archive_count = "{0} éléments"
 +archive_more = "(d’autres éléments ne sont pas affichés)"
 +archive_locked = "La liste des noms est protégée par un mot de passe."
++doc_locked = "Le document est protégé par un mot de passe."
++doc_no_text = "Aucun texte à afficher."
 +video_no_picture = "Aucune image pour ce codec."
  directory = "[dossier]"
  symlink = "[lien symbolique]"
@@ -19345,7 +19363,7 @@ index 3199e9f..0f14427 100644
  warn = "Attention : l'écriture est expérimentale ; sous ext4 elle passe par le journal. Démontez le volume sur son système (Linux, macOS ou BSD), gardez une sauvegarde et vérifiez le volume après l'écriture avec l'outil du format (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Le programme s'exécute en tant qu'administrateur."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "ACTIVER L'ÉCRITURE SUR LE DISQUE PHYSIQUE ?\n\n\u0001
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "ACTIVER L'ÉCRITURE SUR LE DISQUE PHYSIQUE ?\n\n\u0001
  files_word = "fichiers"
  folders_word = "dossiers"
  sw_write = "Écriture"
@@ -19353,7 +19371,7 @@ index 3199e9f..0f14427 100644
  refused = "Écriture refusée. Le volume reste en lecture seule. Motifs :"
  skipped_word = "ignorés"
  drag_busy = "Windows copie encore les éléments glissés. Attendez la fin."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} écrit ({1} octets) — lancez e2fsck pour vérifier le vo
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} écrit ({1} octets) — lancez e2fsck pour vérifier le vo
  log_wrote_btrfs = "{0} écrit ({1} octets) — transaction COW validée"
  log_wrote_other = "écrit {0} ({1} octets) — transaction terminée"
  log_skipped = "ignoré : {0}"
@@ -19365,7 +19383,7 @@ index 3199e9f..0f14427 100644
  log_replaced = "remplacé : {0}"
  log_kept_both = "{0} importé sous le nom {1}"
  log_subvolume_ok = "sous-volume créé : {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Échec de la récupération : {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Échec de la récupération : {0}"
  tip_ok = "Tous les blocs sont libres et non référencés : le contenu est intact."
  tip_partial = "Certains blocs ont été pris par d'autres données ; seul le reste est intact."
  tip_meta = "Seuls le nom, les dates et le propriétaire subsistent ; le contenu est perdu."
@@ -19374,7 +19392,7 @@ index 3199e9f..0f14427 100644
  need_select = "Sélectionnez d'abord un ou plusieurs fichiers."
  busy = "Une autre opération est en cours."
 diff --git a/lang/he-IL.toml b/lang/he-IL.toml
-index ef42141..1bd5a04 100644
+index ef42141..eae506f 100644
 --- a/lang/he-IL.toml
 +++ b/lang/he-IL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "קישור קשיח…"
@@ -19388,13 +19406,15 @@ index ef42141..1bd5a04 100644
  file.rename = "שינוי שם…"
  file.move = "העברה אל…"
  file.properties = "מאפיינים…"
-@@ -187,18 +191,24 @@ delete_error = "שגיאת מחיקה"
+@@ -187,18 +191,26 @@ delete_error = "שגיאת מחיקה"
  write_unavailable = "הכתיבה אינה זמינה: הפעילו מצב כתיבה בכרך הניתן לכתיבה"
  
  [preview]
 +archive_count = "פריטים: {0}"
 +archive_more = "(יש פריטים נוספים שלא מוצגים)"
 +archive_locked = "רשימת השמות מוגנת בסיסמה."
++doc_locked = "המסמך מוגן בסיסמה."
++doc_no_text = "אין טקסט להצגה."
 +video_no_picture = "אין תמונה עבור מקודד זה."
  directory = "[תיקייה]"
  symlink = "[קישור סמלי]"
@@ -19415,7 +19435,7 @@ index ef42141..1bd5a04 100644
  warn = "אזהרה: הכתיבה ניסיונית; כתיבות ב-ext4 עוברות דרך היומן. נתקו את הכרך במערכת שלו (Linux, macOS או BSD), שמרו גיבוי ובדקו את הכרך בכלי של הפורמט עצמו לאחר הכתיבה (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). התוכנה רצה כמנהל."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "להפעיל כתיבה לדיסק הפיזי?\n\n\u00
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "להפעיל כתיבה לדיסק הפיזי?\n\n\u00
  files_word = "קבצים"
  folders_word = "תיקיות"
  sw_write = "כתיבה"
@@ -19423,7 +19443,7 @@ index ef42141..1bd5a04 100644
  refused = "הכתיבה נדחתה. הכרך נשאר לקריאה בלבד. סיבות:"
  skipped_word = "דולגו"
  drag_busy = "Windows עדיין מעתיק את הפריטים שנגררו. המתינו לסיום."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "נכתב {0} ({1} בייטים) — הריצו e2fsck כדי 
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "נכתב {0} ({1} בייטים) — הריצו e2fsck כדי 
  log_wrote_btrfs = "נכתב {0} ({1} בייטים) — עסקת COW בוצעה"
  log_wrote_other = "נכתב {0} ({1} בייטים) — העסקה הושלמה"
  log_skipped = "דולג: {0}"
@@ -19435,7 +19455,7 @@ index ef42141..1bd5a04 100644
  log_replaced = "הוחלף: {0}"
  log_kept_both = "יובא {0} בשם {1}"
  log_subvolume_ok = "תת-כרך נוצר: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "השחזור נכשל: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "השחזור נכשל: {0}"
  tip_ok = "כל בלוק פנוי וללא הפניה: התוכן כפי שהיה."
  tip_partial = "חלק מהבלוקים נתפסו על ידי נתונים אחרים; רק השאר שלם."
  tip_meta = "נותרו רק השם, התאריכים והבעלים; התוכן אבד."
@@ -19444,7 +19464,7 @@ index ef42141..1bd5a04 100644
  need_select = "בחרו קובץ אחד או יותר קודם."
  busy = "פעולה אחרת רצה."
 diff --git a/lang/hi-IN.toml b/lang/hi-IN.toml
-index d0fea5c..e1cc498 100644
+index d0fea5c..991d00e 100644
 --- a/lang/hi-IN.toml
 +++ b/lang/hi-IN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "हार्ड लिंक…"
@@ -19458,13 +19478,15 @@ index d0fea5c..e1cc498 100644
  file.rename = "नाम बदलें…"
  file.move = "यहाँ ले जाएँ…"
  file.properties = "गुण…"
-@@ -187,18 +191,24 @@ delete_error = "हटाने में त्रुटि"
+@@ -187,18 +191,26 @@ delete_error = "हटाने में त्रुटि"
  write_unavailable = "लिखना अनुपलब्ध है: लिखने योग्य वॉल्यूम पर राइट मोड चालू करें"
  
  [preview]
 +archive_count = "{0} आइटम"
 +archive_more = "(और आइटम नहीं दिखाए गए)"
 +archive_locked = "नामों की सूची पासवर्ड से सुरक्षित है।"
++doc_locked = "दस्तावेज़ पासवर्ड से सुरक्षित है।"
++doc_no_text = "दिखाने के लिए कोई पाठ नहीं है।"
 +video_no_picture = "इस कोडेक के लिए चित्र नहीं है।"
  directory = "[फ़ोल्डर]"
  symlink = "[सिम्बॉलिक लिंक]"
@@ -19485,7 +19507,7 @@ index d0fea5c..e1cc498 100644
  warn = "चेतावनी: लिखना प्रायोगिक है; ext4 में लिखना जर्नल के माध्यम से होता है। इसके सिस्टम (Linux, macOS या BSD) पर वॉल्यूम अनमाउंट करें, बैकअप रखें और लिखने के बाद फ़ॉर्मैट के अपने टूल से वॉल्यूम जाँचें (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…)। प्रोग्राम एडमिनिस्ट्रेटर के रूप में चलता है।"
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "भौतिक डिस्क पर लेखन 
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "भौतिक डिस्क पर लेखन 
  files_word = "फ़ाइलें"
  folders_word = "फ़ोल्डर"
  sw_write = "लिखना"
@@ -19493,7 +19515,7 @@ index d0fea5c..e1cc498 100644
  refused = "लिखना अस्वीकृत। वॉल्यूम रीड-ओनली रहेगा। कारण:"
  skipped_word = "छोड़ी गईं"
  drag_busy = "Windows अभी खींचे गए आइटम कॉपी कर रहा है। उसके पूरा होने तक प्रतीक्षा करें।"
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} लिखा गया ({1} बाइट) — वॉल्
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} लिखा गया ({1} बाइट) — वॉल्
  log_wrote_btrfs = "{0} लिखा गया ({1} बाइट) — COW ट्रांज़ैक्शन कमिट हुआ"
  log_wrote_other = "{0} लिखा गया ({1} बाइट) — ट्रांज़ैक्शन पूरा"
  log_skipped = "छोड़ा गया: {0}"
@@ -19505,7 +19527,7 @@ index d0fea5c..e1cc498 100644
  log_replaced = "प्रतिस्थापित: {0}"
  log_kept_both = "{0} को {1} के रूप में इम्पोर्ट किया गया"
  log_subvolume_ok = "सबवॉल्यूम बनाया गया: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "रिकवरी विफल: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "रिकवरी विफल: {0}"
  tip_ok = "हर ब्लॉक खाली और असंदर्भित है: सामग्री जैसी थी वैसी है।"
  tip_partial = "कुछ ब्लॉक अन्य डेटा ने ले लिए; केवल बाकी सुरक्षित है।"
  tip_meta = "केवल नाम, तिथियाँ और स्वामी बचे हैं; सामग्री चली गई।"
@@ -19514,7 +19536,7 @@ index d0fea5c..e1cc498 100644
  need_select = "पहले एक या अधिक फ़ाइलें चुनें।"
  busy = "कोई अन्य ऑपरेशन चल रहा है।"
 diff --git a/lang/id-ID.toml b/lang/id-ID.toml
-index c2d8daa..7bf0488 100644
+index c2d8daa..5d1e2cf 100644
 --- a/lang/id-ID.toml
 +++ b/lang/id-ID.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Tautan keras…"
@@ -19528,13 +19550,15 @@ index c2d8daa..7bf0488 100644
  file.rename = "Ganti nama…"
  file.move = "Pindahkan ke…"
  file.properties = "Properti…"
-@@ -187,18 +191,24 @@ delete_error = "kesalahan penghapusan"
+@@ -187,18 +191,26 @@ delete_error = "kesalahan penghapusan"
  write_unavailable = "Penulisan tidak tersedia: aktifkan mode tulis pada volume yang dapat ditulis"
  
  [preview]
 +archive_count = "{0} item"
 +archive_more = "(item lainnya tidak ditampilkan)"
 +archive_locked = "Daftar nama dilindungi kata sandi."
++doc_locked = "Dokumen dilindungi kata sandi."
++doc_no_text = "Tidak ada teks untuk ditampilkan."
 +video_no_picture = "Tidak ada gambar untuk codec ini."
  directory = "[folder]"
  symlink = "[symlink]"
@@ -19555,7 +19579,7 @@ index c2d8daa..7bf0488 100644
  warn = "Peringatan: penulisan bersifat eksperimental; penulisan ext4 melewati jurnal. Unmount volume di sistemnya (Linux, macOS, atau BSD), simpan cadangan, dan periksa volume dengan alat bawaan formatnya setelah menulis (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Program berjalan sebagai administrator."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "AKTIFKAN PENULISAN PADA DISK FISIK?\n\n\u0001Eksperime
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "AKTIFKAN PENULISAN PADA DISK FISIK?\n\n\u0001Eksperime
  files_word = "file"
  folders_word = "folder"
  sw_write = "Tulis"
@@ -19563,7 +19587,7 @@ index c2d8daa..7bf0488 100644
  refused = "Penulisan ditolak. Volume tetap hanya-baca. Alasan:"
  skipped_word = "dilewati"
  drag_busy = "Windows masih menyalin item yang diseret. Tunggu hingga selesai."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "menulis {0} ({1} byte) — jalankan e2fsck untuk memeriksa ula
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "menulis {0} ({1} byte) — jalankan e2fsck untuk memeriksa ula
  log_wrote_btrfs = "menulis {0} ({1} byte) — transaksi COW di-commit"
  log_wrote_other = "menulis {0} ({1} byte) — transaksi selesai"
  log_skipped = "dilewati: {0}"
@@ -19575,7 +19599,7 @@ index c2d8daa..7bf0488 100644
  log_replaced = "diganti: {0}"
  log_kept_both = "mengimpor {0} sebagai {1}"
  log_subvolume_ok = "subvolume dibuat: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Pemulihan gagal: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Pemulihan gagal: {0}"
  tip_ok = "Setiap blok kosong dan tidak direferensikan: isinya seperti semula."
  tip_partial = "Beberapa blok diambil oleh data lain; hanya sisanya yang utuh."
  tip_meta = "Hanya nama, tanggal, dan pemilik yang tersisa; isinya sudah hilang."
@@ -19584,7 +19608,7 @@ index c2d8daa..7bf0488 100644
  need_select = "Pilih satu file atau lebih terlebih dahulu."
  busy = "Operasi lain sedang berjalan."
 diff --git a/lang/it-IT.toml b/lang/it-IT.toml
-index 6097058..d6a5cd0 100644
+index 6097058..6411b67 100644
 --- a/lang/it-IT.toml
 +++ b/lang/it-IT.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Collegamento fisico…"
@@ -19598,13 +19622,15 @@ index 6097058..d6a5cd0 100644
  file.rename = "Rinomina…"
  file.move = "Sposta in…"
  file.properties = "Proprietà…"
-@@ -187,18 +191,24 @@ delete_error = "errore di eliminazione"
+@@ -187,18 +191,26 @@ delete_error = "errore di eliminazione"
  write_unavailable = "Scrittura non disponibile: attiva la modalità scrittura su un volume scrivibile"
  
  [preview]
 +archive_count = "{0} elementi"
 +archive_more = "(altri elementi non mostrati)"
 +archive_locked = "L’elenco dei nomi è protetto da password."
++doc_locked = "Il documento è protetto da password."
++doc_no_text = "Nessun testo da mostrare."
 +video_no_picture = "Nessuna immagine per questo codec."
  directory = "[cartella]"
  symlink = "[collegamento simbolico]"
@@ -19625,7 +19651,7 @@ index 6097058..d6a5cd0 100644
  warn = "Attenzione: la scrittura è sperimentale; in ext4 passa dal journal. Smonta il volume nel suo sistema (Linux, macOS o BSD), tieni un backup e controlla il volume dopo la scrittura con lo strumento del formato (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Il programma viene eseguito come amministratore."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "ABILITARE LA SCRITTURA SUL DISCO FISICO?\n\n\u0001Sper
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "ABILITARE LA SCRITTURA SUL DISCO FISICO?\n\n\u0001Sper
  files_word = "file"
  folders_word = "cartelle"
  sw_write = "Scrittura"
@@ -19633,7 +19659,7 @@ index 6097058..d6a5cd0 100644
  refused = "Scrittura rifiutata. Il volume resta di sola lettura. Motivi:"
  skipped_word = "saltati"
  drag_busy = "Windows sta ancora copiando gli elementi trascinati. Attendere il termine."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "scritto {0} ({1} byte) — esegui e2fsck per controllare il vo
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "scritto {0} ({1} byte) — esegui e2fsck per controllare il vo
  log_wrote_btrfs = "scritto {0} ({1} byte) — transazione COW completata"
  log_wrote_other = "scritto {0} ({1} byte) — transazione completata"
  log_skipped = "saltato: {0}"
@@ -19645,7 +19671,7 @@ index 6097058..d6a5cd0 100644
  log_replaced = "sostituito: {0}"
  log_kept_both = "{0} importato come {1}"
  log_subvolume_ok = "sottovolume creato: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Recupero non riuscito: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Recupero non riuscito: {0}"
  tip_ok = "Tutti i blocchi sono liberi e senza riferimenti: il contenuto è com'era."
  tip_partial = "Alcuni blocchi sono stati presi da altri dati; solo il resto è integro."
  tip_meta = "Restano solo nome, date e proprietario; il contenuto è perso."
@@ -19654,7 +19680,7 @@ index 6097058..d6a5cd0 100644
  need_select = "Seleziona prima uno o più file."
  busy = "È in corso un'altra operazione."
 diff --git a/lang/ja-JP.toml b/lang/ja-JP.toml
-index 2498741..a3d0b26 100644
+index 2498741..9df5b15 100644
 --- a/lang/ja-JP.toml
 +++ b/lang/ja-JP.toml
 @@ -13,6 +13,10 @@ new_hardlink = "ハードリンク…"
@@ -19668,13 +19694,15 @@ index 2498741..a3d0b26 100644
  file.rename = "名前の変更…"
  file.move = "移動先…"
  file.properties = "プロパティ…"
-@@ -187,18 +191,24 @@ delete_error = "削除エラー"
+@@ -187,18 +191,26 @@ delete_error = "削除エラー"
  write_unavailable = "書き込みは利用できません。書き込み可能なボリュームで書き込みモードを有効にしてください"
  
  [preview]
 +archive_count = "{0} 項目"
 +archive_more = "（表示していない項目があります）"
 +archive_locked = "名前の一覧はパスワードで保護されています。"
++doc_locked = "この文書はパスワードで保護されています。"
++doc_no_text = "表示できるテキストはありません。"
 +video_no_picture = "このコーデックの画像は表示できません。"
  directory = "[フォルダー]"
  symlink = "[シンボリック リンク]"
@@ -19695,7 +19723,7 @@ index 2498741..a3d0b26 100644
  warn = "注意: 書き込みは実験的です（ext4 ではジャーナルを通します）。そのシステム（Linux、macOS、BSD）でアンマウントし、バックアップを取り、書き込み後にその形式のツール（e2fsck、btrfs check、xfs_repair、fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs など）で確認してください。このプログラムは管理者として実行されます。"
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "物理ディスクへの書き込みを有効にしま
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "物理ディスクへの書き込みを有効にしま
  files_word = "ファイル"
  folders_word = "フォルダー"
  sw_write = "書き込み"
@@ -19703,7 +19731,7 @@ index 2498741..a3d0b26 100644
  refused = "書き込みを拒否しました。ボリュームは読み取り専用のままです。理由:"
  skipped_word = "件スキップ"
  drag_busy = "Windows はドラッグした項目をまだコピー中です。完了するまでお待ちください。"
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} を書き込み（{1} バイト）— e2fsck でボリュ
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} を書き込み（{1} バイト）— e2fsck でボリュ
  log_wrote_btrfs = "{0} を書き込み（{1} バイト）— COW トランザクション確定"
  log_wrote_other = "{0} を書き込みました（{1} バイト）— トランザクション完了"
  log_skipped = "スキップ: {0}"
@@ -19715,7 +19743,7 @@ index 2498741..a3d0b26 100644
  log_replaced = "置き換えました: {0}"
  log_kept_both = "{0} を {1} としてインポートしました"
  log_subvolume_ok = "サブボリュームを作成しました: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "復元に失敗しました: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "復元に失敗しました: {0}"
  tip_ok = "すべてのブロックが空きで参照もありません。内容は元のままです。"
  tip_partial = "一部のブロックは他のデータに使われています。残りだけが無傷です。"
  tip_meta = "名前、日付、所有者だけが残っており、内容は失われています。"
@@ -19724,7 +19752,7 @@ index 2498741..a3d0b26 100644
  need_select = "先に 1 つ以上のファイルを選択してください。"
  busy = "別の操作が実行中です。"
 diff --git a/lang/ko-KR.toml b/lang/ko-KR.toml
-index 692a088..0e152aa 100644
+index 692a088..fc00ce3 100644
 --- a/lang/ko-KR.toml
 +++ b/lang/ko-KR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "하드 링크…"
@@ -19738,13 +19766,15 @@ index 692a088..0e152aa 100644
  file.rename = "이름 바꾸기…"
  file.move = "이동…"
  file.properties = "속성…"
-@@ -187,18 +191,24 @@ delete_error = "삭제 오류"
+@@ -187,18 +191,26 @@ delete_error = "삭제 오류"
  write_unavailable = "쓸 수 없음: 쓰기 가능한 볼륨에서 쓰기 모드를 켜세요"
  
  [preview]
 +archive_count = "{0}개 항목"
 +archive_more = "(표시하지 않은 항목이 더 있습니다)"
 +archive_locked = "이름 목록이 암호로 보호되어 있습니다."
++doc_locked = "문서가 암호로 보호되어 있습니다."
++doc_no_text = "표시할 텍스트가 없습니다."
 +video_no_picture = "이 코덱은 이미지를 표시하지 않습니다."
  directory = "[폴더]"
  symlink = "[심볼릭 링크]"
@@ -19765,7 +19795,7 @@ index 692a088..0e152aa 100644
  warn = "경고: 쓰기는 실험적 기능이며, ext4 쓰기는 저널을 거칩니다. 해당 시스템(Linux, macOS 또는 BSD)에서 볼륨을 마운트 해제하고, 백업을 보관하며, 쓰기 후에는 해당 형식의 자체 도구(e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…)로 볼륨을 검사하세요. 이 프로그램은 관리자 권한으로 실행됩니다."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "물리 디스크 쓰기를 켤까요?\n\n\u0001실험
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "물리 디스크 쓰기를 켤까요?\n\n\u0001실험
  files_word = "파일"
  folders_word = "폴더"
  sw_write = "쓰기"
@@ -19773,7 +19803,7 @@ index 692a088..0e152aa 100644
  refused = "쓰기가 거부되었습니다. 볼륨은 읽기 전용으로 유지됩니다. 이유:"
  skipped_word = "건너뜀"
  drag_busy = "Windows가 끌어온 항목을 아직 복사 중입니다. 끝날 때까지 기다리세요."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} 기록됨({1}바이트) — e2fsck로 볼륨을 다시 확
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} 기록됨({1}바이트) — e2fsck로 볼륨을 다시 확
  log_wrote_btrfs = "{0} 기록됨({1}바이트) — COW 트랜잭션 커밋됨"
  log_wrote_other = "{0} 기록됨({1}바이트) — 트랜잭션 완료"
  log_skipped = "건너뜀: {0}"
@@ -19785,7 +19815,7 @@ index 692a088..0e152aa 100644
  log_replaced = "바꿈: {0}"
  log_kept_both = "{0}을(를) {1}(으)로 가져옴"
  log_subvolume_ok = "서브볼륨 생성됨: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "복구 실패: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "복구 실패: {0}"
  tip_ok = "모든 블록이 비어 있고 참조되지 않음: 내용이 원래 그대로입니다."
  tip_partial = "일부 블록이 다른 데이터에 사용되었으며 나머지만 온전합니다."
  tip_meta = "이름, 날짜, 소유자만 남아 있으며 내용은 사라졌습니다."
@@ -19794,7 +19824,7 @@ index 692a088..0e152aa 100644
  need_select = "먼저 파일을 하나 이상 선택하세요."
  busy = "다른 작업이 실행 중입니다."
 diff --git a/lang/nl-NL.toml b/lang/nl-NL.toml
-index d12998f..550265e 100644
+index d12998f..34df480 100644
 --- a/lang/nl-NL.toml
 +++ b/lang/nl-NL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Harde koppeling…"
@@ -19808,13 +19838,15 @@ index d12998f..550265e 100644
  file.rename = "Hernoemen…"
  file.move = "Verplaatsen naar…"
  file.properties = "Eigenschappen…"
-@@ -187,18 +191,24 @@ delete_error = "fout bij verwijderen"
+@@ -187,18 +191,26 @@ delete_error = "fout bij verwijderen"
  write_unavailable = "Schrijven niet beschikbaar: schrijfmodus op een beschrijfbaar volume inschakelen"
  
  [preview]
 +archive_count = "{0} items"
 +archive_more = "(meer items niet getoond)"
 +archive_locked = "De lijst met namen is beveiligd met een wachtwoord."
++doc_locked = "Het document is beveiligd met een wachtwoord."
++doc_no_text = "Geen tekst om te tonen."
 +video_no_picture = "Voor deze codec is er geen beeld."
  directory = "[map]"
  symlink = "[symbolische koppeling]"
@@ -19835,7 +19867,7 @@ index d12998f..550265e 100644
  warn = "Let op: schrijven is experimenteel; bij ext4 loopt het via het journaal. Ontkoppel het volume onder het eigen systeem (Linux, macOS of BSD), maak een back-up en controleer het volume na het schrijven met het hulpmiddel van het formaat (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Het programma draait als administrator."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "SCHRIJVEN OP DE FYSIEKE SCHIJF INSCHAKELEN?\n\n\u0001E
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "SCHRIJVEN OP DE FYSIEKE SCHIJF INSCHAKELEN?\n\n\u0001E
  files_word = "bestanden"
  folders_word = "mappen"
  sw_write = "Schrijven"
@@ -19843,7 +19875,7 @@ index d12998f..550265e 100644
  refused = "Schrijven geweigerd. Het volume blijft alleen-lezen. Redenen:"
  skipped_word = "overgeslagen"
  drag_busy = "Windows kopieert de gesleepte items nog. Wacht tot het klaar is."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} geschreven ({1} bytes) — controleer het volume met e2fsc
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} geschreven ({1} bytes) — controleer het volume met e2fsc
  log_wrote_btrfs = "{0} geschreven ({1} bytes) — COW-transactie voltooid"
  log_wrote_other = "{0} geschreven ({1} bytes) — transactie voltooid"
  log_skipped = "overgeslagen: {0}"
@@ -19855,7 +19887,7 @@ index d12998f..550265e 100644
  log_replaced = "vervangen: {0}"
  log_kept_both = "{0} geïmporteerd als {1}"
  log_subvolume_ok = "subvolume gemaakt: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Herstel mislukt: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Herstel mislukt: {0}"
  tip_ok = "Alle blokken zijn vrij en onverwezen: de inhoud is zoals het was."
  tip_partial = "Sommige blokken zijn door andere gegevens ingenomen; alleen de rest is intact."
  tip_meta = "Alleen de naam, de datums en de eigenaar resten; de inhoud is weg."
@@ -19864,7 +19896,7 @@ index d12998f..550265e 100644
  need_select = "Selecteer eerst een of meer bestanden."
  busy = "Er loopt al een andere bewerking."
 diff --git a/lang/pl-PL.toml b/lang/pl-PL.toml
-index 5995ddb..b1df4e1 100644
+index 5995ddb..92efdd4 100644
 --- a/lang/pl-PL.toml
 +++ b/lang/pl-PL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Dowiązanie twarde…"
@@ -19878,13 +19910,15 @@ index 5995ddb..b1df4e1 100644
  file.rename = "Zmień nazwę…"
  file.move = "Przenieś do…"
  file.properties = "Właściwości…"
-@@ -187,18 +191,24 @@ delete_error = "błąd usuwania"
+@@ -187,18 +191,26 @@ delete_error = "błąd usuwania"
  write_unavailable = "Zapis niedostępny: włącz tryb zapisu na woluminie zapisywalnym"
  
  [preview]
 +archive_count = "Elementy: {0}"
 +archive_more = "(nie pokazano dalszych elementów)"
 +archive_locked = "Lista nazw jest chroniona hasłem."
++doc_locked = "Dokument jest chroniony hasłem."
++doc_no_text = "Brak tekstu do wyświetlenia."
 +video_no_picture = "Brak obrazu dla tego kodeka."
  directory = "[folder]"
  symlink = "[link symboliczny]"
@@ -19905,7 +19939,7 @@ index 5995ddb..b1df4e1 100644
  warn = "Uwaga: zapis jest eksperymentalny; zapisy ext4 przechodzą przez dziennik. Odmontuj wolumin w jego systemie (Linux, macOS lub BSD), miej kopię zapasową i sprawdź wolumin narzędziem właściwym dla formatu po zapisie (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Program działa jako administrator."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "WŁĄCZYĆ ZAPIS NA DYSKU FIZYCZNYM?\n\n\u0001Eksperym
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "WŁĄCZYĆ ZAPIS NA DYSKU FIZYCZNYM?\n\n\u0001Eksperym
  files_word = "plików"
  folders_word = "folderów"
  sw_write = "Zapis"
@@ -19913,7 +19947,7 @@ index 5995ddb..b1df4e1 100644
  refused = "Zapis odrzucony. Wolumin pozostaje tylko do odczytu. Powody:"
  skipped_word = "pominięto"
  drag_busy = "Windows nadal kopiuje przeciągnięte elementy. Poczekaj na zakończenie."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "zapisano {0} ({1} B) — uruchom e2fsck, aby ponownie sprawdzi
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "zapisano {0} ({1} B) — uruchom e2fsck, aby ponownie sprawdzi
  log_wrote_btrfs = "zapisano {0} ({1} B) — transakcja COW zatwierdzona"
  log_wrote_other = "zapisano {0} ({1} B) — transakcja zakończona"
  log_skipped = "pominięto: {0}"
@@ -19925,7 +19959,7 @@ index 5995ddb..b1df4e1 100644
  log_replaced = "zastąpiono: {0}"
  log_kept_both = "zaimportowano {0} jako {1}"
  log_subvolume_ok = "utworzono podwolumin: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Odzyskiwanie nie powiodło się: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Odzyskiwanie nie powiodło się: {0}"
  tip_ok = "Każdy blok jest wolny i nieodwoływany: zawartość jest taka, jak była."
  tip_partial = "Część bloków zajęły inne dane; nienaruszona jest tylko reszta."
  tip_meta = "Zostały tylko nazwa, daty i właściciel; zawartość przepadła."
@@ -19934,7 +19968,7 @@ index 5995ddb..b1df4e1 100644
  need_select = "Najpierw zaznacz co najmniej jeden plik."
  busy = "Trwa inna operacja."
 diff --git a/lang/pt-BR.toml b/lang/pt-BR.toml
-index 4b78bee..2e68731 100644
+index 4b78bee..a995dea 100644
 --- a/lang/pt-BR.toml
 +++ b/lang/pt-BR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Link físico…"
@@ -19948,13 +19982,15 @@ index 4b78bee..2e68731 100644
  file.rename = "Renomear…"
  file.move = "Mover para…"
  file.properties = "Propriedades…"
-@@ -187,18 +191,24 @@ delete_error = "erro ao excluir"
+@@ -187,18 +191,26 @@ delete_error = "erro ao excluir"
  write_unavailable = "Escrita indisponível: ative o modo de escrita em um volume gravável"
  
  [preview]
 +archive_count = "{0} itens"
 +archive_more = "(há mais itens não listados)"
 +archive_locked = "A lista de nomes está protegida por senha."
++doc_locked = "O documento está protegido por senha."
++doc_no_text = "Não há texto para mostrar."
 +video_no_picture = "Não há imagem para este codec."
  directory = "[pasta]"
  symlink = "[link simbólico]"
@@ -19975,7 +20011,7 @@ index 4b78bee..2e68731 100644
  warn = "Atenção: a escrita é experimental; no ext4 passa pelo journal. Desmonte o volume no sistema dele (Linux, macOS ou BSD), tenha backup e confira o volume depois de escrever, com a ferramenta do próprio formato (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). O programa roda como administrador."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "ATIVAR GRAVAÇÃO NO DISCO FÍSICO?\n\n\u0001Experimen
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "ATIVAR GRAVAÇÃO NO DISCO FÍSICO?\n\n\u0001Experimen
  files_word = "arq."
  folders_word = "pastas"
  sw_write = "Escrita"
@@ -19983,7 +20019,7 @@ index 4b78bee..2e68731 100644
  refused = "Escrita recusada. O volume continua somente leitura. Motivos:"
  skipped_word = "ignorados"
  drag_busy = "O Windows ainda está copiando os itens arrastados. Aguarde terminar."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "gravado {0} ({1} bytes) — rode e2fsck para conferir o volume
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "gravado {0} ({1} bytes) — rode e2fsck para conferir o volume
  log_wrote_btrfs = "gravado {0} ({1} bytes) — transação COW concluída"
  log_wrote_other = "gravado {0} ({1} bytes) — transação concluída"
  log_skipped = "ignorado: {0}"
@@ -19995,7 +20031,7 @@ index 4b78bee..2e68731 100644
  log_replaced = "substituído: {0}"
  log_kept_both = "{0} importado como {1}"
  log_subvolume_ok = "subvolume criado: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Falha na recuperação: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Falha na recuperação: {0}"
  tip_ok = "Todos os blocos estão livres e sem referência: o conteúdo está como era."
  tip_partial = "Alguns blocos foram ocupados por outros dados; só o restante está intacto."
  tip_meta = "Restam apenas o nome, as datas e o dono; o conteúdo se perdeu."
@@ -20004,7 +20040,7 @@ index 4b78bee..2e68731 100644
  need_select = "Selecione um ou mais arquivos primeiro."
  busy = "Outra operação está em andamento."
 diff --git a/lang/pt-PT.toml b/lang/pt-PT.toml
-index 4fda8bd..2b18dcd 100644
+index 4fda8bd..f875fbd 100644
 --- a/lang/pt-PT.toml
 +++ b/lang/pt-PT.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Ligação física…"
@@ -20018,13 +20054,15 @@ index 4fda8bd..2b18dcd 100644
  file.rename = "Renomear…"
  file.move = "Mover para…"
  file.properties = "Propriedades…"
-@@ -187,18 +191,24 @@ delete_error = "erro ao eliminar"
+@@ -187,18 +191,26 @@ delete_error = "erro ao eliminar"
  write_unavailable = "Escrita indisponível: ative o modo de escrita num volume com escrita"
  
  [preview]
 +archive_count = "{0} itens"
 +archive_more = "(há mais itens não listados)"
 +archive_locked = "A lista de nomes está protegida por palavra-passe."
++doc_locked = "O documento está protegido por palavra-passe."
++doc_no_text = "Não há texto para mostrar."
 +video_no_picture = "Não há imagem para este codec."
  directory = "[pasta]"
  symlink = "[ligação simbólica]"
@@ -20045,7 +20083,7 @@ index 4fda8bd..2b18dcd 100644
  warn = "Aviso: a escrita é experimental; no ext4 passa pelo journal. Desmonte o volume no respetivo sistema (Linux, macOS ou BSD), mantenha uma cópia de segurança e verifique o volume depois de escrever, com a ferramenta do próprio formato (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). O programa é executado como administrador."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "ATIVAR A ESCRITA NO DISCO FÍSICO?\n\n\u0001Experiment
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "ATIVAR A ESCRITA NO DISCO FÍSICO?\n\n\u0001Experiment
  files_word = "ficheiros"
  folders_word = "pastas"
  sw_write = "Escrita"
@@ -20053,7 +20091,7 @@ index 4fda8bd..2b18dcd 100644
  refused = "Escrita recusada. O volume continua só de leitura. Motivos:"
  skipped_word = "ignorados"
  drag_busy = "O Windows ainda está a copiar os itens arrastados. Aguarde que termine."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "escrito {0} ({1} bytes) — execute e2fsck para confirmar o vo
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "escrito {0} ({1} bytes) — execute e2fsck para confirmar o vo
  log_wrote_btrfs = "escrito {0} ({1} bytes) — transação COW confirmada"
  log_wrote_other = "escrito {0} ({1} bytes) — transação concluída"
  log_skipped = "ignorado: {0}"
@@ -20065,7 +20103,7 @@ index 4fda8bd..2b18dcd 100644
  log_replaced = "substituído: {0}"
  log_kept_both = "{0} importado como {1}"
  log_subvolume_ok = "subvolume criado: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Falha na recuperação: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Falha na recuperação: {0}"
  tip_ok = "Todos os blocos estão livres e sem referência: o conteúdo está como era."
  tip_partial = "Alguns blocos foram ocupados por outros dados; só o restante está intacto."
  tip_meta = "Só restam o nome, as datas e o proprietário; o conteúdo perdeu-se."
@@ -20074,7 +20112,7 @@ index 4fda8bd..2b18dcd 100644
  need_select = "Selecione um ou mais ficheiros primeiro."
  busy = "Está em curso outra operação."
 diff --git a/lang/ru-RU.toml b/lang/ru-RU.toml
-index 2c7135e..a0f1274 100644
+index 2c7135e..47b3ef5 100644
 --- a/lang/ru-RU.toml
 +++ b/lang/ru-RU.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Жёсткая ссылка…"
@@ -20088,13 +20126,15 @@ index 2c7135e..a0f1274 100644
  file.rename = "Переименовать…"
  file.move = "Переместить в…"
  file.properties = "Свойства…"
-@@ -187,18 +191,24 @@ delete_error = "ошибка удаления"
+@@ -187,18 +191,26 @@ delete_error = "ошибка удаления"
  write_unavailable = "Запись недоступна: включите режим записи на томе, доступном для записи"
  
  [preview]
 +archive_count = "Объектов: {0}"
 +archive_more = "(остальные объекты не показаны)"
 +archive_locked = "Список имён защищён паролем."
++doc_locked = "Документ защищён паролем."
++doc_no_text = "Нет текста для показа."
 +video_no_picture = "Для этого кодека изображение не показывается."
  directory = "[папка]"
  symlink = "[символическая ссылка]"
@@ -20115,7 +20155,7 @@ index 2c7135e..a0f1274 100644
  warn = "Внимание: запись экспериментальная; в ext4 она идёт через журнал. Отмонтируйте том в его системе (Linux, macOS или BSD), сделайте копию и после записи проверьте том средством самого формата (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Программа работает от имени администратора."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "ВКЛЮЧИТЬ ЗАПИСЬ НА ФИЗИЧЕСКИ
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "ВКЛЮЧИТЬ ЗАПИСЬ НА ФИЗИЧЕСКИ
  files_word = "файлов"
  folders_word = "папок"
  sw_write = "Запись"
@@ -20123,7 +20163,7 @@ index 2c7135e..a0f1274 100644
  refused = "Запись отклонена. Том остаётся только для чтения. Причины:"
  skipped_word = "пропущено"
  drag_busy = "Windows ещё копирует перетащенные объекты. Дождитесь окончания."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "записано {0} ({1} байт) — проверьте т
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "записано {0} ({1} байт) — проверьте т
  log_wrote_btrfs = "записано {0} ({1} байт) — транзакция COW зафиксирована"
  log_wrote_other = "записан {0} ({1} байт) — транзакция завершена"
  log_skipped = "пропущено: {0}"
@@ -20135,7 +20175,7 @@ index 2c7135e..a0f1274 100644
  log_replaced = "заменено: {0}"
  log_kept_both = "{0} импортировано как {1}"
  log_subvolume_ok = "подтом создан: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Ошибка восстановления: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Ошибка восстановления: {0}"
  tip_ok = "Все блоки свободны и ни на что не ссылаются: содержимое сохранилось."
  tip_partial = "Часть блоков занята другими данными; цела только остальная часть."
  tip_meta = "Остались только имя, даты и владелец; содержимое утрачено."
@@ -20144,7 +20184,7 @@ index 2c7135e..a0f1274 100644
  need_select = "Сначала выберите один или несколько файлов."
  busy = "Выполняется другая операция."
 diff --git a/lang/sv-SE.toml b/lang/sv-SE.toml
-index 9fe9803..80126ab 100644
+index 9fe9803..499b44d 100644
 --- a/lang/sv-SE.toml
 +++ b/lang/sv-SE.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Hård länk…"
@@ -20158,13 +20198,15 @@ index 9fe9803..80126ab 100644
  file.rename = "Byt namn…"
  file.move = "Flytta till…"
  file.properties = "Egenskaper…"
-@@ -187,18 +191,24 @@ delete_error = "fel vid borttagning"
+@@ -187,18 +191,26 @@ delete_error = "fel vid borttagning"
  write_unavailable = "Skrivning är otillgänglig: aktivera skrivläge på en skrivbar volym"
  
  [preview]
 +archive_count = "{0} objekt"
 +archive_more = "(fler objekt visas inte)"
 +archive_locked = "Namnlistan är lösenordsskyddad."
++doc_locked = "Dokumentet är lösenordsskyddat."
++doc_no_text = "Ingen text att visa."
 +video_no_picture = "Ingen bild för denna codec."
  directory = "[mapp]"
  symlink = "[symbolisk länk]"
@@ -20185,7 +20227,7 @@ index 9fe9803..80126ab 100644
  warn = "Varning: skrivning är experimentell; skrivningar i ext4 går via journalen. Avmontera volymen i dess system (Linux, macOS eller BSD), ha en säkerhetskopia och kontrollera volymen med formatets eget verktyg efter skrivning (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Programmet körs som administratör."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "AKTIVERA SKRIVNING PÅ DEN FYSISKA DISKEN?\n\n\u0001Ex
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "AKTIVERA SKRIVNING PÅ DEN FYSISKA DISKEN?\n\n\u0001Ex
  files_word = "filer"
  folders_word = "mappar"
  sw_write = "Skriv"
@@ -20193,7 +20235,7 @@ index 9fe9803..80126ab 100644
  refused = "Skrivning nekades. Volymen förblir skrivskyddad. Orsaker:"
  skipped_word = "hoppades över"
  drag_busy = "Windows kopierar fortfarande de dragna objekten. Vänta tills det är klart."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "skrev {0} ({1} byte) — kör e2fsck för att dubbelkolla voly
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "skrev {0} ({1} byte) — kör e2fsck för att dubbelkolla voly
  log_wrote_btrfs = "skrev {0} ({1} byte) — COW-transaktionen genomförd"
  log_wrote_other = "skrev {0} ({1} byte) — transaktionen klar"
  log_skipped = "hoppade över: {0}"
@@ -20205,7 +20247,7 @@ index 9fe9803..80126ab 100644
  log_replaced = "ersatt: {0}"
  log_kept_both = "importerade {0} som {1}"
  log_subvolume_ok = "undervolym skapad: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Återställningen misslyckades: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Återställningen misslyckades: {0}"
  tip_ok = "Varje block är ledigt och orefererat: innehållet är som det var."
  tip_partial = "Vissa block har tagits av andra data; bara resten är intakt."
  tip_meta = "Bara namn, datum och ägare finns kvar; innehållet är borta."
@@ -20214,7 +20256,7 @@ index 9fe9803..80126ab 100644
  need_select = "Markera en eller flera filer först."
  busy = "En annan åtgärd pågår."
 diff --git a/lang/th-TH.toml b/lang/th-TH.toml
-index 471b14c..133b104 100644
+index 471b14c..9b58d2d 100644
 --- a/lang/th-TH.toml
 +++ b/lang/th-TH.toml
 @@ -13,6 +13,10 @@ new_hardlink = "ฮาร์ดลิงก์…"
@@ -20228,13 +20270,15 @@ index 471b14c..133b104 100644
  file.rename = "เปลี่ยนชื่อ…"
  file.move = "ย้ายไปที่…"
  file.properties = "คุณสมบัติ…"
-@@ -187,18 +191,24 @@ delete_error = "ลบไม่สำเร็จ"
+@@ -187,18 +191,26 @@ delete_error = "ลบไม่สำเร็จ"
  write_unavailable = "ไม่สามารถเขียนได้: เปิดใช้โหมดเขียนบนวอลุ่มที่เขียนได้"
  
  [preview]
 +archive_count = "{0} รายการ"
 +archive_more = "(มีรายการอื่นที่ไม่ได้แสดง)"
 +archive_locked = "รายชื่อถูกป้องกันด้วยรหัสผ่าน"
++doc_locked = "เอกสารนี้ป้องกันด้วยรหัสผ่าน"
++doc_no_text = "ไม่มีข้อความให้แสดง"
 +video_no_picture = "ไม่มีภาพสำหรับตัวแปลงสัญญาณนี้"
  directory = "[โฟลเดอร์]"
  symlink = "[ซิมโบลิกลิงก์]"
@@ -20255,7 +20299,7 @@ index 471b14c..133b104 100644
  warn = "คำเตือน: การเขียนยังอยู่ในขั้นทดลอง การเขียนของ ext4 จะผ่านเจอร์นัล ยกเลิกการเมานต์วอลุ่มในระบบของมัน (Linux, macOS หรือ BSD) สำรองข้อมูลไว้ และตรวจสอบวอลุ่มด้วยเครื่องมือของรูปแบบนั้นเองหลังเขียน (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…) โปรแกรมทำงานในฐานะผู้ดูแลระบบ"
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "เปิดการเขียนบนดิสก
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "เปิดการเขียนบนดิสก
  files_word = "ไฟล์"
  folders_word = "โฟลเดอร์"
  sw_write = "เขียน"
@@ -20263,7 +20307,7 @@ index 471b14c..133b104 100644
  refused = "ปฏิเสธการเขียน วอลุ่มยังคงอ่านอย่างเดียว เหตุผล:"
  skipped_word = "ข้ามแล้ว"
  drag_busy = "Windows ยังคัดลอกรายการที่ลากอยู่ รอให้เสร็จก่อน"
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "เขียน {0} ({1} ไบต์) แล้ว — รั
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "เขียน {0} ({1} ไบต์) แล้ว — รั
  log_wrote_btrfs = "เขียน {0} ({1} ไบต์) แล้ว — คอมมิตธุรกรรม COW แล้ว"
  log_wrote_other = "เขียน {0} ({1} ไบต์) แล้ว — ธุรกรรมเสร็จสมบูรณ์"
  log_skipped = "ข้าม: {0}"
@@ -20275,7 +20319,7 @@ index 471b14c..133b104 100644
  log_replaced = "แทนที่: {0}"
  log_kept_both = "นำเข้า {0} เป็น {1}"
  log_subvolume_ok = "สร้างซับวอลุ่มแล้ว: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "กู้คืนไม่สำเร็จ: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "กู้คืนไม่สำเร็จ: {0}"
  tip_ok = "ทุกบล็อกว่างและไม่มีการอ้างอิง: เนื้อหายังอยู่ตามเดิม"
  tip_partial = "บางบล็อกถูกข้อมูลอื่นใช้ไปแล้ว ส่วนที่เหลือเท่านั้นที่สมบูรณ์"
  tip_meta = "เหลือเพียงชื่อ วันที่ และเจ้าของ เนื้อหาหายไปแล้ว"
@@ -20284,7 +20328,7 @@ index 471b14c..133b104 100644
  need_select = "เลือกไฟล์อย่างน้อยหนึ่งไฟล์ก่อน"
  busy = "มีอีกการดำเนินการหนึ่งกำลังทำงานอยู่"
 diff --git a/lang/tr-TR.toml b/lang/tr-TR.toml
-index 0956e94..b941b19 100644
+index 0956e94..3d58edf 100644
 --- a/lang/tr-TR.toml
 +++ b/lang/tr-TR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Sabit bağlantı…"
@@ -20298,13 +20342,15 @@ index 0956e94..b941b19 100644
  file.rename = "Yeniden adlandır…"
  file.move = "Taşı…"
  file.properties = "Özellikler…"
-@@ -187,18 +191,24 @@ delete_error = "silme hatası"
+@@ -187,18 +191,26 @@ delete_error = "silme hatası"
  write_unavailable = "Yazma kullanılamıyor: yazılabilir bir birimde yazma modunu etkinleştirin"
  
  [preview]
 +archive_count = "{0} öğe"
 +archive_more = "(diğer öğeler gösterilmiyor)"
 +archive_locked = "Ad listesi parolayla korunuyor."
++doc_locked = "Belge parola ile korunuyor."
++doc_no_text = "Gösterilecek metin yok."
 +video_no_picture = "Bu codec için görüntü yok."
  directory = "[klasör]"
  symlink = "[sembolik bağlantı]"
@@ -20325,7 +20371,7 @@ index 0956e94..b941b19 100644
  warn = "Uyarı: yazma deneyseldir; ext4 yazmaları günlük üzerinden geçer. Birimi kendi sisteminde (Linux, macOS veya BSD) bağlantıdan çıkarın, yedek alın ve yazdıktan sonra birimi biçimin kendi aracıyla denetleyin (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Program yönetici olarak çalışır."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "FİZİKSEL DİSKE YAZMA AÇILSIN MI?\n\n\u0001Deneysel
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "FİZİKSEL DİSKE YAZMA AÇILSIN MI?\n\n\u0001Deneysel
  files_word = "dosya"
  folders_word = "klasör"
  sw_write = "Yazma"
@@ -20333,7 +20379,7 @@ index 0956e94..b941b19 100644
  refused = "Yazma reddedildi. Birim salt okunur kalır. Nedenler:"
  skipped_word = "atlandı"
  drag_busy = "Windows sürüklenen öğeleri hâlâ kopyalıyor. Bitmesini bekleyin."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "{0} yazıldı ({1} bayt) — birimi yeniden denetlemek için e
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "{0} yazıldı ({1} bayt) — birimi yeniden denetlemek için e
  log_wrote_btrfs = "{0} yazıldı ({1} bayt) — COW işlemi tamamlandı"
  log_wrote_other = "{0} yazıldı ({1} bayt) — işlem tamamlandı"
  log_skipped = "atlandı: {0}"
@@ -20345,7 +20391,7 @@ index 0956e94..b941b19 100644
  log_replaced = "değiştirildi: {0}"
  log_kept_both = "{0}, {1} olarak içe aktarıldı"
  log_subvolume_ok = "alt birim oluşturuldu: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Kurtarma başarısız: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Kurtarma başarısız: {0}"
  tip_ok = "Her blok boş ve başvurusuz: içerik olduğu gibi."
  tip_partial = "Bazı bloklar başka veriler tarafından alınmış; yalnızca geri kalanı sağlam."
  tip_meta = "Yalnızca ad, tarihler ve sahip kaldı; içerik gitti."
@@ -20354,7 +20400,7 @@ index 0956e94..b941b19 100644
  need_select = "Önce bir veya daha fazla dosya seçin."
  busy = "Başka bir işlem çalışıyor."
 diff --git a/lang/uk-UA.toml b/lang/uk-UA.toml
-index 385da9c..72cd530 100644
+index 385da9c..e436673 100644
 --- a/lang/uk-UA.toml
 +++ b/lang/uk-UA.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Жорстке посилання…"
@@ -20368,13 +20414,15 @@ index 385da9c..72cd530 100644
  file.rename = "Перейменувати…"
  file.move = "Перемістити до…"
  file.properties = "Властивості…"
-@@ -187,18 +191,24 @@ delete_error = "помилка видалення"
+@@ -187,18 +191,26 @@ delete_error = "помилка видалення"
  write_unavailable = "Запис недоступний: увімкніть режим запису на томі, доступному для запису"
  
  [preview]
 +archive_count = "Елементів: {0}"
 +archive_more = "(інші елементи не показано)"
 +archive_locked = "Список імен захищено паролем."
++doc_locked = "Документ захищено паролем."
++doc_no_text = "Немає тексту для показу."
 +video_no_picture = "Для цього кодека зображення немає."
  directory = "[папка]"
  symlink = "[символічне посилання]"
@@ -20395,7 +20443,7 @@ index 385da9c..72cd530 100644
  warn = "Увага: запис експериментальний; записи в ext4 проходять через журнал. Розмонтуйте том у його системі (Linux, macOS або BSD), робіть резервну копію й перевіряйте том власним засобом формату після запису (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Програма працює від імені адміністратора."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "УВІМКНУТИ ЗАПИС НА ФІЗИЧНИЙ Д
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "УВІМКНУТИ ЗАПИС НА ФІЗИЧНИЙ Д
  files_word = "файлів"
  folders_word = "папок"
  sw_write = "Запис"
@@ -20403,7 +20451,7 @@ index 385da9c..72cd530 100644
  refused = "Запис відхилено. Том залишається лише для читання. Причини:"
  skipped_word = "пропущено"
  drag_busy = "Windows ще копіює перетягнуті елементи. Дочекайтеся завершення."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "записано {0} ({1} байтів) — виконайте
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "записано {0} ({1} байтів) — виконайте
  log_wrote_btrfs = "записано {0} ({1} байтів) — COW-транзакцію зафіксовано"
  log_wrote_other = "записано {0} ({1} байтів) — транзакцію завершено"
  log_skipped = "пропущено: {0}"
@@ -20415,7 +20463,7 @@ index 385da9c..72cd530 100644
  log_replaced = "замінено: {0}"
  log_kept_both = "імпортовано {0} як {1}"
  log_subvolume_ok = "підтом створено: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Відновлення не вдалося: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Відновлення не вдалося: {0}"
  tip_ok = "Усі блоки вільні й без посилань: вміст такий, як був."
  tip_partial = "Деякі блоки зайняли інші дані; неушкоджена лише решта."
  tip_meta = "Лишилися лише ім’я, дати й власник; вмісту немає."
@@ -20424,7 +20472,7 @@ index 385da9c..72cd530 100644
  need_select = "Спершу виберіть один або кілька файлів."
  busy = "Виконується інша операція."
 diff --git a/lang/vi-VN.toml b/lang/vi-VN.toml
-index 9cc7dbd..6923103 100644
+index 9cc7dbd..8b12b9f 100644
 --- a/lang/vi-VN.toml
 +++ b/lang/vi-VN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Liên kết cứng…"
@@ -20438,13 +20486,15 @@ index 9cc7dbd..6923103 100644
  file.rename = "Đổi tên…"
  file.move = "Di chuyển đến…"
  file.properties = "Thuộc tính…"
-@@ -187,18 +191,24 @@ delete_error = "lỗi xóa"
+@@ -187,18 +191,26 @@ delete_error = "lỗi xóa"
  write_unavailable = "Không thể ghi: hãy bật chế độ ghi trên volume có thể ghi"
  
  [preview]
 +archive_count = "{0} mục"
 +archive_more = "(còn mục khác chưa hiển thị)"
 +archive_locked = "Danh sách tên được bảo vệ bằng mật khẩu."
++doc_locked = "Tài liệu được bảo vệ bằng mật khẩu."
++doc_no_text = "Không có văn bản để hiển thị."
 +video_no_picture = "Không có hình ảnh cho codec này."
  directory = "[thư mục]"
  symlink = "[liên kết mềm]"
@@ -20465,7 +20515,7 @@ index 9cc7dbd..6923103 100644
  warn = "Cảnh báo: tính năng ghi còn ở mức thử nghiệm; ghi ext4 đi qua nhật ký. Hãy ngắt gắn kết volume trên hệ thống của nó (Linux, macOS hoặc BSD), giữ bản sao lưu và kiểm tra volume bằng công cụ riêng của định dạng sau khi ghi (e2fsck, btrfs check, xfs_repair, fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…). Chương trình chạy với quyền quản trị viên."
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "BẬT GHI LÊN Ổ ĐĨA VẬT LÝ?\n\n\u0001Thử ngh
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "BẬT GHI LÊN Ổ ĐĨA VẬT LÝ?\n\n\u0001Thử ngh
  files_word = "tệp"
  folders_word = "thư mục"
  sw_write = "Ghi"
@@ -20473,7 +20523,7 @@ index 9cc7dbd..6923103 100644
  refused = "Từ chối ghi. Volume giữ chế độ chỉ đọc. Lý do:"
  skipped_word = "đã bỏ qua"
  drag_busy = "Windows vẫn đang sao chép các mục đã kéo. Hãy đợi hoàn tất."
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "đã ghi {0} ({1} byte) — hãy chạy e2fsck để kiểm tr
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "đã ghi {0} ({1} byte) — hãy chạy e2fsck để kiểm tr
  log_wrote_btrfs = "đã ghi {0} ({1} byte) — giao dịch COW đã commit"
  log_wrote_other = "đã ghi {0} ({1} byte) — giao dịch hoàn tất"
  log_skipped = "đã bỏ qua: {0}"
@@ -20485,7 +20535,7 @@ index 9cc7dbd..6923103 100644
  log_replaced = "đã thay thế: {0}"
  log_kept_both = "đã nhập {0} thành {1}"
  log_subvolume_ok = "đã tạo subvolume: {0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "Khôi phục thất bại: {0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "Khôi phục thất bại: {0}"
  tip_ok = "Mọi khối đều trống và không được tham chiếu: nội dung còn nguyên như cũ."
  tip_partial = "Một số khối đã bị dữ liệu khác chiếm; chỉ phần còn lại còn nguyên."
  tip_meta = "Chỉ còn tên, ngày và chủ sở hữu; nội dung đã mất."
@@ -20494,7 +20544,7 @@ index 9cc7dbd..6923103 100644
  need_select = "Hãy chọn một hoặc nhiều tệp trước."
  busy = "Một thao tác khác đang chạy."
 diff --git a/lang/zh-CN.toml b/lang/zh-CN.toml
-index 309c075..fed8a13 100644
+index 309c075..f019a58 100644
 --- a/lang/zh-CN.toml
 +++ b/lang/zh-CN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "硬链接…"
@@ -20508,13 +20558,15 @@ index 309c075..fed8a13 100644
  file.rename = "重命名…"
  file.move = "移动到…"
  file.properties = "属性和权限…"
-@@ -187,18 +191,24 @@ delete_error = "删除错误"
+@@ -187,18 +191,26 @@ delete_error = "删除错误"
  write_unavailable = "写入不可用：请在可写卷上启用写入模式"
  
  [preview]
 +archive_count = "{0} 项"
 +archive_more = "（还有更多项目未显示）"
 +archive_locked = "名称列表受密码保护。"
++doc_locked = "文档受密码保护。"
++doc_no_text = "没有可显示的文本。"
 +video_no_picture = "此编解码器没有画面。"
  directory = "[文件夹]"
  symlink = "[符号链接]"
@@ -20535,7 +20587,7 @@ index 309c075..fed8a13 100644
  warn = "警告：写入功能为实验性质；ext4 的写入会经过日志。请先在其所属系统（Linux、macOS 或 BSD）中卸载该卷并备份，写入后用该格式自带的工具检查（e2fsck、btrfs check、xfs_repair、fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs 等）。本程序以管理员身份运行。"
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "要对物理磁盘启用写入吗？\n\n\u0001实验
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "要对物理磁盘启用写入吗？\n\n\u0001实验
  files_word = "个文件"
  folders_word = "个文件夹"
  sw_write = "写入"
@@ -20543,7 +20595,7 @@ index 309c075..fed8a13 100644
  refused = "写入被拒绝。该卷保持只读。原因："
  skipped_word = "项已跳过"
  drag_busy = "Windows 仍在复制拖动的项目。请等待完成。"
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "已写入 {0}（{1} 字节）— 请运行 e2fsck 检查该卷
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "已写入 {0}（{1} 字节）— 请运行 e2fsck 检查该卷
  log_wrote_btrfs = "已写入 {0}（{1} 字节）— COW 事务已提交"
  log_wrote_other = "已写入 {0}（{1} 字节）— 事务已完成"
  log_skipped = "已跳过：{0}"
@@ -20555,7 +20607,7 @@ index 309c075..fed8a13 100644
  log_replaced = "已替换：{0}"
  log_kept_both = "已将 {0} 导入为 {1}"
  log_subvolume_ok = "已创建子卷：{0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "恢复失败：{0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "恢复失败：{0}"
  tip_ok = "所有块均空闲且无引用：内容保持原样。"
  tip_partial = "部分块已被其他数据占用；只有其余部分完好。"
  tip_meta = "仅剩名称、日期和所有者；内容已丢失。"
@@ -20564,7 +20616,7 @@ index 309c075..fed8a13 100644
  need_select = "请先选择一个或多个文件。"
  busy = "另一项操作正在进行。"
 diff --git a/lang/zh-TW.toml b/lang/zh-TW.toml
-index ffbd755..4462f5c 100644
+index ffbd755..79d8151 100644
 --- a/lang/zh-TW.toml
 +++ b/lang/zh-TW.toml
 @@ -13,6 +13,10 @@ new_hardlink = "硬式連結…"
@@ -20578,13 +20630,15 @@ index ffbd755..4462f5c 100644
  file.rename = "重新命名…"
  file.move = "移至…"
  file.properties = "內容…"
-@@ -187,18 +191,24 @@ delete_error = "刪除錯誤"
+@@ -187,18 +191,26 @@ delete_error = "刪除錯誤"
  write_unavailable = "無法寫入：請在可寫入的磁碟區上啟用寫入模式"
  
  [preview]
 +archive_count = "{0} 個項目"
 +archive_more = "（還有更多項目未顯示）"
 +archive_locked = "名稱清單受密碼保護。"
++doc_locked = "文件受密碼保護。"
++doc_no_text = "沒有可顯示的文字。"
 +video_no_picture = "此編解碼器沒有畫面。"
  directory = "[資料夾]"
  symlink = "[符號連結]"
@@ -20605,7 +20659,7 @@ index ffbd755..4462f5c 100644
  warn = "警告：寫入功能屬實驗性質；ext4 的寫入會經過日誌。請在其所屬系統（Linux、macOS 或 BSD）上卸載磁碟區、保留備份，並在寫入後以該格式自有的工具（e2fsck、btrfs check、xfs_repair、fsck.f2fs, fsck_hfs, fsck_apfs, fsck_ffs…）檢查磁碟區。本程式以系統管理員身分執行。"
  
  [disk]
-@@ -334,7 +344,6 @@ confirm_write_disk_own = "要對實體磁碟啟用寫入嗎？\n\n\u0001實驗
+@@ -334,7 +346,6 @@ confirm_write_disk_own = "要對實體磁碟啟用寫入嗎？\n\n\u0001實驗
  files_word = "個檔案"
  folders_word = "個資料夾"
  sw_write = "寫入"
@@ -20613,7 +20667,7 @@ index ffbd755..4462f5c 100644
  refused = "寫入遭拒。磁碟區維持唯讀。原因："
  skipped_word = "已略過"
  drag_busy = "Windows 仍在複製拖曳的項目。請等待完成。"
-@@ -364,6 +373,11 @@ log_wrote_ext4 = "已寫入 {0}（{1} 位元組）— 請執行 e2fsck 再次確
+@@ -364,6 +375,11 @@ log_wrote_ext4 = "已寫入 {0}（{1} 位元組）— 請執行 e2fsck 再次確
  log_wrote_btrfs = "已寫入 {0}（{1} 位元組）— COW 交易已提交"
  log_wrote_other = "已寫入 {0}（{1} 位元組）— 交易完成"
  log_skipped = "已略過：{0}"
@@ -20625,7 +20679,7 @@ index ffbd755..4462f5c 100644
  log_replaced = "已取代：{0}"
  log_kept_both = "已將 {0} 匯入為 {1}"
  log_subvolume_ok = "已建立子磁碟區：{0}"
-@@ -2037,6 +2051,7 @@ log_extract_err = "復原失敗：{0}"
+@@ -2037,6 +2053,7 @@ log_extract_err = "復原失敗：{0}"
  tip_ok = "所有區塊皆為可用且未被參照：內容與原本相同。"
  tip_partial = "部分區塊已被其他資料佔用；僅其餘部分完好。"
  tip_meta = "只剩名稱、日期與擁有者；內容已消失。"
@@ -44687,7 +44741,7 @@ index acd8325..d0382a0 100644
          self.closed = true;
      }
 diff --git a/src/app_preview.rs b/src/app_preview.rs
-index 16f370b..0b726e2 100644
+index 16f370b..a729d1b 100644
 --- a/src/app_preview.rs
 +++ b/src/app_preview.rs
 @@ -1,11 +1,12 @@
@@ -44803,7 +44857,7 @@ index 16f370b..0b726e2 100644
      let mut data = vec![0u8; e.size.min(CAP) as usize];
      let mut got = 0;
      while got < data.len() {
-@@ -80,12 +135,114 @@ pub(super) fn render_preview(fs: &dyn FileSystem, lang: &Lang, path: &str, e: &E
+@@ -80,12 +135,120 @@ pub(super) fn render_preview(fs: &dyn FileSystem, lang: &Lang, path: &str, e: &E
          }
      }
      data.truncate(got);
@@ -44882,6 +44936,12 @@ index 16f370b..0b726e2 100644
 +                None => shown.text = format!("{}\n\n{}", shown.caption, lang.tr("preview.video_no_picture")),
 +            }
 +        }
++        Decoded::Document { kind, text, locked } => {
++            shown.note = locked || text.is_empty();
++            shown.is_text = true;
++            let why = if locked { "preview.doc_locked" } else { "preview.doc_no_text" };
++            shown.text = if shown.note { format!("{kind}\n\n{}", lang.tr(why)) } else { format!("{kind}\n\n{text}") };
++        }
 +        Decoded::Archive(l) => {
 +            shown.note = false;
 +            shown.text = listing_text(lang, l);
@@ -44924,7 +44984,7 @@ index 16f370b..0b726e2 100644
      } else {
          let mut s = format!("{}\n", lang.tr("ui.pv_binary"));
          for (i, b) in data.iter().take(PREVIEW_HEX_BYTES).enumerate() {
-@@ -100,16 +257,18 @@ pub(super) fn render_preview(fs: &dyn FileSystem, lang: &Lang, path: &str, e: &E
+@@ -100,16 +263,18 @@ pub(super) fn render_preview(fs: &dyn FileSystem, lang: &Lang, path: &str, e: &E
          text = text.chars().take(PREVIEW_TEXT_CHARS).collect();
          text.push_str(&format!("\n\n{}", lang.tr("ui.pv_truncated")));
      }
@@ -44945,7 +45005,7 @@ index 16f370b..0b726e2 100644
      }
  }
  
-@@ -130,11 +289,13 @@ impl App {
+@@ -130,11 +295,13 @@ impl App {
          self.view.preview.clear();
          self.view.preview_is_text = true;
          self.view.preview_note = false;
@@ -44960,7 +45020,7 @@ index 16f370b..0b726e2 100644
          self.show_preview_content(shown);
      }
  
-@@ -142,5 +303,7 @@ impl App {
+@@ -142,5 +309,7 @@ impl App {
          self.view.preview = shown.text;
          self.view.preview_is_text = shown.is_text;
          self.view.preview_note = shown.note;
@@ -45157,10 +45217,10 @@ index 2896ce5..17467d6 100644
      }
 diff --git a/src/arc.rs b/src/arc.rs
 new file mode 100644
-index 0000000..a4e03a7
+index 0000000..326c203
 --- /dev/null
 +++ b/src/arc.rs
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,169 @@
 +//! The list of what an archive holds, for the preview. Only names, sizes and
 +//! times are read; nothing is extracted. It runs in the preview's isolated
 +//! process and asks for the parts of the file it needs.
@@ -45176,6 +45236,9 @@ index 0000000..a4e03a7
 +mod tar;
 +#[path = "arc_zip.rs"]
 +mod zip;
++#[path = "arc_doc.rs"]
++mod doc;
++pub use doc::{Document, read as document};
 +#[path = "arc_7z.rs"]
 +mod sevenz;
 +#[path = "arc_rar.rs"]
@@ -45951,6 +46014,1483 @@ index 0000000..b2a0a73
 +    }
 +    None
 +}
+diff --git a/src/arc_doc.rs b/src/arc_doc.rs
+new file mode 100644
+index 0000000..8082314
+--- /dev/null
++++ b/src/arc_doc.rs
+@@ -0,0 +1,420 @@
++//! The text of a document, for the preview: Office and OpenDocument files (XML
++//! inside a ZIP), RTF, the old Office files and PDF. Layout and pictures are
++//! left out.
++
++#[path = "arc_doc_ole.rs"]
++mod ole;
++#[path = "arc_doc_pdf.rs"]
++mod pdf;
++
++use super::{Src, take, zip};
++
++/// Most text kept, in bytes.
++pub(super) const MAX_TEXT: usize = 64 << 10;
++/// Most bytes of one XML part gone through.
++const MAX_PART: usize = 16 << 20;
++/// Largest RTF, old Office or PDF file read.
++const MAX_FILE: u64 = 64 << 20;
++
++pub struct Document {
++    pub kind: &'static str,
++    pub text: String,
++    /// The content is behind a password.
++    pub locked: bool,
++}
++
++/// The text of the document in `src`, or `None` if it is not one that is read.
++pub fn read(src: &mut dyn Src) -> Option<Document> {
++    let mut head = [0; 8];
++    if src.read_at(0, &mut head) < 8 {
++        return None;
++    }
++    if head.starts_with(b"PK\x03\x04") {
++        return packed(src);
++    }
++    let kind = if head.starts_with(b"%PDF-") {
++        "PDF"
++    } else if head.starts_with(b"{\\rtf") {
++        "RTF"
++    } else if head == [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] {
++        "OLE"
++    } else {
++        return None;
++    };
++    let size = src.size().min(MAX_FILE);
++    let all = take(src, 0, size as usize).ok()?;
++    let mut d = match kind {
++        "PDF" => pdf::read(&all)?,
++        "RTF" => Document { kind, text: rtf(&all), locked: false },
++        _ => ole::read(&all)?,
++    };
++    tidy(&mut d.text);
++    Some(d)
++}
++
++/// Drops controls, runs of empty lines and whatever is past the limit.
++fn tidy(text: &mut String) {
++    let mut out = String::with_capacity(text.len().min(MAX_TEXT));
++    let mut blank = 0;
++    for line in text.lines() {
++        let line = line.trim_end();
++        blank = if line.is_empty() { blank + 1 } else { 0 };
++        if blank > 1 || (out.is_empty() && blank > 0) {
++            continue;
++        }
++        out.extend(line.chars().filter(|&c| c == '\t' || !(c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))));
++        out.push('\n');
++        if out.len() >= MAX_TEXT {
++            break;
++        }
++    }
++    let mut end = out.trim_end().len().min(MAX_TEXT);
++    while !out.is_char_boundary(end) {
++        end -= 1;
++    }
++    out.truncate(end);
++    *text = out;
++}
++
++/// One piece of XML: a tag (its name, attributes, and whether it closes) and
++/// the text that follows it.
++struct Tag<'a> {
++    name: &'a str,
++    rest: &'a str,
++    end: bool,
++    after: &'a str,
++}
++
++fn tags(xml: &str) -> impl Iterator<Item = Tag<'_>> {
++    xml.split('<').skip(1).filter_map(|piece| {
++        let (inside, after) = piece.split_once('>')?;
++        let end = inside.starts_with('/');
++        let inside = inside.trim_start_matches('/').trim_end_matches('/');
++        let at = inside.find(char::is_whitespace).unwrap_or(inside.len());
++        Some(Tag { name: &inside[..at], rest: &inside[at..], end, after })
++    })
++}
++
++fn attribute<'a>(rest: &'a str, name: &str) -> Option<&'a str> {
++    let at = rest.find(&format!(" {name}=\""))? + name.len() + 3;
++    rest[at..].split('"').next()
++}
++
++/// Appends XML character data, with its entities replaced.
++fn decoded(out: &mut String, mut s: &str) {
++    while let Some(i) = s.find('&') {
++        out.push_str(&s[..i]);
++        s = &s[i + 1..];
++        // looked for nearby only: a file full of `&` stays cheap
++        let Some(j) = s.bytes().take(10).position(|b| b == b';') else {
++            out.push('&');
++            continue;
++        };
++        let name = &s[..j];
++        s = &s[j + 1..];
++        out.push(match name {
++            "amp" => '&',
++            "lt" => '<',
++            "gt" => '>',
++            "quot" => '"',
++            "apos" => '\'',
++            _ => name
++                .strip_prefix("#x")
++                .and_then(|h| u32::from_str_radix(h, 16).ok())
++                .or_else(|| name.strip_prefix('#').and_then(|n| n.parse().ok()))
++                .and_then(char::from_u32)
++                .unwrap_or('\u{fffd}'),
++        });
++    }
++    out.push_str(s);
++}
++
++fn part(src: &mut dyn Src, name: &str) -> Option<String> {
++    Some(String::from_utf8_lossy(&zip::member(src, name, MAX_PART)?).into_owned())
++}
++
++/// A document that is a ZIP of XML parts.
++fn packed(src: &mut dyn Src) -> Option<Document> {
++    let mut out = String::new();
++    let kind = if let Some(x) = part(src, "word/document.xml") {
++        word(&mut out, &x, "w:");
++        "DOCX"
++    } else if part(src, "xl/workbook.xml").is_some() {
++        sheets(src, &mut out);
++        "XLSX"
++    } else if part(src, "ppt/presentation.xml").is_some() {
++        for n in 1..=500 {
++            let Some(x) = part(src, &format!("ppt/slides/slide{n}.xml")) else { break };
++            word(&mut out, &x, "a:");
++            out.push('\n');
++            if out.len() >= MAX_TEXT {
++                break;
++            }
++        }
++        "PPTX"
++    } else {
++        let mime = part(src, "mimetype")?;
++        let kind = match mime.trim().strip_prefix("application/vnd.oasis.opendocument.")? {
++            "text" | "text-template" => "ODT",
++            "spreadsheet" | "spreadsheet-template" => "ODS",
++            "presentation" | "presentation-template" => "ODP",
++            _ => return None,
++        };
++        // an encrypted part does not unpack to XML
++        match part(src, "content.xml").filter(|x| x.starts_with("<?xml")) {
++            Some(x) => open_document(&mut out, &x),
++            None => return Some(Document { kind, text: out, locked: true }),
++        }
++        kind
++    };
++    tidy(&mut out);
++    Some(Document { kind, text: out, locked: false })
++}
++
++/// Word and PowerPoint: `t` holds text, `p` is a paragraph.
++fn word(out: &mut String, xml: &str, ns: &str) {
++    let mut cell = 0usize;
++    for t in tags(xml) {
++        let Some(name) = t.name.strip_prefix(ns) else { continue };
++        match (name, t.end) {
++            ("t", false) => decoded(out, t.after),
++            ("tab", false) if !t.rest.contains("w:pos") => out.push('\t'),
++            ("br" | "cr", false) => out.push('\n'),
++            ("tc", end) => {
++                if end {
++                    cell = cell.saturating_sub(1);
++                    out.push('\t');
++                } else {
++                    cell += 1;
++                }
++            }
++            ("p", true) if cell == 0 => out.push('\n'),
++            ("tr", true) => out.push('\n'),
++            _ => {}
++        }
++        if out.len() >= MAX_TEXT {
++            break;
++        }
++    }
++}
++
++fn open_document(out: &mut String, xml: &str) {
++    let (mut inside, mut cell) = (0usize, 0usize);
++    for t in tags(xml) {
++        let empty = !t.end && t.rest.ends_with('/');
++        match t.name {
++            "text:p" | "text:h" => {
++                if t.end {
++                    inside = inside.saturating_sub(1);
++                    if cell == 0 {
++                        out.push('\n');
++                    }
++                } else if !empty {
++                    inside += 1;
++                }
++            }
++            "table:table-cell" if empty => {
++                let n = attribute(t.rest, "table:number-columns-repeated").and_then(|v| v.parse().ok()).unwrap_or(1usize);
++                out.extend(std::iter::repeat_n('\t', n.min(32)));
++            }
++            "table:table-cell" if !t.end => cell += 1,
++            "table:table-cell" => {
++                cell = cell.saturating_sub(1);
++                out.push('\t');
++            }
++            "table:table-row" if t.end => out.push('\n'),
++            "text:tab" => out.push('\t'),
++            "text:s" => out.push(' '),
++            "text:line-break" => out.push('\n'),
++            _ => {}
++        }
++        if inside > 0 {
++            decoded(out, t.after);
++        }
++        if out.len() >= MAX_TEXT {
++            break;
++        }
++    }
++}
++
++fn sheets(src: &mut dyn Src, out: &mut String) {
++    let mut shared = Vec::new();
++    if let Some(x) = part(src, "xl/sharedStrings.xml") {
++        let (mut one, mut kept) = (String::new(), 0);
++        // the reading beside a Japanese word is not part of it
++        let mut reading = false;
++        for t in tags(&x) {
++            match (t.name, t.end) {
++                ("rPh", end) => reading = !end,
++                ("t", false) if !reading => decoded(&mut one, t.after),
++                ("si", true) => {
++                    kept += one.len();
++                    shared.push(std::mem::take(&mut one));
++                    if kept > 4 << 20 {
++                        break;
++                    }
++                }
++                _ => {}
++            }
++        }
++    }
++    for n in 1..=100 {
++        let Some(x) = part(src, &format!("xl/worksheets/sheet{n}.xml")) else { break };
++        let (mut column, mut kind, mut value) = (0, "", false);
++        for t in tags(&x) {
++            match (t.name, t.end) {
++                ("c", false) => {
++                    kind = attribute(t.rest, "t").unwrap_or("");
++                    let letters = attribute(t.rest, "r").unwrap_or("").bytes().take_while(u8::is_ascii_uppercase);
++                    let to = letters.fold(0usize, |v, b| (v * 26 + usize::from(b - b'A' + 1)).min(256));
++                    while column + 1 < to {
++                        out.push('\t');
++                        column += 1;
++                    }
++                }
++                ("c", true) => {
++                    out.push('\t');
++                    column += 1;
++                }
++                ("v", false) => value = true,
++                ("v", true) => value = false,
++                ("t", false) => decoded(out, t.after),
++                ("row", true) => {
++                    out.push('\n');
++                    column = 0;
++                }
++                _ => {}
++            }
++            if value && t.name == "v" {
++                match kind {
++                    "s" => out.push_str(t.after.parse::<usize>().ok().and_then(|i| shared.get(i)).map_or("", |s| s)),
++                    _ => decoded(out, t.after),
++                }
++            }
++            if out.len() >= MAX_TEXT {
++                return;
++            }
++        }
++        out.push('\n');
++    }
++}
++
++/// Windows-1252, the set of old documents written in the West.
++pub(super) fn ansi(b: u8) -> char {
++    const HIGH: [u16; 32] = [
++        0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f,
++        0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
++    ];
++    let c = match b {
++        0x80..=0x9f => HIGH[usize::from(b - 0x80)],
++        _ => u16::from(b),
++    };
++    char::from_u32(u32::from(c)).unwrap_or('\u{fffd}')
++}
++
++fn rtf(d: &[u8]) -> String {
++    // What a group holds when it is not the text of the document.
++    const AWAY: [&[u8]; 12] = [
++        b"fonttbl", b"colortbl", b"stylesheet", b"info", b"pict", b"header", b"footer", b"listtable",
++        b"listoverridetable", b"rsidtbl", b"themedata", b"datastore",
++    ];
++    let mut out = String::new();
++    // Per open group: whether it is skipped, and how many bytes stand for a `\u`.
++    let mut groups = vec![(false, 1usize)];
++    let (mut i, mut skip, mut high) = (0, 0usize, 0u16);
++    while i < d.len() && out.len() < MAX_TEXT {
++        let (away, per) = *groups.last().unwrap_or(&(false, 1));
++        let b = d[i];
++        i += 1;
++        let mut put = |c: char, skip: &mut usize| {
++            if *skip > 0 {
++                *skip -= 1;
++            } else if !away {
++                out.push(c);
++            }
++        };
++        match b {
++            b'{' if groups.len() < 1000 => groups.push((away, per)),
++            b'}' => {
++                groups.pop();
++            }
++            b'\r' | b'\n' => {}
++            b'\\' => {
++                let Some(&c) = d.get(i) else { break };
++                if !c.is_ascii_alphabetic() {
++                    i += 1;
++                    match c {
++                        b'\'' => {
++                            let hex = d.get(i..i + 2).and_then(|h| std::str::from_utf8(h).ok());
++                            if let Some(v) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
++                                put(ansi(v), &mut skip);
++                            }
++                            i += 2;
++                        }
++                        b'*' => {
++                            if let Some(g) = groups.last_mut() {
++                                g.0 = true;
++                            }
++                        }
++                        b'~' => put(' ', &mut skip),
++                        b'\\' | b'{' | b'}' => put(c as char, &mut skip),
++                        b'\r' | b'\n' => put('\n', &mut skip),
++                        _ => {}
++                    }
++                    continue;
++                }
++                let from = i;
++                while d.get(i).is_some_and(u8::is_ascii_alphabetic) {
++                    i += 1;
++                }
++                let word = &d[from..i];
++                let from = i;
++                if d.get(i) == Some(&b'-') {
++                    i += 1;
++                }
++                while d.get(i).is_some_and(u8::is_ascii_digit) {
++                    i += 1;
++                }
++                let n = std::str::from_utf8(&d[from..i]).ok().and_then(|s| s.parse::<i32>().ok());
++                if d.get(i) == Some(&b' ') {
++                    i += 1;
++                }
++                match word {
++                    b"par" | b"line" | b"row" | b"sect" | b"page" => put('\n', &mut skip),
++                    b"tab" | b"cell" => put('\t', &mut skip),
++                    b"emdash" => put('\u{2014}', &mut skip),
++                    b"endash" => put('\u{2013}', &mut skip),
++                    b"bullet" => put('\u{2022}', &mut skip),
++                    b"lquote" => put('\u{2018}', &mut skip),
++                    b"rquote" => put('\u{2019}', &mut skip),
++                    b"ldblquote" => put('\u{201c}', &mut skip),
++                    b"rdblquote" => put('\u{201d}', &mut skip),
++                    b"uc" => {
++                        if let Some(g) = groups.last_mut() {
++                            g.1 = n.unwrap_or(1).clamp(0, 8) as usize;
++                        }
++                    }
++                    b"u" => {
++                        let v = n.unwrap_or(0) as u16;
++                        if (0xd800..0xdc00).contains(&v) {
++                            high = v;
++                        } else if !away {
++                            let pair = if (0xdc00..0xe000).contains(&v) { vec![high, v] } else { vec![v] };
++                            out.extend(char::decode_utf16(pair).map(|c| c.unwrap_or('\u{fffd}')));
++                        }
++                        skip = per;
++                    }
++                    b"bin" => i = i.saturating_add(n.unwrap_or(0).max(0) as usize),
++                    _ if AWAY.contains(&word) => {
++                        if let Some(g) = groups.last_mut() {
++                            g.0 = true;
++                        }
++                    }
++                    _ => {}
++                }
++            }
++            _ => put(ansi(b), &mut skip),
++        }
++    }
++    out
++}
+diff --git a/src/arc_doc_ole.rs b/src/arc_doc_ole.rs
+new file mode 100644
+index 0000000..9a97be4
+--- /dev/null
++++ b/src/arc_doc_ole.rs
+@@ -0,0 +1,315 @@
++//! The old Office files: streams inside an OLE compound file, holding Word's
++//! piece table, Excel's records or PowerPoint's atoms.
++
++use super::{Document, MAX_TEXT, ansi};
++
++fn u16le(d: &[u8], at: usize) -> usize {
++    d.get(at..at + 2).map_or(0, |b| usize::from(u16::from_le_bytes([b[0], b[1]])))
++}
++
++fn u32le(d: &[u8], at: usize) -> usize {
++    d.get(at..at + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
++}
++
++fn wide(d: &[u8]) -> impl Iterator<Item = char> + '_ {
++    char::decode_utf16(d.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]]))).map(|c| c.unwrap_or('\u{fffd}'))
++}
++
++struct File<'a> {
++    d: &'a [u8],
++    shift: usize,
++    fat: Vec<u8>,
++    directory: Vec<u8>,
++    mini_fat: Vec<u8>,
++    mini: Vec<u8>,
++}
++
++impl File<'_> {
++    fn sector(&self, n: usize) -> Option<&[u8]> {
++        let at = n.checked_add(1)?.checked_mul(1 << self.shift)?;
++        self.d.get(at..at + (1 << self.shift))
++    }
++
++    /// A chain of sectors from `n`, never longer than the file.
++    fn chain(&self, mut n: usize) -> Vec<u8> {
++        let mut out = Vec::new();
++        while out.len() < self.d.len() {
++            let Some(s) = self.sector(n) else { break };
++            out.extend_from_slice(s);
++            if n * 4 >= self.fat.len() {
++                break;
++            }
++            n = u32le(&self.fat, n * 4);
++        }
++        out
++    }
++
++    fn stream(&self, name: &str) -> Option<Vec<u8>> {
++        let entry = self.directory.chunks_exact(128).find(|e| {
++            let len = u16le(e, 64).clamp(2, 64) - 2;
++            e[66] == 2 && wide(&e[..len]).eq(name.chars())
++        })?;
++        let (start, size) = (u32le(entry, 116), u32le(entry, 120).min(self.d.len()));
++        let mut out = if size >= 4096 {
++            self.chain(start)
++        } else {
++            // short streams live in 64-byte pieces of the root's stream
++            let mut out = Vec::new();
++            let mut n = start;
++            while out.len() < size {
++                out.extend_from_slice(self.mini.get(n.checked_mul(64)?..n * 64 + 64)?);
++                n = u32le(&self.mini_fat, n * 4);
++            }
++            out
++        };
++        out.truncate(size);
++        Some(out)
++    }
++}
++
++fn open(d: &[u8]) -> Option<File<'_>> {
++    let shift = u16le(d, 30);
++    if d.len() < 512 || !(shift == 9 || shift == 12) {
++        return None;
++    }
++    let mut f = File { d, shift, fat: Vec::new(), directory: Vec::new(), mini_fat: Vec::new(), mini: Vec::new() };
++    // The sectors of the table of sectors: 109 named in the header, more in a
++    // chain of their own.
++    let mut names: Vec<usize> = (0..109).map(|i| u32le(d, 76 + i * 4)).collect();
++    let mut next = u32le(d, 68);
++    for _ in 0..u32le(d, 72).min(d.len() >> shift) {
++        let Some(s) = f.sector(next) else { break };
++        names.extend((0..s.len() / 4 - 1).map(|i| u32le(s, i * 4)));
++        next = u32le(s, s.len() - 4);
++    }
++    let mut fat = Vec::new();
++    for &n in names.iter().take(u32le(d, 44).min(d.len() >> shift)) {
++        fat.extend_from_slice(f.sector(n)?);
++    }
++    f.fat = fat;
++    f.directory = f.chain(u32le(d, 48));
++    f.mini_fat = f.chain(u32le(d, 60));
++    let root = f.directory.get(..128)?;
++    let (start, size) = (u32le(root, 116), u32le(root, 120));
++    f.mini = f.chain(start);
++    f.mini.truncate(size);
++    Some(f)
++}
++
++pub fn read(d: &[u8]) -> Option<Document> {
++    let f = open(d)?;
++    let doc = |kind, text, locked| Some(Document { kind, text, locked });
++    if let Some(main) = f.stream("WordDocument") {
++        // bit 8 of the flags: encrypted; bit 9: which table stream
++        let flags = u16le(&main, 10);
++        if flags & 0x100 != 0 {
++            return doc("DOC", String::new(), true);
++        }
++        let table = f.stream(if flags & 0x200 != 0 { "1Table" } else { "0Table" })?;
++        return doc("DOC", word(&main, &table)?, false);
++    }
++    if let Some(book) = f.stream("Workbook").or_else(|| f.stream("Book")) {
++        let (text, locked) = excel(&book);
++        return doc("XLS", text, locked);
++    }
++    if let Some(show) = f.stream("PowerPoint Document") {
++        return doc("PPT", slides(&show), false);
++    }
++    // a protected Office file of the new kind is kept in one of these
++    f.stream("EncryptedPackage").and_then(|_| doc("Office", String::new(), true))
++}
++
++/// Word 97 and later: the piece table says where each run of text is.
++fn word(main: &[u8], table: &[u8]) -> Option<String> {
++    let clx = table.get(u32le(main, 0x1a2)..)?.get(..u32le(main, 0x1a6))?;
++    let mut at = 0;
++    while clx.get(at) == Some(&1) {
++        at += 3 + u16le(clx, at + 1);
++    }
++    if clx.get(at) != Some(&2) {
++        return None;
++    }
++    let pieces = clx.get(at + 5..)?;
++    let n = u32le(clx, at + 1).min(pieces.len()).checked_sub(4)? / 12;
++    let body = u32le(main, 0x4c);
++    let mut out = String::new();
++    // Between the start of a field and its separator is its code, not its text.
++    let mut code = 0u32;
++    // pieces may name the same bytes over and over
++    let mut left = 4usize << 20;
++    'all: for i in 0..n {
++        let (from, to) = (u32le(pieces, i * 4), u32le(pieces, i * 4 + 4).min(body));
++        let place = u32le(pieces, (n + 1) * 4 + i * 8 + 2);
++        let narrow = place & 0x4000_0000 != 0;
++        let (at, size) = if narrow { ((place & 0x3fff_ffff) / 2, 1) } else { (place, 2) };
++        let Some(rest) = main.get(at..) else { continue };
++        let run = &rest[..to.saturating_sub(from).saturating_mul(size).min(rest.len())];
++        let chars: Box<dyn Iterator<Item = char> + '_> = if narrow { Box::new(run.iter().map(|&b| ansi(b))) } else { Box::new(wide(run)) };
++        for c in chars {
++            match c {
++                '\u{13}' => code += 1,
++                '\u{14}' | '\u{15}' => code = code.saturating_sub(1),
++                _ if code > 0 => {}
++                '\r' | '\u{b}' | '\u{c}' => out.push('\n'),
++                // the mark that ends a row follows that of its last cell
++                '\u{7}' if out.ends_with('\t') => {
++                    out.pop();
++                    out.push('\n');
++                }
++                '\u{7}' => out.push('\t'),
++                _ => out.push(c),
++            }
++            left = left.saturating_sub(1);
++            if out.len() >= MAX_TEXT || left == 0 {
++                break 'all;
++            }
++        }
++    }
++    Some(out)
++}
++
++/// The shared strings of a workbook, which run on through CONTINUE records:
++/// each continuation of a string's letters starts with a new width byte.
++struct Strings<'a> {
++    parts: Vec<&'a [u8]>,
++    part: usize,
++    at: usize,
++}
++
++impl Strings<'_> {
++    fn byte(&mut self) -> Option<u8> {
++        while self.at >= self.parts.get(self.part)?.len() {
++            self.part += 1;
++            self.at = 0;
++        }
++        self.at += 1;
++        Some(self.parts[self.part][self.at - 1])
++    }
++
++    fn number(&mut self, bytes: usize) -> Option<usize> {
++        (0..bytes).try_fold(0, |v, i| Some(v | usize::from(self.byte()?) << (8 * i)))
++    }
++
++    fn string(&mut self) -> Option<String> {
++        let len = self.number(2)?;
++        let mut flags = self.byte()?;
++        let runs = if flags & 8 != 0 { self.number(2)? } else { 0 };
++        let extra = if flags & 4 != 0 { self.number(4)? } else { 0 };
++        let mut units = Vec::with_capacity(len);
++        for _ in 0..len {
++            if self.at >= self.parts.get(self.part)?.len() {
++                flags = self.byte()?;
++            }
++            let low = u16::from(self.byte()?);
++            units.push(if flags & 1 != 0 { low | u16::from(self.byte()?) << 8 } else { low });
++        }
++        for _ in 0..(runs * 4 + extra).min(1 << 20) {
++            self.byte()?;
++        }
++        Some(String::from_utf16_lossy(&units))
++    }
++}
++
++fn records(d: &[u8]) -> impl Iterator<Item = (usize, &[u8])> {
++    let mut at = 0;
++    std::iter::from_fn(move || {
++        let (kind, len) = (u16le(d, at), u16le(d, at + 2));
++        let body = d.get(at + 4..at + 4 + len)?;
++        at += 4 + len;
++        Some((kind, body))
++    })
++}
++
++/// The text of a workbook's cells, and whether it is protected.
++fn excel(d: &[u8]) -> (String, bool) {
++    let mut shared = Vec::new();
++    let mut strings = Vec::new();
++    let mut in_table = false;
++    for (kind, body) in records(d) {
++        match kind {
++            0x2f => return (String::new(), true),
++            0xfc => {
++                in_table = true;
++                strings.push(body);
++            }
++            0x3c if in_table => strings.push(body),
++            _ => in_table = false,
++        }
++    }
++    if !strings.is_empty() {
++        let mut s = Strings { parts: strings, part: 0, at: 4 };
++        let mut kept = 0;
++        while kept < 4 << 20 {
++            let Some(t) = s.string() else { break };
++            kept += t.len() + 1;
++            shared.push(t);
++        }
++    }
++    let mut out = String::new();
++    let (mut row, mut column) = (0, 0);
++    for (kind, body) in records(d) {
++        let (r, c) = (u16le(body, 0), u16le(body, 2).min(255));
++        let value = match kind {
++            0xfd => shared.get(u32le(body, 6)).cloned(),
++            0x203 => body.get(6..14).and_then(|b| b.try_into().ok()).map(|b| f64::from_le_bytes(b).to_string()),
++            0x27e => Some(short_number(u32le(body, 6) as u32)),
++            0xbd => Some((0..body.len().saturating_sub(6) / 6).map(|i| short_number(u32le(body, 6 + i * 6) as u32)).collect::<Vec<_>>().join("\t")),
++            // a formula's last result, when it is a number
++            0x6 if u16le(body, 12) != 0xffff => body.get(6..14).and_then(|b| b.try_into().ok()).map(|b| f64::from_le_bytes(b).to_string()),
++            0x204 => Strings { parts: vec![body], part: 0, at: 6 }.string(),
++            _ => None,
++        };
++        let Some(value) = value else { continue };
++        if r != row && !out.is_empty() {
++            out.push('\n');
++            column = 0;
++        }
++        row = r;
++        while column < c {
++            out.push('\t');
++            column += 1;
++        }
++        out.push_str(&value);
++        if out.len() >= MAX_TEXT {
++            break;
++        }
++    }
++    (out, false)
++}
++
++/// A number packed into 30 bits, as an integer or the top of a float, and
++/// perhaps a hundredfold.
++fn short_number(v: u32) -> String {
++    let n = if v & 2 != 0 { f64::from(v as i32 >> 2) } else { f64::from_bits(u64::from(v & !3) << 32) };
++    (if v & 1 != 0 { n / 100.0 } else { n }).to_string()
++}
++
++/// The text atoms of a presentation, leaving out those of its masters.
++fn slides(d: &[u8]) -> String {
++    let mut out = String::new();
++    let mut at = 0;
++    while at + 8 <= d.len() && out.len() < MAX_TEXT {
++        let (version, kind, len) = (u16le(d, at) & 15, u16le(d, at + 2), u32le(d, at + 4));
++        at += 8;
++        // containers are gone into, the master's apart
++        if version == 15 && kind != 0x3f8 {
++            continue;
++        }
++        let body = d.get(at..at.saturating_add(len)).unwrap_or_default();
++        let before = out.len();
++        match kind {
++            0xfa0 => out.extend(wide(body)),
++            0xfa8 => out.extend(body.iter().map(|&b| ansi(b))),
++            _ => {}
++        }
++        // a lone asterisk marks where a date or number goes
++        if &out[before..] == "*" {
++            out.truncate(before);
++        }
++        if out.len() > before {
++            out.push('\n');
++        }
++        at = at.saturating_add(len);
++    }
++    out.replace(['\r', '\u{b}'], "\n")
++}
+diff --git a/src/arc_doc_pdf.rs b/src/arc_doc_pdf.rs
+new file mode 100644
+index 0000000..3c70689
+--- /dev/null
++++ b/src/arc_doc_pdf.rs
+@@ -0,0 +1,724 @@
++//! The text of a PDF. Objects are found by going through the file (and the
++//! object streams in it), pages by their tree, and letters through each font's
++//! table to Unicode or its encoding.
++
++use super::{Document, MAX_TEXT, ansi};
++use std::collections::HashMap;
++
++/// Most bytes unpacked from one stream.
++const MAX_STREAM: usize = 16 << 20;
++/// Most bytes of page content gone through.
++const MAX_CONTENT: usize = 64 << 20;
++
++#[derive(Clone, Debug)]
++enum Value {
++    Null,
++    Number(f64),
++    Name(Vec<u8>),
++    Text(Vec<u8>),
++    List(Vec<Value>),
++    Dict(HashMap<Vec<u8>, Value>),
++    Ref(u32),
++    /// An operator of a content stream.
++    Word(Vec<u8>),
++}
++
++fn space(b: u8) -> bool {
++    matches!(b, 0 | 9 | 10 | 12 | 13 | 32)
++}
++
++fn delimiter(b: u8) -> bool {
++    space(b) || b"()<>[]{}/%".contains(&b)
++}
++
++struct Lexer<'a> {
++    d: &'a [u8],
++    at: usize,
++}
++
++impl Lexer<'_> {
++    fn skip(&mut self) {
++        while let Some(&b) = self.d.get(self.at) {
++            if b == b'%' {
++                while self.d.get(self.at).is_some_and(|&b| b != b'\n' && b != b'\r') {
++                    self.at += 1;
++                }
++            } else if !space(b) {
++                break;
++            } else {
++                self.at += 1;
++            }
++        }
++    }
++
++    fn word(&mut self) -> &[u8] {
++        let from = self.at;
++        while self.d.get(self.at).is_some_and(|&b| !delimiter(b)) {
++            self.at += 1;
++        }
++        &self.d[from..self.at]
++    }
++
++    fn string(&mut self) -> Vec<u8> {
++        let mut out = Vec::new();
++        let mut open = 1;
++        while let Some(&b) = self.d.get(self.at) {
++            self.at += 1;
++            match b {
++                b'(' => open += 1,
++                b')' => {
++                    open -= 1;
++                    if open == 0 {
++                        break;
++                    }
++                }
++                b'\\' => {
++                    let Some(&c) = self.d.get(self.at) else { break };
++                    self.at += 1;
++                    out.push(match c {
++                        b'n' => 10,
++                        b'r' => 13,
++                        b't' => 9,
++                        b'b' => 8,
++                        b'f' => 12,
++                        b'0'..=b'7' => {
++                            let mut v = u32::from(c - b'0');
++                            for _ in 0..2 {
++                                let Some(&d @ b'0'..=b'7') = self.d.get(self.at) else { break };
++                                v = v * 8 + u32::from(d - b'0');
++                                self.at += 1;
++                            }
++                            v as u8
++                        }
++                        // a line break after a backslash is not part of the string
++                        10 => continue,
++                        13 => {
++                            self.at += usize::from(self.d.get(self.at) == Some(&10));
++                            continue;
++                        }
++                        _ => c,
++                    });
++                    continue;
++                }
++                _ => {}
++            }
++            out.push(b);
++        }
++        out
++    }
++
++    fn hex(&mut self) -> Vec<u8> {
++        let mut digits = Vec::new();
++        while let Some(&b) = self.d.get(self.at) {
++            self.at += 1;
++            if b == b'>' {
++                break;
++            }
++            if let Some(v) = (b as char).to_digit(16) {
++                digits.push(v as u8);
++            }
++        }
++        digits.chunks(2).map(|p| p[0] << 4 | p.get(1).copied().unwrap_or(0)).collect()
++    }
++
++    /// The next object; `None` at the end.
++    fn value(&mut self, depth: u8) -> Option<Value> {
++        self.skip();
++        let b = *self.d.get(self.at)?;
++        self.at += 1;
++        Some(match b {
++            b'/' => {
++                let raw = self.word();
++                let mut name = Vec::with_capacity(raw.len());
++                let mut i = 0;
++                while i < raw.len() {
++                    let code = (raw[i] == b'#').then(|| raw.get(i + 1..i + 3)).flatten();
++                    match code.and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()) {
++                        Some(v) => {
++                            name.push(v);
++                            i += 3;
++                        }
++                        None => {
++                            name.push(raw[i]);
++                            i += 1;
++                        }
++                    }
++                }
++                Value::Name(name)
++            }
++            b'(' => Value::Text(self.string()),
++            b'<' if self.d.get(self.at) == Some(&b'<') => {
++                self.at += 1;
++                let mut map = HashMap::new();
++                while depth < 32 && self.at < self.d.len() {
++                    match self.value(depth + 1) {
++                        Some(Value::Name(k)) => {
++                            let v = self.value(depth + 1)?;
++                            map.insert(k, v);
++                        }
++                        Some(Value::Word(w)) if w == b">>" => break,
++                        None => break,
++                        _ => {}
++                    }
++                }
++                Value::Dict(map)
++            }
++            b'<' => Value::Text(self.hex()),
++            b'>' if self.d.get(self.at) == Some(&b'>') => {
++                self.at += 1;
++                Value::Word(b">>".to_vec())
++            }
++            b'[' => {
++                let mut list = Vec::new();
++                while depth < 32 && self.at < self.d.len() {
++                    match self.value(depth + 1) {
++                        Some(Value::Word(w)) if w == b"]" => break,
++                        None => break,
++                        // no list of a real page comes near this
++                        Some(v) if list.len() < 100_000 => list.push(v),
++                        Some(_) => {}
++                    }
++                }
++                Value::List(list)
++            }
++            b']' | b'{' | b'}' | b')' | b'>' => Value::Word(vec![b]),
++            _ => {
++                self.at -= 1;
++                let w = self.word();
++                match std::str::from_utf8(w).ok().and_then(|s| s.parse::<f64>().ok()) {
++                    Some(n) => {
++                        // `12 0 R` names an object
++                        let back = self.at;
++                        self.skip();
++                        let generation = !self.word().is_empty() && self.d[..self.at].last().is_some_and(u8::is_ascii_digit);
++                        self.skip();
++                        if generation && self.word() == b"R" {
++                            Value::Ref(n as u32)
++                        } else {
++                            self.at = back;
++                            Value::Number(n)
++                        }
++                    }
++                    None if w == b"null" => Value::Null,
++                    None => Value::Word(w.to_vec()),
++                }
++            }
++        })
++    }
++}
++
++/// An object: its value and, when it has one, where its stream is.
++struct Object<'a> {
++    value: Value,
++    stream: &'a [u8],
++}
++
++struct File<'a> {
++    objects: HashMap<u32, Object<'a>>,
++    /// Unpacked object streams' members.
++    packed: HashMap<u32, Value>,
++}
++
++fn find(d: &[u8], what: &[u8]) -> Option<usize> {
++    d.windows(what.len()).position(|w| w == what)
++}
++
++impl<'a> File<'a> {
++    fn scan(d: &'a [u8]) -> File<'a> {
++        let mut objects = HashMap::new();
++        let mut at = 0;
++        while let Some(i) = d.get(at..).and_then(|r| find(r, b" obj")) {
++            let mark = at + i;
++            at = mark + 4;
++            // the two numbers before the mark
++            let mut p = mark;
++            while p > 0 && d[p - 1].is_ascii_digit() {
++                p -= 1;
++            }
++            while p > 0 && space(d[p - 1]) {
++                p -= 1;
++            }
++            let end = p;
++            while p > 0 && d[p - 1].is_ascii_digit() {
++                p -= 1;
++            }
++            let Some(number) = std::str::from_utf8(&d[p..end]).ok().and_then(|s| s.parse::<u32>().ok()) else { continue };
++            let mut lex = Lexer { d, at };
++            let Some(value) = lex.value(0) else { break };
++            lex.skip();
++            let mut stream = &d[0..0];
++            if d[lex.at..].starts_with(b"stream") {
++                let mut from = lex.at + 6;
++                from += usize::from(d.get(from) == Some(&13));
++                from += usize::from(d.get(from) == Some(&10));
++                let rest = d.get(from..).unwrap_or_default();
++                let said = match &value {
++                    Value::Dict(m) => match m.get(&b"Length"[..]) {
++                        Some(&Value::Number(n)) => Some(n as usize),
++                        _ => None,
++                    },
++                    _ => None,
++                };
++                let len = said
++                    .filter(|&n| rest.get(n..).is_some_and(|r| find(&r[..r.len().min(16)], b"endstream").is_some()))
++                    .or_else(|| find(rest, b"endstream"))
++                    .unwrap_or(rest.len());
++                stream = &rest[..len];
++                at = from + len;
++            } else {
++                at = lex.at;
++            }
++            objects.insert(number, Object { value, stream });
++        }
++        let mut f = File { objects, packed: HashMap::new() };
++        f.unpack_objects();
++        f
++    }
++
++    fn unpack_objects(&mut self) {
++        let mut packed = HashMap::new();
++        let mut total = 0;
++        for o in self.objects.values() {
++            let Value::Dict(m) = &o.value else { continue };
++            if !matches!(m.get(&b"Type"[..]), Some(Value::Name(n)) if n == b"ObjStm") || total > MAX_CONTENT {
++                continue;
++            }
++            let Some(data) = self.data(o) else { continue };
++            total += data.len();
++            let (n, first) = (self.number(m.get(&b"N"[..])), self.number(m.get(&b"First"[..])));
++            let mut index = Lexer { d: &data, at: 0 };
++            for _ in 0..(n as usize).min(100_000) {
++                let (Some(Value::Number(id)), Some(Value::Number(off))) = (index.value(0), index.value(0)) else { break };
++                let at = (first as usize).saturating_add(off as usize);
++                if let Some(v) = (Lexer { d: &data, at: at.min(data.len()) }).value(0) {
++                    packed.insert(id as u32, v);
++                }
++            }
++        }
++        self.packed = packed;
++    }
++
++    /// `v`, or the object it names.
++    fn get<'b>(&'b self, v: Option<&'b Value>) -> &'b Value {
++        match v {
++            Some(Value::Ref(n)) => self.objects.get(n).map(|o| &o.value).or_else(|| self.packed.get(n)).unwrap_or(&Value::Null),
++            Some(v) => v,
++            None => &Value::Null,
++        }
++    }
++
++    fn number(&self, v: Option<&Value>) -> f64 {
++        match self.get(v) {
++            Value::Number(n) => *n,
++            _ => 0.0,
++        }
++    }
++
++    fn entry<'b>(&'b self, of: &'b Value, key: &str) -> &'b Value {
++        match self.get(Some(of)) {
++            Value::Dict(m) => self.get(m.get(key.as_bytes())),
++            _ => &Value::Null,
++        }
++    }
++
++    /// A stream with its filters undone; `None` for those of pictures.
++    fn data(&self, o: &Object<'a>) -> Option<Vec<u8>> {
++        let Value::Dict(m) = &o.value else { return None };
++        let filters = match self.get(m.get(&b"Filter"[..])) {
++            Value::List(l) => l.clone(),
++            Value::Null => Vec::new(),
++            v => vec![v.clone()],
++        };
++        let mut data = o.stream.to_vec();
++        for f in filters.iter().take(4) {
++            let Value::Name(n) = self.get(Some(f)) else { return None };
++            data = match n.as_slice() {
++                b"FlateDecode" | b"Fl" => match miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&data, MAX_STREAM) {
++                    Ok(v) => v,
++                    // what came out before a cut or damage is still text
++                    Err(e) => e.output,
++                },
++                b"ASCII85Decode" | b"A85" => base85(&data),
++                b"ASCIIHexDecode" | b"AHx" => Lexer { d: &data, at: 0 }.hex(),
++                _ => return None,
++            };
++        }
++        Some(data)
++    }
++
++    fn stream(&self, v: &Value) -> Option<Vec<u8>> {
++        match v {
++            Value::Ref(n) => self.data(self.objects.get(n)?),
++            _ => None,
++        }
++    }
++}
++
++fn base85(d: &[u8]) -> Vec<u8> {
++    let mut out = Vec::new();
++    let (mut v, mut n) = (0u64, 0);
++    for &b in d {
++        match b {
++            b'z' if n == 0 => out.extend([0; 4]),
++            b'!'..=b'u' => {
++                v = v * 85 + u64::from(b - b'!');
++                n += 1;
++                if n == 5 {
++                    out.extend((v as u32).to_be_bytes());
++                    (v, n) = (0, 0);
++                }
++            }
++            b'~' => break,
++            _ => {}
++        }
++        if out.len() > MAX_STREAM {
++            break;
++        }
++    }
++    if n > 1 {
++        for _ in n..5 {
++            v = v * 85 + 84;
++        }
++        out.extend(&(v as u32).to_be_bytes()[..n - 1]);
++    }
++    out
++}
++
++/// How a font's codes turn into letters.
++#[derive(Default)]
++struct Font {
++    /// Codes are of two bytes.
++    wide: bool,
++    map: HashMap<u32, String>,
++}
++
++/// The letter a glyph name stands for.
++fn glyph(name: &[u8]) -> Option<char> {
++    if name.len() == 1 {
++        return Some(name[0] as char);
++    }
++    let s = std::str::from_utf8(name).ok()?;
++    if let Some(h) = s.strip_prefix("uni") {
++        return u32::from_str_radix(h.get(..4)?, 16).ok().and_then(char::from_u32);
++    }
++    const NAMED: &str = "space  exclam ! quotedbl \" numbersign # dollar $ percent % ampersand & quotesingle ' parenleft ( \
++        parenright ) asterisk * plus + comma , hyphen - period . slash / zero 0 one 1 two 2 three 3 four 4 five 5 six 6 \
++        seven 7 eight 8 nine 9 colon : semicolon ; less < equal = greater > question ? at @ bracketleft [ backslash \\ \
++        bracketright ] underscore _ braceleft { bar | braceright } quoteleft \u{2018} quoteright \u{2019} \
++        quotedblleft \u{201c} quotedblright \u{201d} bullet \u{2022} endash \u{2013} emdash \u{2014} degree \u{b0} \
++        ordfeminine \u{aa} ordmasculine \u{ba} fi \u{fb01} fl \u{fb02} ellipsis \u{2026} section \u{a7}";
++    // "space" is followed by the space itself, which splitting would lose
++    if s == "space" {
++        return Some(' ');
++    }
++    let mut words = NAMED.split_ascii_whitespace().skip(1);
++    while let (Some(n), Some(c)) = (words.next(), words.next()) {
++        if n == s {
++            return c.chars().next();
++        }
++    }
++    // a letter with its accent
++    let (letter, accent) = s.split_at_checked(1)?;
++    let (from, to) = match accent {
++        "acute" => ("AEIOUYaeiouy", "ÁÉÍÓÚÝáéíóúý"),
++        "grave" => ("AEIOUaeiou", "ÀÈÌÒÙàèìòù"),
++        "circumflex" => ("AEIOUaeiou", "ÂÊÎÔÛâêîôû"),
++        "tilde" => ("ANOano", "ÃÑÕãñõ"),
++        "dieresis" => ("AEIOUaeiouy", "ÄËÏÖÜäëïöüÿ"),
++        "cedilla" => ("Cc", "Çç"),
++        _ => return None,
++    };
++    to.chars().nth(from.find(letter)?)
++}
++
++fn code(v: &[u8]) -> u32 {
++    v.iter().take(4).fold(0, |a, &b| a << 8 | u32::from(b))
++}
++
++fn utf16(v: &[u8]) -> String {
++    char::decode_utf16(v.chunks_exact(2).map(|p| u16::from_be_bytes([p[0], p[1]]))).map(|c| c.unwrap_or('\u{fffd}')).collect()
++}
++
++/// The pairs and ranges of a ToUnicode table.
++fn to_unicode(d: &[u8], font: &mut Font) {
++    let mut lex = Lexer { d, at: 0 };
++    let mut args: Vec<Value> = Vec::new();
++    // ranges may cover the same codes over and over
++    let mut left = 200_000usize;
++    while let Some(v) = lex.value(0) {
++        let Value::Word(w) = v else {
++            args.push(v);
++            continue;
++        };
++        match w.as_slice() {
++            b"endbfchar" => {
++                for p in args.chunks_exact(2) {
++                    if let [Value::Text(a), Value::Text(b)] = p {
++                        // no letter stands for more than a ligature's worth
++                        font.map.insert(code(a), utf16(&b[..b.len().min(16)]));
++                    }
++                }
++            }
++            b"endbfrange" => {
++                for p in args.chunks_exact(3) {
++                    let [Value::Text(a), Value::Text(b), to] = p else { continue };
++                    let (a, b) = (code(a), code(b));
++                    for (i, c) in (a..=b.min(a.saturating_add(65535))).enumerate() {
++                        let s = match to {
++                            Value::Text(first) => {
++                                let mut s: Vec<char> = utf16(&first[..first.len().min(16)]).chars().collect();
++                                if let Some(last) = s.last_mut() {
++                                    *last = char::from_u32(*last as u32 + i as u32).unwrap_or('\u{fffd}');
++                                }
++                                s.into_iter().collect()
++                            }
++                            Value::List(l) => match l.get(i) {
++                                Some(Value::Text(t)) => utf16(&t[..t.len().min(16)]),
++                                _ => break,
++                            },
++                            _ => break,
++                        };
++                        if font.map.len() >= 70_000 || left == 0 {
++                            break;
++                        }
++                        left -= 1;
++                        font.map.insert(c, s);
++                    }
++                }
++            }
++            _ => {}
++        }
++        // the operands of one operator end at it
++        args.clear();
++    }
++}
++
++fn font(f: &File, of: &Value) -> Font {
++    let mut font = Font { wide: matches!(f.entry(of, "Subtype"), Value::Name(n) if n == b"Type0"), map: HashMap::new() };
++    if let Value::Dict(m) = f.get(Some(of))
++        && let Some(table) = m.get(&b"ToUnicode"[..]).and_then(|v| f.stream(v))
++    {
++        to_unicode(&table, &mut font);
++        return font;
++    }
++    if let Value::List(d) = f.entry(f.entry(of, "Encoding"), "Differences") {
++        let mut at = 0u32;
++        for v in d {
++            match v {
++                Value::Number(n) => at = *n as u32,
++                Value::Name(n) => {
++                    if let Some(c) = glyph(n) {
++                        font.map.insert(at, c.to_string());
++                    }
++                    at = at.wrapping_add(1);
++                }
++                _ => {}
++            }
++        }
++    }
++    font
++}
++
++struct Page<'a, 'b> {
++    f: &'b File<'a>,
++    fonts: HashMap<u32, Font>,
++    out: String,
++    content: usize,
++}
++
++impl Page<'_, '_> {
++    fn show(&mut self, font: Option<u32>, s: &[u8]) {
++        let font = font.and_then(|n| self.fonts.get(&n));
++        let wide = font.is_some_and(|f| f.wide);
++        for c in s.chunks(if wide { 2 } else { 1 }) {
++            if self.out.len() >= MAX_TEXT {
++                break;
++            }
++            match font.and_then(|f| f.map.get(&code(c))) {
++                Some(t) => self.out.push_str(t),
++                // without a table, two-byte codes are glyph numbers
++                None if !wide => self.out.push(ansi(c[0])),
++                None => {}
++            }
++        }
++    }
++
++    fn line(&mut self) {
++        if !self.out.is_empty() && !self.out.ends_with('\n') {
++            self.out.push('\n');
++        }
++    }
++
++    fn gap(&mut self) {
++        if !self.out.is_empty() && !self.out.ends_with([' ', '\n']) {
++            self.out.push(' ');
++        }
++    }
++
++    fn run(&mut self, content: &[u8], resources: &Value, depth: u8) {
++        let f = self.f;
++        let mut lex = Lexer { d: content, at: 0 };
++        let mut args: Vec<Value> = Vec::new();
++        let mut current = None;
++        // where the line being written stands
++        let mut height = 0.0;
++        while let Some(v) = lex.value(0) {
++            if self.out.len() >= MAX_TEXT {
++                return;
++            }
++            let Value::Word(w) = v else {
++                if args.len() < 8 {
++                    args.push(v);
++                }
++                continue;
++            };
++            let number = |i: usize| match args.get(i) {
++                Some(Value::Number(n)) => *n,
++                _ => 0.0,
++            };
++            match w.as_slice() {
++                b"Tf" => {
++                    if let Some(Value::Name(n)) = args.first()
++                        && let Value::Dict(all) = f.entry(resources, "Font")
++                        && let Some(of) = all.get(n)
++                    {
++                        // fonts written in place are told apart by where they are
++                        let id = match of {
++                            Value::Ref(n) => *n,
++                            _ => u32::MAX - self.fonts.len() as u32,
++                        };
++                        if !self.fonts.contains_key(&id) && self.fonts.len() < 256 {
++                            let loaded = font(f, of);
++                            self.fonts.insert(id, loaded);
++                        }
++                        current = Some(id);
++                    }
++                }
++                b"Tj" | b"'" | b"\"" => {
++                    if w != b"Tj" {
++                        self.line();
++                    }
++                    if let Some(Value::Text(s)) = args.last() {
++                        self.show(current, s);
++                    }
++                }
++                b"TJ" => {
++                    if let Some(Value::List(l)) = args.first() {
++                        for v in l {
++                            match v {
++                                Value::Text(s) => self.show(current, s),
++                                // a wide move to the right is a space
++                                Value::Number(n) if *n < -180.0 => self.gap(),
++                                _ => {}
++                            }
++                        }
++                    }
++                }
++                b"T*" => self.line(),
++                b"Td" | b"TD" => {
++                    if number(1) != 0.0 {
++                        self.line();
++                        height += number(1);
++                    } else if number(0) > 0.0 {
++                        self.gap();
++                    }
++                }
++                b"Tm" => {
++                    if (number(5) - height).abs() > 1.0 {
++                        self.line();
++                        height = number(5);
++                    } else {
++                        self.gap();
++                    }
++                }
++                b"Do" if depth < 4 => {
++                    if let Some(Value::Name(n)) = args.first()
++                        && let Value::Dict(all) = f.entry(resources, "XObject")
++                        && let Some(form @ &Value::Ref(id)) = all.get(n)
++                        && matches!(f.entry(form, "Subtype"), Value::Name(n) if n == b"Form")
++                        && self.content < MAX_CONTENT
++                        && let Some(data) = f.stream(form)
++                    {
++                        self.content += data.len().max(1);
++                        let own = f.objects.get(&id).map(|o| f.entry(&o.value, "Resources"));
++                        let own = own.filter(|r| !matches!(r, Value::Null)).unwrap_or(resources);
++                        self.run(&data, own, depth + 1);
++                    }
++                }
++                // the bytes of a picture written in place are not operators
++                b"ID" => lex.at += find(&content[lex.at..], b"EI").map_or(content.len() - lex.at, |i| i + 2),
++                _ => {}
++            }
++            args.clear();
++        }
++    }
++
++    /// The pages under `node`, in order, with the resources they inherit.
++    fn tree(&mut self, node: &Value, inherited: &Value, depth: u8, left: &mut u32) {
++        let f = self.f;
++        if depth > 32 || *left == 0 || self.out.len() >= MAX_TEXT || self.content >= MAX_CONTENT {
++            return;
++        }
++        *left -= 1;
++        let own = f.entry(node, "Resources");
++        let resources = if matches!(own, Value::Null) { inherited } else { own };
++        if let Value::List(kids) = f.entry(node, "Kids") {
++            for k in kids {
++                self.tree(k, resources, depth + 1, left);
++            }
++            return;
++        }
++        let Value::Dict(m) = f.get(Some(node)) else { return };
++        let contents = match m.get(&b"Contents"[..]) {
++            Some(v @ Value::Ref(_)) => match f.get(Some(v)) {
++                Value::List(l) => l.clone(),
++                _ => vec![v.clone()],
++            },
++            Some(Value::List(l)) => l.clone(),
++            _ => Vec::new(),
++        };
++        let mut all = Vec::new();
++        for c in &contents {
++            if self.content >= MAX_CONTENT {
++                break;
++            }
++            let data = f.stream(c).unwrap_or_default();
++            self.content += data.len().max(1);
++            all.extend(data);
++            all.push(b'\n');
++        }
++        self.run(&all, resources, 0);
++        self.line();
++        if !self.out.is_empty() && !self.out.ends_with("\n\n") {
++            self.out.push('\n');
++        }
++    }
++}
++
++pub fn read(d: &[u8]) -> Option<Document> {
++    let f = File::scan(d);
++    // The trailer, or the cross-reference stream standing for it.
++    let is_trailer = |m: &HashMap<Vec<u8>, Value>| m.contains_key(&b"Root"[..]);
++    let written = (0..d.len().saturating_sub(7))
++        .rev()
++        .filter(|&i| d[i..].starts_with(b"trailer"))
++        .take(8)
++        .find_map(|i| match (Lexer { d, at: i + 7 }).value(0) {
++            Some(Value::Dict(m)) if is_trailer(&m) => Some(m),
++            _ => None,
++        });
++    let trailer = written.or_else(|| {
++        f.objects.values().find_map(|o| match &o.value {
++            Value::Dict(m) if is_trailer(m) => Some(m.clone()),
++            _ => None,
++        })
++    })?;
++    if trailer.contains_key(&b"Encrypt"[..]) {
++        return Some(Document { kind: "PDF", text: String::new(), locked: true });
++    }
++    let root = trailer.get(&b"Root"[..])?;
++    let pages = f.entry(root, "Pages");
++    let mut page = Page { f: &f, fonts: HashMap::new(), out: String::new(), content: 0 };
++    page.tree(pages, &Value::Null, 0, &mut 20_000);
++    Some(Document { kind: "PDF", text: page.out, locked: false })
++}
 diff --git a/src/arc_lzma.rs b/src/arc_lzma.rs
 new file mode 100644
 index 0000000..74127ca
@@ -46416,10 +47956,10 @@ index 0000000..74127ca
 +}
 diff --git a/src/arc_rar.rs b/src/arc_rar.rs
 new file mode 100644
-index 0000000..1b77cdd
+index 0000000..9147fac
 --- /dev/null
 +++ b/src/arc_rar.rs
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,188 @@
 +//! RAR 4 and 5: every file has a plain header in front of its data.
 +
 +use super::arc_lzma::bad;
@@ -46525,6 +48065,41 @@ index 0000000..1b77cdd
 +    Ok(())
 +}
 +
++/// The UTF-16 spelling of an old name, packed against its 8-bit one: two bits
++/// say for each letter whether it is a low byte, one of a usual high byte, a
++/// pair, or a run copied from the 8-bit name.
++fn unicode(plain: &[u8], packed: &[u8]) -> String {
++    let mut from = packed.iter().copied();
++    let high = u16::from(from.next().unwrap_or(0)) << 8;
++    let mut out: Vec<u16> = Vec::new();
++    let (mut flags, mut bits) = (0u8, 0);
++    while out.len() < 1024 {
++        if bits == 0 {
++            let Some(f) = from.next() else { break };
++            (flags, bits) = (f, 8);
++        }
++        let Some(b) = from.next() else { break };
++        match flags >> 6 {
++            0 => out.push(u16::from(b)),
++            1 => out.push(high | u16::from(b)),
++            2 => out.push(u16::from(b) | u16::from(from.next().unwrap_or(0)) << 8),
++            _ => {
++                let add = if b & 0x80 != 0 { Some(from.next().unwrap_or(0)) } else { None };
++                for _ in 0..usize::from(b & 0x7f) + 2 {
++                    let Some(&c) = plain.get(out.len()) else { break };
++                    out.push(match add {
++                        Some(a) => high | u16::from(c.wrapping_add(a)),
++                        None => u16::from(c),
++                    });
++                }
++            }
++        }
++        flags <<= 2;
++        bits -= 2;
++    }
++    String::from_utf16_lossy(&out)
++}
++
 +fn old(src: &mut dyn Src, l: &mut List) -> io::Result<()> {
 +    let mut off = 7;
 +    while off + 7 <= src.size() {
@@ -46555,7 +48130,10 @@ index 0000000..1b77cdd
 +                    unpacked |= le(field(d, 4)?) << 32;
 +                }
 +                // With the Unicode flag a second spelling follows a zero.
-+                let name = field(d, n)?.split(|&b| b == 0).next().unwrap_or_default();
++                let mut both = field(d, n)?.splitn(2, |&b| b == 0);
++                let plain = both.next().unwrap_or_default();
++                let spelled = both.next().filter(|_| flags & 0x200 != 0).map(|e| unicode(plain, e));
++                let name = spelled.as_ref().map_or(plain, |s| s.as_bytes());
 +                let name: Vec<u8> = name.iter().map(|&b| if b == b'\\' { b'/' } else { b }).collect();
 +                let time = unix((dos >> 25) + 1980, ((dos >> 21) & 15).max(1), ((dos >> 16) & 31).max(1),
 +                    (dos >> 11) & 31, (dos >> 5) & 63, (dos & 31) * 2);
@@ -47043,10 +48621,10 @@ index 0000000..5bc345f
 +}
 diff --git a/src/arc_zip.rs b/src/arc_zip.rs
 new file mode 100644
-index 0000000..0343b7b
+index 0000000..3a73f62
 --- /dev/null
 +++ b/src/arc_zip.rs
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,157 @@
 +//! ZIP (and what is a ZIP inside: jar, apk, docx...) from its central
 +//! directory, and xar (macOS `.pkg`) from its table of contents.
 +
@@ -47058,8 +48636,9 @@ index 0000000..0343b7b
 +    b.iter().rev().fold(0, |v, &b| (v << 8) | b as u64)
 +}
 +
-+pub fn zip(src: &mut dyn Src, l: &mut List) -> io::Result<()> {
-+    l.kind = "ZIP";
++/// The central directory: its bytes, how many entries it says it has, and how
++/// far the archive is from where its own offsets assume.
++fn directory(src: &mut dyn Src) -> io::Result<(Vec<u8>, u64, u64)> {
 +    let size = src.size();
 +    // The end record is last, followed only by a comment.
 +    let tail_len = size.min(65536 + 22 + 20);
@@ -47081,6 +48660,42 @@ index 0000000..0343b7b
 +        return Err(bad());
 +    }
 +    let dir = take(src, real, len.min(16 << 20) as usize)?;
++    Ok((dir, count, real - start))
++}
++
++/// The unpacked bytes of the member `name`, at most `max` of them.
++pub fn member(src: &mut dyn Src, name: &str, max: usize) -> Option<Vec<u8>> {
++    let (dir, _, shift) = directory(src).ok()?;
++    let mut d = &dir[..];
++    while d.len() >= 46 && d.starts_with(b"PK\x01\x02") {
++        let (n, x, c) = (le(&d[28..30]) as usize, le(&d[30..32]) as usize, le(&d[32..34]) as usize);
++        if d.get(46..46 + n)? == name.as_bytes() {
++            let (flags, method, packed) = (le(&d[8..10]), le(&d[10..12]), le(&d[20..24]));
++            let at = le(&d[42..46]) + shift;
++            let h = take(src, at, 30).ok()?;
++            if flags & 1 != 0 || !h.starts_with(b"PK\x03\x04") || packed > 32 << 20 {
++                return None;
++            }
++            let data = take(src, at + 30 + le(&h[26..28]) + le(&h[28..30]), packed as usize).ok()?;
++            return match method {
++                0 => Some(data),
++                // a longer part is cut: its beginning is what is shown
++                8 => match miniz_oxide::inflate::decompress_to_vec_with_limit(&data, max) {
++                    Ok(v) => Some(v),
++                    Err(e) if e.status == miniz_oxide::inflate::TINFLStatus::HasMoreOutput => Some(e.output),
++                    Err(_) => None,
++                },
++                _ => None,
++            };
++        }
++        d = d.get(46 + n + x + c..)?;
++    }
++    None
++}
++
++pub fn zip(src: &mut dyn Src, l: &mut List) -> io::Result<()> {
++    l.kind = "ZIP";
++    let (dir, count, _) = directory(src)?;
 +    let mut d = &dir[..];
 +    for _ in 0..count {
 +        if d.len() < 46 || !d.starts_with(b"PK\x01\x02") {
@@ -49311,10 +50926,10 @@ index 0e344ce..6567776 100644
 +pub const APP_VERSION: &str = "1.1.0.0";
 diff --git a/src/preview_data.rs b/src/preview_data.rs
 new file mode 100644
-index 0000000..c5ebbdc
+index 0000000..bccba85
 --- /dev/null
 +++ b/src/preview_data.rs
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,273 @@
 +//! What the preview shows of a file, apart from any window: which files are
 +//! pictures or text, and the form in which a decoded picture travels from the
 +//! decoder process to the window.
@@ -49419,15 +51034,17 @@ index 0000000..c5ebbdc
 +    /// With a picture of it when the codec is one that is decoded.
 +    Video(VideoInfo, Option<Picture>),
 +    Archive(Listing),
++    /// The text of a document; locked when a password keeps it.
++    Document { kind: String, text: String, locked: bool },
 +}
 +
-+/// True when the name or the beginning of a file is that of a video or an
-+/// archive.
++/// True when the name or the beginning of a file is that of a video, an
++/// archive or a document.
 +pub fn looks_like_media(name: &str, d: &[u8]) -> bool {
 +    let at = |o: usize, s: &[u8]| d.get(o..o + s.len()) == Some(s);
 +    [&b"PK\x03\x04"[..], b"PK\x05\x06", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\0",
 +        b"\x28\xb5\x2f\xfd", b"!<arch>\n", b"\xed\xab\xee\xdb", b"xar!", b"hsqs", b"\x1a\x45\xdf\xa3",
-+        b"\0\0\x01\xba", b"\0\0\x01\xb3"]
++        b"\0\0\x01\xba", b"\0\0\x01\xb3", b"%PDF-", b"{\\rtf", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"]
 +    .iter()
 +    .any(|m| at(0, m))
 +        || at(257, b"ustar")
@@ -49489,6 +51106,11 @@ index 0000000..c5ebbdc
 +        if src.read_at(0, &mut all) != size { return None }
 +        out.push(1);
 +        put_picture(&mut out, &own::decode(&all)?);
++    } else if let Some(d) = crate::arc::document(src) {
++        out.push(4);
++        out.push(d.locked as u8);
++        put_text(&mut out, d.kind);
++        put_text(&mut out, &d.text);
 +    } else if let Some(v) = own::video::read(src) {
 +        out.push(2);
 +        for n in [v.width, v.height, v.seconds as u32] { out.extend(n.to_le_bytes()); }
@@ -49548,6 +51170,15 @@ index 0000000..c5ebbdc
 +                rows.push(Row { name: c.text(4096)?, size, time, dir });
 +            }
 +            Decoded::Archive(Listing { kind, more, locked, rows })
++        }
++        4 => {
++            let locked = c.byte()? != 0;
++            let kind = c.text(16)?;
++            // lines and columns are part of the text
++            let n = c.u32()? as usize;
++            let text = std::str::from_utf8(c.take(n)?).ok().filter(|_| n <= 1 << 17)?;
++            let text = text.chars().filter(|&c| matches!(c, '\n' | '\t') || !c.is_control()).collect();
++            Decoded::Document { kind, text, locked }
 +        }
 +        _ => return None,
 +    };

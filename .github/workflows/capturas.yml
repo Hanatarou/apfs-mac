@@ -72,6 +72,8 @@ jobs:
           git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
           bash capturas/disks.sh "$PWD/rfs" "$PWD/disks"
           xz -dc capturas/media.img.xz > disks/media.img
+          xz -dc capturas/recover.img.xz > disks/recover.img
+          xz -dc capturas/dirty.img.xz > disks/dirty.img
           tar -C disks -cf - . | zstd -q > disks.tar.zst
       - uses: actions/upload-artifact@v4
         with: { name: disks, path: disks.tar.zst, retention-days: 3 }
