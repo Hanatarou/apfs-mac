@@ -1,0 +1,128 @@
+# The strict suite (tools/suite.sh), only by hand: one machine per lane, all
+# at once. A lane that failed is repeated alone with "Re-run failed jobs".
+name: Strict suite on the 1.1.0.0 changes
+
+on:
+  push:
+    branches: [previa-teste]
+    paths: [suite-run]
+
+permissions:
+  contents: read
+
+jobs:
+  # Everything slow to build, once; the lanes unpack it.
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: The program with the 1.1.0.0 changes
+        shell: bash
+        run: |
+          git clone -q https://github.com/Hanatarou/RawFSManager /tmp/rfs
+          git -C /tmp/rfs apply --binary "$PWD/capturas/v11.patch"
+          rm -rf /tmp/rfs/.git && cp -a /tmp/rfs/. .
+      # same key: what was built before is taken as it is
+      - id: key
+        run: echo "key=suite-${{ hashFiles('tools/install_judges.sh', 'tools/judge_ufs42.sh', 'tools/vm2/**', 'tools/suite.sh', '.github/workflows/suite.yml') }}" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: suite
+      - uses: actions/cache@v5
+        id: built
+        with:
+          path: /tmp/prepared.tar
+          key: ${{ steps.key.outputs.key }}
+      - name: Tools
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs btrfs-progs xfsprogs f2fs-tools hfsprogs zfsutils-linux \
+            cryptsetup lvm2 mdadm qemu-system-x86 qemu-system-arm qemu-utils busybox-static cpio zstd xz-utils python3 python3-pexpect python3-pip attr \
+            afflib-tools ewf-tools genromfs reiserfsprogs reiser4progs libvhdi-utils makefs strace \
+            cmake g++ git libfuse3-dev fuse3 zlib1g-dev libbz2-dev libicu-dev pkg-config clang gcc-14 libelf-dev
+          bash tools/install_judges.sh pyaff4
+          sudo apt-get install -y linux-modules-extra-$(uname -r) || true
+      - name: Build
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          touch /tmp/mark
+          sudo bash tools/install_judges.sh btrfs xfs f2fs makefs apfsprogs cryptsetup
+          git clone -q --recursive https://github.com/sgan81/apfs-fuse /tmp/apfs-fuse
+          cmake -S /tmp/apfs-fuse -B /tmp/apfs-fuse/build -DCMAKE_BUILD_TYPE=Release
+          make -C /tmp/apfs-fuse/build -j4
+          sudo g++ -O2 -I/tmp/apfs-fuse -o /usr/local/bin/apfsread tools/apfsread.cpp -Wl,--start-group $(find /tmp/apfs-fuse/build -name '*.a') -Wl,--end-group -lz -lbz2 -lpthread -licuuc -licui18n
+          sudo install -m 755 /tmp/apfs-fuse/build/apfs-fuse /usr/local/bin/apfs-fuse
+          sudo -E env "PATH=/usr/local/sbin:$PATH" tools/suite.sh prepare
+          sudo sh -c '{ find /usr/local -newer /tmp/mark ! -type d; find "$PWD/.base-work" ! -type d ! -path "*/vm2/q/*" ! -path "*/vm2/dl/*"; } | tar -cf /tmp/prepared.tar -T -'
+          sudo chmod 644 /tmp/prepared.tar
+          # the steps above built as root; the next ones run as the runner user
+          sudo chown -R "$USER" target "$HOME/.cargo"
+      - name: Compile the tests
+        run: RAWFS_SKIP_RESOURCES=1 cargo test --no-run
+
+  lane:
+    needs: prepare
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "program, power cuts", lane: program, args: "--test all -- power_cut::" }
+          - { name: "program, robustness and ext4 journal", lane: program, args: "--test all -- robust:: ext4_journal::" }
+          - { name: "program, btrfs", lane: program, args: "--test all -- btrfs_multi:: btrfs_safety:: btrfs_roundtrip:: btrfs_meta:: btrfs_read::" }
+          # "zfs, xfs, dmg" and "everything else" split what the three above leave,
+          # by the time the tests take: one names the tests, the other skips them.
+          - { name: "program, zfs, xfs, dmg", lane: program, args: "-- zfs_ xfs_ container_dmg:: --skip power_cut:: --skip robust:: --skip ext4_journal:: --skip btrfs_multi:: --skip btrfs_safety:: --skip btrfs_roundtrip:: --skip btrfs_meta:: --skip btrfs_read::" }
+          - { name: "program, everything else", lane: program, args: "-- --skip power_cut:: --skip robust:: --skip ext4_journal:: --skip btrfs_multi:: --skip btrfs_safety:: --skip btrfs_roundtrip:: --skip btrfs_meta:: --skip btrfs_read:: --skip zfs_ --skip xfs_ --skip container_dmg::" }
+          - { name: host, lane: host, args: "" }
+          - { name: vm-f2fs, lane: vm-f2fs, args: "" }
+          - { name: vm-xfs, lane: vm-xfs, args: "" }
+          - { name: vm-other, lane: vm-other, args: "" }
+          - { name: zfs, lane: zfs, args: "" }
+          - { name: bsd, lane: bsd, args: "" }
+    steps:
+      - uses: actions/checkout@v5
+      - name: The program with the 1.1.0.0 changes
+        shell: bash
+        run: |
+          git clone -q https://github.com/Hanatarou/RawFSManager /tmp/rfs
+          git -C /tmp/rfs apply --binary "$PWD/capturas/v11.patch"
+          rm -rf /tmp/rfs/.git && cp -a /tmp/rfs/. .
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: suite
+          save-if: false
+      - uses: actions/cache/restore@v5
+        with:
+          path: /tmp/prepared.tar
+          key: ${{ needs.prepare.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs btrfs-progs xfsprogs f2fs-tools hfsprogs zfsutils-linux \
+            cryptsetup lvm2 mdadm qemu-system-x86 qemu-system-arm qemu-utils busybox-static cpio zstd xz-utils python3 python3-pexpect python3-pip attr \
+            afflib-tools ewf-tools genromfs reiserfsprogs reiser4progs libvhdi-utils makefs strace \
+            cmake g++ git libfuse3-dev fuse3 zlib1g-dev libbz2-dev libicu-dev pkg-config clang gcc-14 libelf-dev
+          bash tools/install_judges.sh pyaff4
+          sudo apt-get install -y linux-modules-extra-$(uname -r) || true
+          sudo tar -xf /tmp/prepared.tar -C /
+          sudo ldconfig
+          [ ! -e /dev/kvm ] || sudo chmod 666 /dev/kvm
+      - name: Lane
+        run: |
+          export RAWFS_APFSREAD=/usr/local/bin/apfsread RAWFS_APFSFUSE=/usr/local/bin/apfs-fuse
+          sudo -E env "PATH=/usr/local/sbin:$PATH" PAR=0 PROGRAM_ARGS="${{ matrix.args }}" tools/suite.sh ${{ matrix.lane }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: suite-${{ strategy.job-index }}
+          path: target/suite/*.log
