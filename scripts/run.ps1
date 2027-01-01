@@ -70,7 +70,7 @@ Say ("Thunderbird " + (Get-Item $tb).VersionInfo.ProductVersion)
 $prof = "C:\prof-$Name"
 Remove-Item -Recurse -Force $prof -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$prof\extensions", "$prof\Mail\Local Folders" | Out-Null
-Copy-Item $Xpi "$prof\extensions\minimizetotray-restore@hanatarou.github.io.xpi"
+if ($Xpi -and (Test-Path $Xpi)) { Copy-Item $Xpi "$prof\extensions\minimizetotray-restore@hanatarou.github.io.xpi" }
 
 @'
 user_pref("xpinstall.signatures.required", false);
