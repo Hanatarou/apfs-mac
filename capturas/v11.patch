@@ -59573,10 +59573,10 @@ index 4255649..4649ee1 100644
      // reveal: the folder opens and the entry is selected.
 diff --git a/tests/all/ufs_check.rs b/tests/all/ufs_check.rs
 new file mode 100644
-index 0000000..d789683
+index 0000000..0bf5a81
 --- /dev/null
 +++ b/tests/all/ufs_check.rs
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,215 @@
 +//! The check of UFS volumes left dirty, judged by the independent checker of
 +//! `ufs_util` and, when present, NetBSD's `fsck_ffs`.
 +
@@ -59697,7 +59697,16 @@ index 0000000..d789683
 +                        bad = Some(format!("{name} {when}: second check {again:?}"));
 +                    }
 +                }
-+                let _ = std::fs::remove_file(copy);
++                // tools/judge_ufs_repaired.sh gives these to FreeBSD's fsck_ffs
++                match std::env::var_os("RAWFS_UFS_KEEP") {
++                    Some(dir) if found.damage.is_empty() => {
++                        let to = std::path::Path::new(&dir).join(format!("{name}-{what}-{cut}.img"));
++                        std::fs::rename(&copy, to).expect("keep");
++                    }
++                    _ => {
++                        let _ = std::fs::remove_file(copy);
++                    }
++                }
 +                (done, (bad, found.damage.first().cloned()))
 +            });
 +            for (bad, damage) in results {
@@ -60404,6 +60413,49 @@ index e0c0193..f539dd2 100755
      for t in mkapfs apfsck; do
          make -C "$d/$t" -j"$JOBS"
          $SUDO make -C "$d/$t" install DESTDIR=/ BINDIR="$PREFIX/bin" MANDIR="$PREFIX/share/man/man8"
+diff --git a/tools/judge_ufs_repaired.sh b/tools/judge_ufs_repaired.sh
+new file mode 100644
+index 0000000..0ecce54
+--- /dev/null
++++ b/tools/judge_ufs_repaired.sh
+@@ -0,0 +1,37 @@
++#!/bin/bash
++# FreeBSD's fsck_ffs over UFS volumes the program's check repaired (the images
++# ufs_check_repairs_what_a_power_cut_leaves keeps with RAWFS_UFS_KEEP=DIR).
++#   judge_ufs_repaired.sh DIR
++set -euo pipefail
++HERE="$(cd "$(dirname "$0")" && pwd)"
++SRC="$(realpath "$1")"
++J=$(mktemp -d /var/tmp/ufsjudge.XXXXXX)
++n=0
++for f in "$SRC"/*.img; do
++  gzip -1 -c "$f" > "$J/$(basename "$f").gz"; n=$((n + 1))
++done
++echo "$n volumes"
++cat > "$J/run.sh" <<'RUN'
++mkdir -p /job/res
++ok=0; bad=0; n=0
++for z in /job/*.img.gz; do
++  name=$(basename "$z" .img.gz); n=$((n + 1))
++  zcat "$z" | dd of=/tmp/v.img bs=64k conv=sparse status=none
++  fsck_ffs -f -n /tmp/v.img > /tmp/out 2>&1; rc=$?
++  # "USE JOURNAL? no" is the normal question of a journaled volume under -n
++  if [ $rc -ne 0 ] || grep -v 'USE JOURNAL' /tmp/out | grep -Eq '\? no| BAD|DUP|MISSING|INCORRECT|UNEXPECTED|CANNOT'; then
++    bad=$((bad + 1))
++    [ $bad -le 20 ] && { echo "== $name rc=$rc"; cat /tmp/out; } >> /job/res/bad.txt
++  else
++    ok=$((ok + 1))
++  fi
++  [ $n = 1 ] && cp /tmp/out /job/res/first.txt
++  rm -f /tmp/v.img
++done
++echo "FSCK RESULT volumes=$n clean=$ok complaints=$bad" > /job/res/result.txt
++RUN
++bash "$HERE/fbsd_job.sh" "$J"
++cat "$J/res/first.txt"
++[ -f "$J/res/bad.txt" ] && head -150 "$J/res/bad.txt"
++cat "$J/res/result.txt"
++grep -q "volumes=$n clean=$n complaints=0" "$J/res/result.txt"
 diff --git a/tools/judge_xfs_crash.sh b/tools/judge_xfs_crash.sh
 new file mode 100644
 index 0000000..f57fabc

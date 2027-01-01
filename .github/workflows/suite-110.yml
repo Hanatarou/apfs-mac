@@ -201,3 +201,27 @@ jobs:
         run: |
           bin=$(RAWFS_SKIP_RESOURCES=1 cargo test --features testing --test all --no-run --message-format=json | python3 -c "import sys,json; print([m['executable'] for m in map(json.loads,sys.stdin) if m.get('executable') and m.get('target',{}).get('name')=='all'][0])")
           sudo env PATH=/usr/local/sbin:$PATH bash tools/judge_xfs_crash.sh "$bin" ${{ matrix.kind }}
+
+  ufs-fsck:
+    name: "UFS volumes repaired by the check, judged by FreeBSD fsck_ffs"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: The program with the 1.1.0.0 changes
+        shell: bash
+        run: |
+          git clone -q https://github.com/Hanatarou/RawFSManager /tmp/rfs
+          git -C /tmp/rfs apply --binary "$PWD/capturas/v11.patch"
+          rm -rf /tmp/rfs/.git && cp -a /tmp/rfs/. .
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 python3-pexpect xz-utils
+          sudo chmod 666 /dev/kvm || true
+      - name: Repaired volumes
+        shell: bash
+        run: |
+          mkdir -p /tmp/ufskeep
+          RAWFS_SKIP_RESOURCES=1 RAWFS_UFS_KEEP=/tmp/ufskeep cargo test --features testing --test all -- ufs_check_repairs --nocapture
+      - name: FreeBSD
+        run: bash tools/judge_ufs_repaired.sh /tmp/ufskeep
