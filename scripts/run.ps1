@@ -126,15 +126,15 @@ if (-not $icon -or -not $main) {
   Shot "no-window"
   exit 0
 }
-Say "tray icon window and main window found after $i s; title='$([W]::Title $main)'"
+Say "tray icon window and main window found after $i s; title='$([W]::Title($main))'"
 Start-Sleep 15   # let the add-on and the startup settle
-Say "state while in the tray: $([W]::State $main)"
+Say "state while in the tray: $([W]::State($main))"
 Shot "1-hidden"
 
 Say "--- restore from the tray (click on the tray icon) ---"
 Say ([W]::Click($main, $icon, 3000))
 Start-Sleep 2
-Say "final state: $([W]::State $main)"
+Say "final state: $([W]::State($main))"
 Shot "2-after"
 
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
