@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 345befa..9666dbc 100644
+index 345befa..7199a3c 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -4,6 +4,63 @@ All notable changes to Raw FS Manager are listed here. The format follows
+@@ -4,6 +4,65 @@ All notable changes to Raw FS Manager are listed here. The format follows
  [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
  [Semantic Versioning](https://semver.org/).
  
@@ -36,7 +36,9 @@ index 345befa..9666dbc 100644
 +  from each of five equal parts (fewer when the video has fewer), with its
 +  codec, size and length:
 +  MP4/MOV, MKV/WebM, AVI, MPEG program and transport streams (.mpg, .vob,
-+  .ts, .m2ts) with H.264 (8 and 10 bit, 4:2:0, progressive or interlaced), H.265, VP8, VP9, AV1,
++  .ts, .m2ts) with H.264 (8 and 10 bit, 4:2:0, 4:2:2 and 4:4:4, lossless included, progressive
++  or interlaced), H.265 (8, 10 and 12 bit, 4:2:0, 4:2:2 and 4:4:4), VP8, VP9
++  (all four profiles), AV1,
 +  ProRes, MPEG-4 Part 2 (DivX, Xvid), MPEG-1 and MPEG-2.
 +- The preview shows the text of documents: DOCX, XLSX, PPTX, ODT, ODS, ODP,
 +  RTF, DOC, XLS, PPT and PDF. Layout, pictures and fonts are not shown.
@@ -121,7 +123,7 @@ index f7b8a40..dc5e4be 100644
  # without the whole-program linking, which costs minutes and finds nothing.
  # `cargo test --profile ci`.
 diff --git a/README.md b/README.md
-index 17645aa..1dd8acb 100644
+index 17645aa..ea40330 100644
 --- a/README.md
 +++ b/README.md
 @@ -47,7 +47,7 @@ Reading and writing were tested and retested on every one of these file systems,
@@ -159,7 +161,7 @@ index 17645aa..1dd8acb 100644
 -- 📦 Portable: the log, the settings and the language files live next to the program. The settings file keeps the language, the theme, which panels are open and where the window was; write mode and reading a dirty volume always start off.
 +- 🔤 Text is read in its own encoding: the byte order mark, what an XML or HTML file declares, UTF-16 or UTF-8, otherwise the code page of Windows.
 +- 👀 Preview as text, hex, picture, a slide show of five frames of a video or the list inside a compressed file or Mac disk image (F3), also for a deleted file in the recovery window; log window (F4), light and dark themes.
-+- 🎞️ Videos (MP4/MOV, MKV/WebM, AVI, MPEG) show a slide show, one second each, of the key frames of five equal parts: H.264 (8 and 10 bit, 4:2:0, progressive or interlaced), H.265, VP8, VP9, AV1, ProRes, MPEG-4 Part 2, MPEG-1/2. Compressed files (ZIP, TAR, 7z, RAR, deb, rpm, pkg, SquashFS, AppImage, DMG) show their list. Documents (DOCX, XLSX, PPTX, ODF, RTF, DOC, XLS, PPT, PDF) show their text.
++- 🎞️ Videos (MP4/MOV, MKV/WebM, AVI, MPEG) show a slide show, one second each, of the key frames of five equal parts: H.264 (8 and 10 bit, 4:2:0, 4:2:2 and 4:4:4, lossless included, progressive or interlaced), H.265 (8, 10 and 12 bit, 4:2:0, 4:2:2 and 4:4:4), VP8, VP9 (all four profiles), AV1, ProRes, MPEG-4 Part 2, MPEG-1/2. Compressed files (ZIP, TAR, 7z, RAR, deb, rpm, pkg, SquashFS, AppImage, DMG) show their list. Documents (DOCX, XLSX, PPTX, ODF, RTF, DOC, XLS, PPT, PDF) show their text.
 +- 🖼️ Pictures (PNG, JPEG, GIF, BMP, ICO, ICNS, TIFF, WebP, HEIC, SVG, TGA, QOI, PNM, farbfeld, XPM, XBM), videos and compressed files are read in a second process confined to a Windows AppContainer: no network, no access to your files, limited memory and time.
 +- 📦 Portable: the log, the settings and the language files live next to the program. The settings file keeps the language, the theme, which panels are open and where the window was; write mode always starts off.
  - 🌍 26 languages (Arabic, Hebrew and Persian mirror the whole interface).
@@ -4430,10 +4432,10 @@ index 0000000..fb06da5
 +}
 diff --git a/crates/own/codecs/src/h264/deblock.rs b/crates/own/codecs/src/h264/deblock.rs
 new file mode 100644
-index 0000000..10c00e5
+index 0000000..1c9eda4
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/deblock.rs
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,180 @@
 +//! The loop filter (8.7) of an intra picture: strength 4 on macroblock edges
 +//! (3 across the lines of fields), 3 inside.
 +
@@ -4538,20 +4540,23 @@ index 0000000..10c00e5
 +        for plane in 0..3 {
 +            let luma = plane == 0;
 +            let (depth, field_picture, mbaff) = (f.depth, f.field, f.mbaff);
++            // In 4:4:4 the chroma planes are filtered as luma is, with their
++            // own quantizer.
++            let like_luma = luma || f.full;
 +            let p = &mut f.planes[plane];
 +            if p.px.is_empty() {
 +                continue;
 +            }
-+            let side = if luma { 16 } else { 8 };
++            let (side, high) = if like_luma { (16, 16) } else { (8, f.tall) };
 +            let low = 6 * (depth as i32 - 8);
 +            let qp = |m: &Mb| if luma { m.qp as i32 } else { chroma_qp(m.qp as i32, params.chroma_offset[plane - 1], low) };
 +            let mean = |a: i32, b: i32| (a + b + 1) >> 1;
-+            let inner = |e: usize| !(luma && mb.kind == I8 && e != 8);
++            let inner = |e: usize| !(like_luma && mb.kind == I8 && e != 8);
 +            // The macroblock's first row and the step between its rows.
-+            let top = y * tall * side;
++            let top = y * tall * high;
 +            let (first, step) = match (mbaff, mb.field) {
 +                (false, _) => (top, 1),
-+                (true, false) => (top + bottom * side, 1),
++                (true, false) => (top + bottom * high, 1),
 +                (true, true) => (top + bottom, 2),
 +            };
 +            let (at, row) = (first * p.w + x * side, step * p.w);
@@ -4559,31 +4564,31 @@ index 0000000..10c00e5
 +            for e in (0..side).step_by(4) {
 +                if e > 0 {
 +                    if inner(e) {
-+                        edge(px, (at + e, 1), (at + e - 1, 1), row, side, false, qp(&mb), params, luma, depth);
++                        edge(px, (at + e, 1), (at + e - 1, 1), row, high, false, qp(&mb), params, like_luma, depth);
 +                    }
 +                } else if let Some(o) = left {
 +                    if !mbaff {
-+                        edge(px, (at, 1), (at - 1, 1), row, side, true, mean(qp(&mb), qp(&o[0])), params, luma, depth);
++                        edge(px, (at, 1), (at - 1, 1), row, high, true, mean(qp(&mb), qp(&o[0])), params, like_luma, depth);
 +                        continue;
 +                    }
 +                    // Each line has on its left whichever macroblock holds it.
-+                    for r in 0..side {
++                    for r in 0..high {
 +                        let line = first + r * step - top;
-+                        let k = if o[0].field { line % 2 } else { usize::from(line >= side) };
-+                        edge(px, (at + r * row, 1), (at + r * row - 1, 1), row, 1, true, mean(qp(&mb), qp(&o[k])), params, luma, depth);
++                        let k = if o[0].field { line % 2 } else { usize::from(line >= high) };
++                        edge(px, (at + r * row, 1), (at + r * row - 1, 1), row, 1, true, mean(qp(&mb), qp(&o[k])), params, like_luma, depth);
 +                    }
 +                }
 +            }
-+            for e in (0..side).step_by(4) {
++            for e in (0..high).step_by(4) {
 +                let q = (at + e * row, row);
 +                if e > 0 {
 +                    if inner(e) {
-+                        edge(px, q, (q.0 - row, row), 1, side, false, qp(&mb), params, luma, depth);
++                        edge(px, q, (q.0 - row, row), 1, side, false, qp(&mb), params, like_luma, depth);
 +                    }
 +                    continue;
 +                }
 +                let top_edge = |px: &mut [u16], from: usize, ps: usize, o: &Mb, strong: bool| {
-+                    edge(px, q, (from, ps), 1, side, strong, mean(qp(&mb), qp(o)), params, luma, depth);
++                    edge(px, q, (from, ps), 1, side, strong, mean(qp(&mb), qp(o)), params, like_luma, depth);
 +                };
 +                if mbaff && !mb.field && bottom == 1 {
 +                    if let Some(o) = seen((2 * y) * w + x) {
@@ -4602,7 +4607,7 @@ index 0000000..10c00e5
 +                    // A frame macroblock under fields: once against each field.
 +                    // The lines of each field are filtered among themselves.
 +                    for (k, o) in o.iter().enumerate() {
-+                        edge(px, (at + k * p.w, 2 * p.w), (at + k * p.w - 2 * p.w, 2 * p.w), 1, side, false, mean(qp(&mb), qp(o)), params, luma, depth);
++                        edge(px, (at + k * p.w, 2 * p.w), (at + k * p.w - 2 * p.w, 2 * p.w), 1, side, false, mean(qp(&mb), qp(o)), params, like_luma, depth);
 +                    }
 +                } else {
 +                    top_edge(px, at - p.w, p.w, &o[1], true);
@@ -4613,10 +4618,10 @@ index 0000000..10c00e5
 +}
 diff --git a/crates/own/codecs/src/h264/intra.rs b/crates/own/codecs/src/h264/intra.rs
 new file mode 100644
-index 0000000..c3f85c2
+index 0000000..dda5225
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/intra.rs
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,179 @@
 +//! Intra prediction (8.3).
 +
 +use crate::base::Lim;
@@ -4738,8 +4743,8 @@ index 0000000..c3f85c2
 +    }
 +}
 +
-+/// A 16x16 luma or 8x8 chroma block.
-+pub(crate) fn whole(p: &mut Plane, x0: usize, y0: usize, n: usize, mode: usize, near: Near) {
++/// A 16x16 luma block, or a chroma block 8 wide and 8 or 16 (`tall`) high.
++pub(crate) fn whole(p: &mut Plane, x0: usize, y0: usize, n: usize, tall: usize, mode: usize, near: Near) {
 +    let w = p.w;
 +    let (mut top, mut left) = ([near.mid; 17], [near.mid; 17]);
 +    let corner = if near.corner { p.px[(y0 - 1) * w + x0 - 1] as i32 } else { near.mid };
@@ -4747,6 +4752,8 @@ index 0000000..c3f85c2
 +        if near.top {
 +            top[i + 1] = p.px[(y0 - 1) * w + x0 + i] as i32;
 +        }
++    }
++    for i in 0..tall {
 +        if near.left {
 +            left[i + 1] = p.px[(y0 + i) * w + x0 - 1] as i32;
 +        }
@@ -4755,16 +4762,13 @@ index 0000000..c3f85c2
 +    // Both kinds number their modes differently.
 +    let mode = if n == 16 { [2, 1, 0, 3][mode & 3] } else { mode };
 +    let (vertical, horizontal, plane) = (mode == 2, mode == 1, mode == 3);
-+    let half = n / 2;
++    let (half, down) = (n / 2, tall / 2);
 +    let (mut b, mut c, mut a) = (0, 0, 0);
 +    if plane {
-+        let k = if n == 16 { 5 } else { 34 };
-+        let (mut h, mut v) = (0, 0);
-+        for i in 0..half {
-+            h += (i as i32 + 1) * (top[half + i + 1] - top[half - i - 1]);
-+            v += (i as i32 + 1) * (left[half + i + 1] - left[half - i - 1]);
-+        }
-+        (b, c, a) = ((k * h + 32) >> 6, (k * v + 32) >> 6, 16 * (left[n] + top[n]));
++        // the slope is gentler along a side of 16
++        let k = |side: usize| if side == 16 { 5 } else { 34 };
++        let slope = |line: &[i32; 17], half: usize| (0..half).map(|i| (i as i32 + 1) * (line[half + i + 1] - line[half - i - 1])).sum::<i32>();
++        (b, c, a) = ((k(n) * slope(&top, half) + 32) >> 6, (k(tall) * slope(&left, down) + 32) >> 6, 16 * (left[tall] + top[n]));
 +    }
 +    // The mean is per 4x4 quarter for chroma, over everything for luma.
 +    let side = if n == 16 { 16 } else { 4 };
@@ -4781,16 +4785,15 @@ index 0000000..c3f85c2
 +            _ => near.mid,
 +        }
 +    };
-+    let dc: [i32; 4] = std::array::from_fn(|q| if n == 16 { mean(0, 0) } else { mean(q % 2 * 4, q / 2 * 4) });
-+    for y in 0..n {
++    let dc: [i32; 8] = std::array::from_fn(|q| if n == 16 { mean(0, 0) } else { mean(q % 2 * 4, (q / 2 * 4).min(tall - 4)) });
++    for y in 0..tall {
 +        for x in 0..n {
 +            let v = if vertical {
 +                top[x + 1]
 +            } else if horizontal {
 +                left[y + 1]
 +            } else if plane {
-+                let mid = half as i32 - 1;
-+                ((a + b * (x as i32 - mid) + c * (y as i32 - mid) + 16) >> 5).lim(0, 2 * near.mid - 1)
++                ((a + b * (x as i32 - (half as i32 - 1)) + c * (y as i32 - (down as i32 - 1)) + 16) >> 5).lim(0, 2 * near.mid - 1)
 +            } else {
 +                dc[if n == 16 { 0 } else { y / 4 * 2 + x / 4 }]
 +            };
@@ -4800,10 +4803,10 @@ index 0000000..c3f85c2
 +}
 diff --git a/crates/own/codecs/src/h264/mbaff.rs b/crates/own/codecs/src/h264/mbaff.rs
 new file mode 100644
-index 0000000..f9dbc50
+index 0000000..178fdf8
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/mbaff.rs
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,158 @@
 +//! Frame pictures whose macroblock pairs are each coded as two frame or two
 +//! field macroblocks (MBAFF, 6.4.10 and table 6-4): who is beside whom, and
 +//! where the samples of a macroblock lie.
@@ -4866,20 +4869,24 @@ index 0000000..f9dbc50
 +            let (first, _) = beside(0, 16, field, bottom, lf);
 +            let mut m = p[first];
 +            m.cbp &= !0x0f;
++            m.eight = 0;
 +            for row in 0..4 {
 +                let (k, at) = beside(row * 4, 16, field, bottom, lf);
 +                let (from, to) = (at / 4 * 4 + 3, row * 4 + 3);
 +                m.modes[to] = p[k].modes[from];
-+                m.nz[to] = p[k].nz[from];
++                for plane in 0..1 + 2 * self.full as usize {
++                    m.nz[16 * plane + to] = p[k].nz[16 * plane + from];
++                }
 +                if row % 2 == 0 {
++                    m.eight |= (p[k].eight >> (at / 8) & 1) << (row / 2);
 +                    let bit = at / 8 * 2 + 1;
 +                    m.cbp |= (p[k].cbp >> bit & 1) << (row + 1);
 +                }
 +            }
-+            for row in 0..2 {
-+                let (k, at) = beside(row * 4, 8, field, bottom, lf);
++            for row in 0..if self.full { 0 } else { self.tall / 4 } {
++                let (k, at) = beside(row * 4, self.tall, field, bottom, lf);
 +                for i in 0..2 {
-+                    m.nz[16 + 4 * i + 2 * row + 1] = p[k].nz[16 + 4 * i + at / 4 * 2 + 1];
++                    m.nz[16 + 8 * i + 2 * row + 1] = p[k].nz[16 + 8 * i + at / 4 * 2 + 1];
 +                }
 +            }
 +            m
@@ -4893,17 +4900,18 @@ index 0000000..f9dbc50
 +    }
 +
 +    /// Fills `to` with the macroblock's neighbouring samples, so that the
-+    /// macroblock sits at column 1, row 1. `side` is 16 for luma, 8 for chroma.
++    /// macroblock sits at column 1, row 1. `size` is its width and height.
 +    #[allow(clippy::too_many_arguments)]
-+    pub(crate) fn gather(&self, plane: usize, to: &mut Plane, side: usize, x: usize, y: usize, bottom: usize, field: bool) {
++    pub(crate) fn gather(&self, plane: usize, to: &mut Plane, size: (usize, usize), x: usize, y: usize, bottom: usize, field: bool) {
 +        let from = &self.planes[plane];
-+        let (x0, y0) = (x * side, y * 2 * side);
-+        let (first, step) = if field { (y0 + bottom, 2) } else { (y0 + bottom * side, 1) };
++        let (side, tall) = size;
++        let (x0, y0) = (x * side, y * 2 * tall);
++        let (first, step) = if field { (y0 + bottom, 2) } else { (y0 + bottom * tall, 1) };
 +        let get = |x: usize, y: usize| from.px.get(y * from.w + x).copied().unwrap_or(0);
 +        // The row above, for a pair or for one macroblock.
 +        let up = || -> Option<usize> {
 +            if !field && bottom == 1 {
-+                return Some(y0 + side - 1);
++                return Some(y0 + tall - 1);
 +            }
 +            // A top field looks at the line of its own field.
 +            let back = if field && bottom == 0 { 2 } else { 1 };
@@ -4921,7 +4929,7 @@ index 0000000..f9dbc50
 +            to.px[0] = get(x0 - 1, row);
 +        }
 +        if x0 > 0 {
-+            for r in 0..side {
++            for r in 0..tall {
 +                to.px[(r + 1) * to.w] = get(x0 - 1, first + r * step);
 +            }
 +        }
@@ -4929,11 +4937,12 @@ index 0000000..f9dbc50
 +
 +    /// Puts the macroblock decoded in `from` back into the picture.
 +    #[allow(clippy::too_many_arguments)]
-+    pub(crate) fn scatter(&mut self, plane: usize, from: &Plane, side: usize, x: usize, y: usize, bottom: usize, field: bool) {
++    pub(crate) fn scatter(&mut self, plane: usize, from: &Plane, size: (usize, usize), x: usize, y: usize, bottom: usize, field: bool) {
 +        let to = &mut self.planes[plane];
-+        let y0 = y * 2 * side;
-+        let (first, step) = if field { (y0 + bottom, 2) } else { (y0 + bottom * side, 1) };
-+        for r in 0..side {
++        let (side, tall) = size;
++        let y0 = y * 2 * tall;
++        let (first, step) = if field { (y0 + bottom, 2) } else { (y0 + bottom * tall, 1) };
++        for r in 0..tall {
 +            let at = (first + r * step) * to.w + x * side;
 +            to.px[at..at + side].copy_from_slice(&from.px[(r + 1) * from.w + 1..][..side]);
 +        }
@@ -4958,12 +4967,12 @@ index 0000000..f9dbc50
 +}
 diff --git a/crates/own/codecs/src/h264/mod.rs b/crates/own/codecs/src/h264/mod.rs
 new file mode 100644
-index 0000000..6f74e2b
+index 0000000..42301ea
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/mod.rs
-@@ -0,0 +1,447 @@
+@@ -0,0 +1,461 @@
 +//! H.264 (AVC), intra pictures only: one key frame of a video. 8 to 10 bits,
-+//! 4:2:0 or grey, progressive or interlaced.
++//! 4:2:0, 4:2:2, 4:4:4 or grey, progressive or interlaced.
 +
 +mod deblock;
 +mod intra;
@@ -4988,6 +4997,8 @@ index 0000000..6f74e2b
 +    id: usize,
 +    chroma: usize,
 +    depth: usize,
++    /// Macroblocks at quantizer zero are stored without transform.
++    lossless: bool,
 +    mbs_w: usize,
 +    mbs_h: usize,
 +    log2_frame_num: usize,
@@ -5000,7 +5011,7 @@ index 0000000..6f74e2b
 +    crop: [usize; 4],
 +    matrix: u8,
 +    full_range: bool,
-+    /// Scaling weights in raster order: 4x4 Y, Cb, Cr and 8x8 Y.
++    /// Scaling weights in raster order: 4x4 and 8x8, each Y, Cb, Cr.
 +    scale: Scale,
 +    has_scale: bool,
 +}
@@ -5008,7 +5019,7 @@ index 0000000..6f74e2b
 +#[derive(Clone)]
 +pub(crate) struct Scale {
 +    s4: [[u8; 16]; 3],
-+    s8: [u8; 64],
++    s8: [[u8; 64]; 3],
 +}
 +
 +struct Pps {
@@ -5039,10 +5050,10 @@ index 0000000..6f74e2b
 +}
 +
 +/// The scaling lists of a parameter set; `fall` is what a missing list takes.
-+fn scaling(b: &mut Bits, eight: bool, fall: &Scale) -> Option<Scale> {
++fn scaling(b: &mut Bits, eight: usize, fall: &Scale) -> Option<Scale> {
 +    let flat = |v: &mut [u8], at: usize, n: usize| v.copy_from_slice(&TABLES[at..at + n]);
 +    let mut s = fall.clone();
-+    let count = 6 + if eight { 2 } else { 0 };
++    let count = 6 + eight;
 +    for i in 0..count {
 +        let n = if i < 6 { 16 } else { 64 };
 +        let mut list = [0u8; 64];
@@ -5062,7 +5073,7 @@ index 0000000..6f74e2b
 +                list[zz[j]] = last as u8;
 +            }
 +        }
-+        // Only the intra lists matter here: 0..3 and 6.
++        // Only the intra lists matter here: 0..3 and 6, 8, 10.
 +        match i {
 +            0..=2 => {
 +                if present {
@@ -5071,7 +5082,8 @@ index 0000000..6f74e2b
 +                    s.s4[i] = s.s4[i - 1];
 +                }
 +            }
-+            6 if present => s.s8 = list,
++            6 if present => s.s8[0] = list,
++            8 | 10 => s.s8[(i - 6) / 2] = if present { list } else { s.s8[(i - 8) / 2] },
 +            _ => {}
 +        }
 +    }
@@ -5080,11 +5092,13 @@ index 0000000..6f74e2b
 +
 +/// The lists a sequence that sends some of them starts from.
 +fn defaults() -> Scale {
-+    let mut s = Scale { s4: [[0; 16]; 3], s8: [0; 64] };
++    let mut s = Scale { s4: [[0; 16]; 3], s8: [[0; 64]; 3] };
 +    for l in &mut s.s4 {
 +        l.copy_from_slice(&TABLES[T_SCALE4..T_SCALE4 + 16]);
 +    }
-+    s.s8.copy_from_slice(&TABLES[T_SCALE8..T_SCALE8 + 64]);
++    for l in &mut s.s8 {
++        l.copy_from_slice(&TABLES[T_SCALE8..T_SCALE8 + 64]);
++    }
 +    s
 +}
 +
@@ -5104,6 +5118,7 @@ index 0000000..6f74e2b
 +        id,
 +        chroma: 1,
 +        depth: 8,
++        lossless: false,
 +        mbs_w: 0,
 +        mbs_h: 0,
 +        log2_frame_num: 0,
@@ -5115,22 +5130,23 @@ index 0000000..6f74e2b
 +        crop: [0; 4],
 +        matrix: 2,
 +        full_range: false,
-+        scale: Scale { s4: [[16; 16]; 3], s8: [16; 64] },
++        scale: Scale { s4: [[16; 16]; 3], s8: [[16; 64]; 3] },
 +        has_scale: false,
 +    };
 +    if matches!(profile, 100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135) {
 +        s.chroma = b.ue();
-+        if s.chroma > 1 {
-+            return None; // 4:2:2 and 4:4:4
++        if s.chroma > 3 || s.chroma == 3 && b.flag() {
++            return None; // colour planes coded apart
 +        }
 +        s.depth = 8 + b.ue().min(8);
 +        let other = 8 + b.ue().min(8);
-+        if s.depth > 10 || (s.chroma != 0 && other != s.depth) || b.flag() {
-+            return None; // more than 10 bits, or lossless
++        if s.depth > 10 || (s.chroma != 0 && other != s.depth) {
++            return None; // more than 10 bits
 +        }
++        s.lossless = b.flag();
 +        s.has_scale = b.flag();
 +        if s.has_scale {
-+            s.scale = scaling(&mut b, true, &defaults())?;
++            s.scale = scaling(&mut b, if s.chroma == 3 { 6 } else { 2 }, &defaults())?;
 +        }
 +    }
 +    s.log2_frame_num = b.ue() + 4;
@@ -5223,7 +5239,7 @@ index 0000000..6f74e2b
 +        if b.flag() {
 +            // What a list not sent takes: the sequence's, if it sent lists.
 +            let fall = if seq.has_scale { seq.scale.clone() } else { defaults() };
-+            p.scale = scaling(&mut b, p.transform8, &fall)?;
++            p.scale = scaling(&mut b, p.transform8 as usize * if seq.chroma == 3 { 6 } else { 2 }, &fall)?;
 +        }
 +        p.chroma_offset[1] = b.se();
 +    }
@@ -5235,6 +5251,10 @@ index 0000000..6f74e2b
 +    pub planes: [Plane; 3],
 +    pub mbs_w: usize,
 +    pub depth: usize,
++    /// Rows of a macroblock's chroma: 8, or 16 in 4:2:2 and 4:4:4.
++    pub tall: usize,
++    /// 4:4:4: Cb and Cr are coded like luma.
++    pub full: bool,
 +    pub mbaff: bool,
 +    /// A single field was coded, the bottom one or the top one.
 +    pub field: bool,
@@ -5357,12 +5377,15 @@ index 0000000..6f74e2b
 +                if frame.is_none() {
 +                    let mbs_h = if field { s.mbs_h / 2 } else { s.mbs_h };
 +                    let (w, h) = (s.mbs_w * 16, mbs_h * 16);
-+                    let chroma = if s.chroma == 0 { 0 } else { (w / 2) * (h / 2) };
++                    let tall = if s.chroma >= 2 { 16 } else { 8 };
++                    let full = s.chroma == 3;
++                    let cw = if full { w } else { w / 2 };
++                    let chroma = if s.chroma == 0 { 0 } else { cw * mbs_h * tall };
 +                    let plane = |w: usize, n: usize| Plane { w, px: vec![1 << (s.depth - 1); n], h: if w == 0 { 0 } else { n / w.max(1) } };
-+                    let planes = [plane(w, w * h), plane(w / 2, chroma), plane(w / 2, chroma)];
++                    let planes = [plane(w, w * h), plane(cw, chroma), plane(cw, chroma)];
 +                    let mbs = vec![slice::Mb::default(); s.mbs_w * mbs_h];
 +                    let mbaff = s.mbaff && !field;
-+                    frame = Some((Frame { planes, mbs_w: s.mbs_w, depth: s.depth, mbaff, field, bottom, mbs }, s.clone()));
++                    frame = Some((Frame { planes, mbs_w: s.mbs_w, depth: s.depth, tall, full, mbaff, field, bottom, mbs }, s.clone()));
 +                }
 +                let (f, seq) = frame.as_mut()?;
 +                // The other field of the pair is another picture.
@@ -5370,7 +5393,7 @@ index 0000000..6f74e2b
 +                    break;
 +                }
 +                let first = first.saturating_mul(1 + f.mbaff as usize);
-+                if first >= f.mbs.len() || slices >= 1024 || seq.depth != s.depth || seq.mbs_w != s.mbs_w || seq.mbs_h != s.mbs_h {
++                if first >= f.mbs.len() || slices >= 1024 || seq.depth != s.depth || seq.chroma != s.chroma || seq.mbs_w != s.mbs_w || seq.mbs_h != s.mbs_h {
 +                    break;
 +                }
 +                slices += 1;
@@ -5411,10 +5434,10 @@ index 0000000..6f74e2b
 +}
 diff --git a/crates/own/codecs/src/h264/slice.rs b/crates/own/codecs/src/h264/slice.rs
 new file mode 100644
-index 0000000..a41b1dd
+index 0000000..ea936e1
 --- /dev/null
 +++ b/crates/own/codecs/src/h264/slice.rs
-@@ -0,0 +1,884 @@
+@@ -0,0 +1,1071 @@
 +//! The macroblocks of an intra slice: syntax (CAVLC or CABAC), dequantization,
 +//! transforms and reconstruction (H.264 7.3 to 9.3).
 +
@@ -5423,7 +5446,7 @@ index 0000000..a41b1dd
 +use crate::hevc::cabac::{Cabac, state};
 +use crate::hevc::params::Bits;
 +
-+#[derive(Clone, Copy, Default)]
++#[derive(Clone, Copy)]
 +pub(crate) struct Mb {
 +    /// Slice the macroblock was decoded in; 0 before it is reached.
 +    pub slice: u16,
@@ -5438,8 +5461,17 @@ index 0000000..a41b1dd
 +    pub(crate) dc: u8,
 +    /// Prediction mode of each 4x4 block, in raster order.
 +    pub(crate) modes: [u8; 16],
-+    /// Coefficients of each 4x4 block: 16 luma, 4 Cb, 4 Cr.
-+    pub(crate) nz: [u8; 24],
++    /// Coefficients of each 4x4 block: 16 luma, then 8 Cb and 8 Cr (4 used
++    /// in 4:2:0), or 16 of each in 4:4:4.
++    pub(crate) nz: [u8; 48],
++    /// Halves (upper, lower) that have the 8x8 transform or plain samples.
++    pub(crate) eight: u8,
++}
++
++impl Default for Mb {
++    fn default() -> Mb {
++        Mb { slice: 0, kind: 0, cbp: 0, chroma_mode: 0, qp: 0, field: false, delta: false, dc: 0, modes: [0; 16], nz: [0; 48], eight: 0 }
++    }
 +}
 +
 +pub(crate) const I4: u8 = 0;
@@ -5460,6 +5492,13 @@ index 0000000..a41b1dd
 +const T_LAST8: usize = 2657;
 +const T_CTX8F: usize = 2720;
 +const T_SCAN8F: usize = 2768;
++// The 4:2:2 chroma DC codes, at the end of the file.
++const T_DC2: usize = TABLES.len() - 184 - 1128;
++// The contexts from 460 on, used by 4:4:4, follow them.
++const T_CTX444: usize = TABLES.len() - 1128;
++const T_DC2_ZEROS: usize = T_DC2 + 72;
++/// Raster place of each 4:2:2 chroma DC coefficient, two columns of four.
++const SCAN_DC2: [usize; 8] = [0, 2, 1, 4, 6, 3, 5, 7];
 +const T_SIG8F: usize = 2832;
 +/// The scan of a 4x4 field block, in raster places.
 +const FIELD4: [u8; 16] = [0, 4, 1, 8, 12, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15];
@@ -5491,16 +5530,32 @@ index 0000000..a41b1dd
 +const CAT_CAC: usize = 4;
 +const CAT_8X8: usize = 5;
 +
++/// A luma category as plane `p` of 4:4:4 numbers it: 0..6, 6..10, 10..14.
++fn cat_of(cat: usize, p: usize) -> usize {
++    match (p, cat) {
++        (0, _) => cat,
++        (_, CAT_8X8) => 5 + 4 * p,
++        _ => 2 + 4 * p + cat,
++    }
++}
++
 +struct Slice<'a, 'f> {
 +    f: &'f mut Frame,
 +    src: Source<'a>,
 +    pps: &'f Pps,
 +    grey: bool,
++    /// 4:4:4.
++    full: bool,
++    /// Rows of a macroblock's chroma.
++    tall: usize,
 +    id: u16,
 +    qp: i32,
 +    /// Six steps of the quantizer for each bit beyond eight.
 +    low: i32,
 +    depth: usize,
++    lossless: bool,
++    /// Whether this macroblock is stored without transform.
++    bypass: bool,
 +    /// Whether the macroblock before changed the quantizer.
 +    delta: bool,
 +    x: usize,
@@ -5539,7 +5594,11 @@ index 0000000..a41b1dd
 +        data = b.data();
 +        // The contexts of 8x8 field blocks were added after the other tables.
 +        let ctx = std::array::from_fn(|i| {
-+            let at = if i < 436 { 2 * i } else { T_CTX8F + 2 * (i - 436) };
++            let at = match i {
++                ..436 => 2 * i,
++                436..460 => T_CTX8F + 2 * (i - 436),
++                _ => T_CTX444 + 2 * (i - 460),
++            };
 +            state(TABLES[at] as i8 as i32, TABLES[at + 1] as i8 as i32, qp.lim(0, 51))
 +        });
 +        Source::Cabac(Cabac::at(&data, pos, ctx))
@@ -5547,11 +5606,11 @@ index 0000000..a41b1dd
 +        Source::Vlc(b)
 +    };
 +    let total = f.mbs.len();
-+    let depth = f.depth;
++    let (depth, tall) = (f.depth, f.tall);
 +    let (mbaff, field_picture) = (f.mbaff, f.field);
 +    let mut scan8f = [0u8; 64];
 +    scan8f.copy_from_slice(&TABLES[T_SCAN8F..T_SCAN8F + 64]);
-+    let mut s = Slice { f, src, pps, grey: sps.chroma == 0, id, qp, low: 6 * (depth as i32 - 8), depth, delta: false, x: 0, y: 0, at: 0, mb: Mb::default(), left: None, top: None, near: (false, false, false, false), org: [(0, 0); 2], mbaff, field_picture, scans4: [zz4, FIELD4], scans8: [zz8, scan8f], zz4, zz8 };
++    let mut s = Slice { f, src, pps, grey: sps.chroma == 0, full: sps.chroma == 3, tall, id, qp, low: 6 * (depth as i32 - 8), depth, lossless: sps.lossless, bypass: false, delta: false, x: 0, y: 0, at: 0, mb: Mb::default(), left: None, top: None, near: (false, false, false, false), org: [(0, 0); 2], mbaff, field_picture, scans4: [zz4, FIELD4], scans8: [zz8, scan8f], zz4, zz8 };
 +    for at in first..total {
 +        s.macroblock(at)?;
 +        let end = match &mut s.src {
@@ -5578,7 +5637,7 @@ index 0000000..a41b1dd
 +        self.mb = Mb { slice: self.id, qp: self.qp as i8, ..Mb::default() };
 +        if !self.mbaff {
 +            (self.x, self.y, self.at) = (at % w, at / w, at);
-+            self.org = [(self.x * 16, self.y * 16), (self.x * 8, self.y * 8)];
++            self.org = [(self.x * 16, self.y * 16), (self.x * self.wide(), self.y * self.tall)];
 +            self.set_field(self.field_picture);
 +            let a = self.f.plain(at, self.id);
 +            (self.left, self.top, self.near) = (a.left, a.top, a.near);
@@ -5601,18 +5660,25 @@ index 0000000..a41b1dd
 +        self.org = [(1, 1), (1, 1)];
 +        // Decoded aside, among its neighbours, then put in its rows.
 +        let blank = |w: usize, h: usize| Plane { w, h, px: vec![0; w * h] };
-+        let mut own = [blank(32, 17), blank(16, 9), blank(16, 9)];
++        let (wide, tall) = (self.wide(), self.tall);
++        let mut own = [blank(32, 17), blank(2 * wide, tall + 1), blank(2 * wide, tall + 1)];
++        let size = |p: usize| if p == 0 { (16, 16) } else { (wide, tall) };
 +        let planes = if self.grey { 1 } else { 3 };
 +        for (p, to) in own.iter_mut().enumerate().take(planes) {
-+            self.f.gather(p, to, if p == 0 { 16 } else { 8 }, x, y, bottom, field);
++            self.f.gather(p, to, size(p), x, y, bottom, field);
 +        }
 +        std::mem::swap(&mut self.f.planes, &mut own);
 +        let done = self.body();
 +        std::mem::swap(&mut self.f.planes, &mut own);
 +        for (p, from) in own.iter().enumerate().take(planes) {
-+            self.f.scatter(p, from, if p == 0 { 16 } else { 8 }, x, y, bottom, field);
++            self.f.scatter(p, from, size(p), x, y, bottom, field);
 +        }
 +        done
++    }
++
++    /// Columns of a macroblock's chroma.
++    fn wide(&self) -> usize {
++        if self.full { 16 } else { 8 }
 +    }
 +
 +    fn body(&mut self) -> Option<()> {
@@ -5638,8 +5704,11 @@ index 0000000..a41b1dd
 +            mode16 = k % 4;
 +            self.mb.cbp = (((k / 4) % 3) << 4) as u8 | if k >= 12 { 15 } else { 0 };
 +        }
-+        if !self.grey {
++        if !self.grey && !self.full {
 +            self.mb.chroma_mode = self.chroma_mode();
++        }
++        if self.mb.kind == I8 {
++            self.mb.eight = 3;
 +        }
 +        if kind == 0 {
 +            self.mb.cbp = self.cbp()?;
@@ -5653,8 +5722,12 @@ index 0000000..a41b1dd
 +        }
 +        self.mb.qp = self.qp as i8;
 +        self.mb.delta = self.delta;
-+        self.luma(mode16)?;
-+        if !self.grey {
++        self.bypass = self.lossless && self.qp + self.low == 0;
++        self.luma(0, mode16)?;
++        if self.full {
++            self.luma(1, mode16)?;
++            self.luma(2, mode16)?;
++        } else if !self.grey {
 +            self.chroma()?;
 +        }
 +        self.f.mbs[at] = self.mb;
@@ -5693,11 +5766,13 @@ index 0000000..a41b1dd
 +        self.mb.qp = 0;
 +        self.mb.cbp = 0x2f;
 +        self.mb.dc = 7;
-+        self.mb.nz = [16; 24];
++        self.mb.nz = [16; 48];
++        self.mb.eight = 3;
 +        self.mb.modes = [2; 16];
 +        let (org, planes) = (self.org, if self.grey { 1 } else { 3 });
-+        let mut samples = [0u16; 384];
-+        let n = if self.grey { 256 } else { 384 };
++        let mut samples = [0u16; 768];
++        let (wide, tall) = (self.wide(), self.tall);
++        let n = if self.grey { 256 } else { 256 + 2 * wide * tall };
 +        match &mut self.src {
 +            Source::Vlc(b) => {
 +                b.pos = b.pos.div_ceil(8) * 8;
@@ -5715,9 +5790,9 @@ index 0000000..a41b1dd
 +        }
 +        let mut from = 0;
 +        for (i, p) in self.f.planes.iter_mut().take(planes).enumerate() {
-+            let side = if i == 0 { 16 } else { 8 };
++            let (side, high) = if i == 0 { (16, 16) } else { (wide, tall) };
 +            let (x, y) = org[(i > 0) as usize];
-+            for row in 0..side {
++            for row in 0..high {
 +                let to = (y + row) * p.w + x;
 +                p.px[to..to + side].copy_from_slice(&samples[from..from + side]);
 +                from += side;
@@ -5786,7 +5861,8 @@ index 0000000..a41b1dd
 +    }
 +
 +    fn cbp(&mut self) -> Option<u8> {
-+        let grey = self.grey;
++        // 4:4:4 has one pattern for all three planes, like grey.
++        let grey = self.grey || self.full;
 +        let (left, top) = (self.left, self.top);
 +        match &mut self.src {
 +            Source::Vlc(b) => {
@@ -5834,31 +5910,44 @@ index 0000000..a41b1dd
 +    }
 +
 +    /// Coefficients of one block, in scan order. `which` is the 4x4 block for
-+    /// the neighbour tests: 0..16 luma, 16..24 chroma, 24..27 the DC blocks.
++    /// the neighbour tests: 0..16 luma, 16..48 chroma, 48..51 the DC blocks.
++    /// `cat` numbers the plane too (see `cat_of`).
 +    fn residual(&mut self, cat: usize, which: usize, out: &mut [i32]) -> Option<u8> {
 +        // The neighbouring block to the left and the one above.
 +        let (a, b) = self.beside(which);
 +        match &mut self.src {
 +            Source::Vlc(v) => {
 +                let count = |n: Option<(Mb, usize)>| n.map(|(m, i)| m.nz[i]);
-+                let near = |n: Option<(Mb, usize)>| if which >= 24 { None } else { count(n) };
++                let near = |n: Option<(Mb, usize)>| if which >= 48 { None } else { count(n) };
 +                let nc = match (cat, near(a), near(b)) {
++                    (CAT_CDC, ..) if out.len() > 4 => -2,
 +                    (CAT_CDC, ..) => -1,
 +                    // the DC block counts like the first 4x4 block
-+                    (CAT_DC, ..) => average(self.left.map(|m| m.nz[3]), self.top.map(|m| m.nz[12])),
++                    (CAT_DC | 6 | 10, ..) => {
++                        let p = which - 48;
++                        average(self.left.map(|m| m.nz[16 * p + 3]), self.top.map(|m| m.nz[16 * p + 12]))
++                    }
 +                    (_, a, b) => average(a, b),
 +                };
 +                cavlc(v, nc, out)
 +            }
 +            Source::Cabac(c) => {
-+                if cat != CAT_8X8 {
++                // 8x8 blocks have their own coded flag in 4:4:4 only.
++                let eight = matches!(cat, 5 | 9 | 13);
++                if !eight || self.full {
 +                    let coded = |n: Option<(Mb, usize)>| match n {
 +                        None => 1,
-+                        Some((m, i)) if i >= 24 => (m.dc >> (i - 24) & 1) as usize,
++                        Some((m, i)) if i >= 48 => (m.dc >> (i - 48) & 1) as usize,
++                        Some((m, i)) if eight && m.kind != PCM && m.eight >> (i % 16 / 8) & 1 == 0 => 0,
 +                        Some((m, i)) => (m.nz[i] != 0) as usize,
 +                    };
-+                    let inc = coded(a) + 2 * coded(b);
-+                    if !c.decide(85 + 4 * cat + inc) {
++                    let first = match cat {
++                        5 | 9 | 13 => 1012 + cat - 5,
++                        6..9 => 460 + 4 * (cat - 6),
++                        10..13 => 472 + 4 * (cat - 10),
++                        _ => 85 + 4 * cat,
++                    };
++                    if !c.decide(first + coded(a) + 2 * coded(b)) {
 +                        return Some(0);
 +                    }
 +                }
@@ -5872,18 +5961,20 @@ index 0000000..a41b1dd
 +    fn beside(&self, which: usize) -> (Option<(Mb, usize)>, Option<(Mb, usize)>) {
 +        let here = |i| Some((self.mb, i));
 +        let (l, t) = (self.left, self.top);
-+        if which >= 24 {
++        if which >= 48 {
 +            (l.map(|m| (m, which)), t.map(|m| (m, which)))
-+        } else if which >= 16 {
-+            let (base, i) = (which & !3, which & 3);
++        } else if which >= 16 && !self.full {
++            let (base, i) = (which & !7, which & 7);
++            // the bottom row of the macroblock above
++            let last = self.tall / 2 - 2;
 +            (
 +                if i % 2 == 1 { here(which - 1) } else { l.map(|m| (m, base + i + 1)) },
-+                if i >= 2 { here(which - 2) } else { t.map(|m| (m, base + i + 2)) },
++                if i >= 2 { here(which - 2) } else { t.map(|m| (m, base + i + last)) },
 +            )
 +        } else {
 +            (
 +                if which % 4 > 0 { here(which - 1) } else { l.map(|m| (m, which + 3)) },
-+                if which >= 4 { here(which - 4) } else { t.map(|m| (m, which + 12)) },
++                if which % 16 >= 4 { here(which - 4) } else { t.map(|m| (m, which + 12)) },
 +            )
 +        }
 +    }
@@ -5895,42 +5986,60 @@ index 0000000..a41b1dd
 +        (level as i64 * v * self.pps.scale.s4[plane][p] as i64) << (qp / 6)
 +    }
 +
-+    /// Predicts, then adds the residual of, the luma of the macroblock.
-+    fn luma(&mut self, mode16: usize) -> Option<()> {
-+        let ((x0, y0), qp) = (self.org[0], self.qp + self.low);
++    /// Predicts, then adds the residual of, plane `p` of the macroblock: the
++    /// luma, or a chroma plane of 4:4:4.
++    fn luma(&mut self, p: usize, mode16: usize) -> Option<()> {
++        let qp = if p == 0 { self.qp } else { chroma_qp(self.qp, self.pps.chroma_offset[p - 1], self.low) } + self.low;
++        let (x0, y0) = self.org[(p > 0) as usize];
++        // Where this plane's blocks are noted.
++        let base = 16 * p;
 +        let (mid, max) = (1i32 << (self.depth - 1), (1i32 << self.depth) - 1);
 +        let cabac = self.pps.cabac;
 +        let near = mbaff::near(self.near, mid);
 +        match self.mb.kind {
 +            I16 => {
-+                intra::whole(&mut self.f.planes[0], x0, y0, 16, mode16, near);
++                intra::whole(&mut self.f.planes[p], x0, y0, 16, 16, mode16, near);
 +                let mut list = [0i32; 16];
-+                let count = self.residual(CAT_DC, 24, &mut list)?;
-+                self.mb.dc |= (count != 0) as u8;
++                let count = self.residual(cat_of(CAT_DC, p), 48 + p, &mut list)?;
++                self.mb.dc |= ((count != 0) as u8) << p;
 +                let mut dc = [0i32; 16];
 +                for (i, &v) in list.iter().enumerate() {
 +                    dc[self.zz4[i] as usize] = v;
 +                }
-+                hadamard(&mut dc);
-+                for v in &mut dc {
-+                    *v = ((self.scale4(0, qp, 0, *v) + 32) >> 6).lim(-(1 << 24), 1 << 24) as i32;
++                if !self.bypass {
++                    hadamard(&mut dc);
++                    for v in &mut dc {
++                        *v = ((self.scale4(p, qp, 0, *v) + 32) >> 6).lim(-(1 << 24), 1 << 24) as i32;
++                    }
 +                }
++                // Without transform the differences run over the whole block.
++                let mut whole = [0i32; 256];
 +                for i in 0..16 {
 +                    let (bx, by) = block_at(i);
 +                    let r = by * 4 + bx;
 +                    let mut block = [0i32; 16];
 +                    if self.mb.cbp & 15 != 0 {
 +                        let mut list = [0i32; 15];
-+                        self.mb.nz[r] = self.residual(CAT_AC, r, &mut list)?;
++                        self.mb.nz[base + r] = self.residual(cat_of(CAT_AC, p), base + r, &mut list)?;
 +                        for (k, &v) in list.iter().enumerate() {
 +                            if v != 0 {
-+                                let p = self.zz4[k + 1] as usize;
-+                                block[p] = ((self.scale4(0, qp, p, v) + 8) >> 4) as i32;
++                                let at = self.zz4[k + 1] as usize;
++                                block[at] = if self.bypass { v } else { ((self.scale4(p, qp, at, v) + 8) >> 4) as i32 };
 +                            }
 +                        }
 +                    }
 +                    block[0] = dc[r];
-+                    add4(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, &mut block, max);
++                    if self.bypass {
++                        for (row, line) in block.chunks_exact(4).enumerate() {
++                            whole[(by * 4 + row) * 16 + bx * 4..][..4].copy_from_slice(line);
++                        }
++                    } else {
++                        add4(&mut self.f.planes[p], x0 + bx * 4, y0 + by * 4, &mut block, max);
++                    }
++                }
++                if self.bypass {
++                    let along = [Some(Along::Down), Some(Along::Across), None, None][mode16 & 3];
++                    add_plain(&mut self.f.planes[p], (x0, y0), (16, 16), &mut whole, along, max);
 +                }
 +            }
 +            I4 => {
@@ -5951,19 +6060,23 @@ index 0000000..a41b1dd
 +                        top_right,
 +                        mid,
 +                    };
-+                    intra::block(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, 4, self.mb.modes[r], here);
++                    intra::block(&mut self.f.planes[p], x0 + bx * 4, y0 + by * 4, 4, self.mb.modes[r], here);
 +                    if self.mb.cbp >> (i / 4) & 1 != 0 {
 +                        let mut list = [0i32; 16];
-+                        self.mb.nz[r] = self.residual(CAT_4X4, r, &mut list)?;
-+                        if self.mb.nz[r] != 0 {
++                        self.mb.nz[base + r] = self.residual(cat_of(CAT_4X4, p), base + r, &mut list)?;
++                        if self.mb.nz[base + r] != 0 {
 +                            let mut block = [0i32; 16];
 +                            for (k, &v) in list.iter().enumerate() {
 +                                if v != 0 {
-+                                    let p = self.zz4[k] as usize;
-+                                    block[p] = ((self.scale4(0, qp, p, v) + 8) >> 4) as i32;
++                                    let at = self.zz4[k] as usize;
++                                    block[at] = if self.bypass { v } else { ((self.scale4(p, qp, at, v) + 8) >> 4) as i32 };
 +                                }
 +                            }
-+                            add4(&mut self.f.planes[0], x0 + bx * 4, y0 + by * 4, &mut block, max);
++                            if self.bypass {
++                                add_plain(&mut self.f.planes[p], (x0 + bx * 4, y0 + by * 4), (4, 4), &mut block, Along::of(self.mb.modes[r]), max);
++                            } else {
++                                add4(&mut self.f.planes[p], x0 + bx * 4, y0 + by * 4, &mut block, max);
++                            }
 +                        }
 +                    }
 +                }
@@ -5989,22 +6102,22 @@ index 0000000..a41b1dd
 +                        mid,
 +                    };
 +                    let r = by * 8 + bx * 2;
-+                    intra::block(&mut self.f.planes[0], x0 + bx * 8, y0 + by * 8, 8, self.mb.modes[r], here);
++                    intra::block(&mut self.f.planes[p], x0 + bx * 8, y0 + by * 8, 8, self.mb.modes[r], here);
 +                    if self.mb.cbp >> i & 1 == 0 {
 +                        continue;
 +                    }
 +                    let mut list = [0i32; 64];
 +                    let at = [r, r + 1, r + 4, r + 5];
 +                    if cabac {
-+                        let n = self.residual(CAT_8X8, r, &mut list)?;
++                        let n = self.residual(cat_of(CAT_8X8, p), base + r, &mut list)?;
 +                        for k in at {
-+                            self.mb.nz[k] = n;
++                            self.mb.nz[base + k] = n;
 +                        }
 +                    } else {
 +                        // four interleaved 4x4 blocks
 +                        for (j, &k) in at.iter().enumerate() {
 +                            let mut part = [0i32; 16];
-+                            self.mb.nz[k] = self.residual(CAT_4X4, k, &mut part)?;
++                            self.mb.nz[base + k] = self.residual(cat_of(CAT_4X4, p), base + k, &mut part)?;
 +                            for (n, &v) in part.iter().enumerate() {
 +                                list[4 * n + j] = v;
 +                            }
@@ -6013,13 +6126,17 @@ index 0000000..a41b1dd
 +                    let mut block = [0i32; 64];
 +                    for (k, &v) in list.iter().enumerate() {
 +                        if v != 0 {
-+                            let p = self.zz8[k] as usize;
-+                            let class = TABLES[T_V8_AT + (p >> 3 & 3) * 4 + (p & 3)] as usize;
++                            let at = self.zz8[k] as usize;
++                            let class = TABLES[T_V8_AT + (at >> 3 & 3) * 4 + (at & 3)] as usize;
 +                            let norm = TABLES[T_V8 + (qp % 6) as usize * 6 + class] as i64;
-+                            block[p] = (((v as i64 * norm * self.pps.scale.s8[p] as i64) << (qp / 6)) + 32 >> 6).lim(-(1 << 24), 1 << 24) as i32;
++                            block[at] = if self.bypass { v } else { (((v as i64 * norm * self.pps.scale.s8[p][at] as i64) << (qp / 6)) + 32 >> 6).lim(-(1 << 24), 1 << 24) as i32 };
 +                        }
 +                    }
-+                    add8(&mut self.f.planes[0], x0 + bx * 8, y0 + by * 8, &mut block, max);
++                    if self.bypass {
++                        add_plain(&mut self.f.planes[p], (x0 + bx * 8, y0 + by * 8), (8, 8), &mut block, Along::of(self.mb.modes[r]), max);
++                    } else {
++                        add8(&mut self.f.planes[p], x0 + bx * 8, y0 + by * 8, &mut block, max);
++                    }
 +                }
 +            }
 +        }
@@ -6032,37 +6149,71 @@ index 0000000..a41b1dd
 +        let coded = self.mb.cbp >> 4;
 +        let max = (1i32 << self.depth) - 1;
 +        let qps = [0, 1].map(|i| chroma_qp(self.qp, self.pps.chroma_offset[i], self.low) + self.low);
-+        let mut dc = [[0i32; 4]; 2];
-+        for (i, list) in dc.iter_mut().enumerate() {
++        let (tall, blocks) = (self.tall, self.tall / 2);
++        let mut dc = [[0i32; 8]; 2];
++        for (i, out) in dc.iter_mut().enumerate() {
 +            if coded != 0 {
-+                let n = self.residual(CAT_CDC, 25 + i, list)?;
++                let mut list = [0i32; 8];
++                let n = self.residual(CAT_CDC, 49 + i, &mut list[..blocks])?;
 +                self.mb.dc |= ((n != 0) as u8) << (1 + i);
-+                let [a, b, c, d] = *list;
-+                *list = [a + b + c + d, a - b + c - d, a + b - c - d, a - b - c + d];
-+                for v in list {
-+                    *v = (self.scale4(1 + i, qps[i], 0, *v) >> 5).lim(-(1 << 24), 1 << 24) as i32;
++                if self.bypass {
++                    if blocks == 4 {
++                        out[..4].copy_from_slice(&list[..4]);
++                    } else {
++                        for (v, place) in list.into_iter().zip(SCAN_DC2) {
++                            out[place] = v;
++                        }
++                    }
++                } else if blocks == 4 {
++                    let [a, b, c, d, ..] = list;
++                    for (to, v) in out.iter_mut().zip([a + b + c + d, a - b + c - d, a + b - c - d, a - b - c + d]) {
++                        *to = (self.scale4(1 + i, qps[i], 0, v) >> 5).lim(-(1 << 24), 1 << 24) as i32;
++                    }
++                } else {
++                    for (v, place) in list.into_iter().zip(SCAN_DC2) {
++                        out[place] = v;
++                    }
++                    for row in out.chunks_exact_mut(2) {
++                        (row[0], row[1]) = (row[0] + row[1], row[0] - row[1]);
++                    }
++                    for column in 0..2 {
++                        let [a, b, c, d] = std::array::from_fn(|row| out[2 * row + column]);
++                        for (row, v) in [a + b + c + d, a + b - c - d, a - b - c + d, a - b + c - d].into_iter().enumerate() {
++                            // the DC of 4:2:2 is quantized three steps up
++                            out[2 * row + column] = ((self.scale4(1 + i, qps[i] + 3, 0, v) + 32) >> 6).lim(-(1 << 24), 1 << 24) as i32;
++                        }
++                    }
 +                }
 +            }
 +        }
 +        for i in 0..2 {
-+            intra::whole(&mut self.f.planes[1 + i], x0, y0, 8, self.mb.chroma_mode as usize, near);
-+            for k in 0..4 {
++            intra::whole(&mut self.f.planes[1 + i], x0, y0, 8, tall, self.mb.chroma_mode as usize, near);
++            let mut whole = [0i32; 128];
++            for k in 0..blocks {
 +                let mut block = [0i32; 16];
 +                if coded == 2 {
 +                    let mut list = [0i32; 15];
-+                    let at = 16 + 4 * i + k;
++                    let at = 16 + 8 * i + k;
 +                    self.mb.nz[at] = self.residual(CAT_CAC, at, &mut list)?;
 +                    for (n, &v) in list.iter().enumerate() {
 +                        if v != 0 {
 +                            let p = self.zz4[n + 1] as usize;
-+                            block[p] = ((self.scale4(1 + i, qps[i], p, v) + 8) >> 4) as i32;
++                            block[p] = if self.bypass { v } else { ((self.scale4(1 + i, qps[i], p, v) + 8) >> 4) as i32 };
 +                        }
 +                    }
 +                }
 +                block[0] = dc[i][k];
-+                if coded != 0 {
++                if self.bypass {
++                    for (row, line) in block.chunks_exact(4).enumerate() {
++                        whole[(k / 2 * 4 + row) * 8 + k % 2 * 4..][..4].copy_from_slice(line);
++                    }
++                } else if coded != 0 {
 +                    add4(&mut self.f.planes[1 + i], x0 + k % 2 * 4, y0 + k / 2 * 4, &mut block, max);
 +                }
++            }
++            if self.bypass {
++                let along = [None, Some(Along::Across), Some(Along::Down), None][self.mb.chroma_mode as usize & 3];
++                add_plain(&mut self.f.planes[1 + i], (x0, y0), (8, tall), &mut whole[..8 * tall], along, max);
 +            }
 +        }
 +        Some(())
@@ -6098,6 +6249,7 @@ index 0000000..a41b1dd
 +fn cavlc(b: &mut Bits, nc: i32, out: &mut [i32]) -> Option<u8> {
 +    let max = out.len();
 +    let token = match nc {
++        -2 => vlc(b, T_DC2, T_DC2 + 36, 36)?,
 +        -1 => vlc(b, T_DC_TOKEN, T_DC_TOKEN + 20, 20)?,
 +        _ => {
 +            let t = match nc {
@@ -6154,7 +6306,9 @@ index 0000000..a41b1dd
 +    }
 +    let mut zeros = 0;
 +    if total < max {
-+        zeros = if nc == -1 {
++        zeros = if nc == -2 {
++            vlc(b, T_DC2_ZEROS + 8 * (total - 1), T_DC2_ZEROS + 56 + 8 * (total - 1), 8)?
++        } else if nc == -1 {
 +            vlc(b, T_DC_ZEROS + 4 * (total - 1), T_DC_ZEROS + 12 + 4 * (total - 1), 4)?
 +        } else {
 +            vlc(b, T_ZEROS + 16 * (total - 1), T_ZEROS + 240 + 16 * (total - 1), 16)?
@@ -6178,17 +6332,30 @@ index 0000000..a41b1dd
 +/// One coded residual block in binary arithmetic coding (7.3.5.3.3).
 +fn cabac_block(c: &mut Cabac, cat: usize, out: &mut [i32], field: bool) -> Option<u8> {
 +    const MAP: [usize; 5] = [0, 15, 29, 44, 47];
++    // The plane, and the category as luma has it.
++    let (plane, cat) = match cat {
++        6..9 => (1, cat - 6),
++        9 => (1, CAT_8X8),
++        10..13 => (2, cat - 10),
++        13 => (2, CAT_8X8),
++        _ => (0, cat),
++    };
++    let f = field as usize;
++    let sig4 = [[105, 484, 528], [277, 776, 820]][f][plane];
++    let sig8 = [[402, 660, 718], [436, 675, 733]][f][plane];
++    let last4 = [[166, 572, 616], [338, 864, 908]][f][plane];
++    let last8 = [[417, 690, 748], [451, 699, 757]][f][plane];
 +    let max = out.len();
 +    let mut places = [0u8; 64];
 +    let mut n = 0;
 +    let mut ended = false;
 +    for i in 0..max - 1 {
 +        let (sig, last) = match cat {
-+            CAT_8X8 if field => (436 + TABLES[T_SIG8F + i] as usize, 451 + TABLES[T_LAST8 + i] as usize),
-+            CAT_8X8 => (402 + TABLES[T_SIG8 + i] as usize, 417 + TABLES[T_LAST8 + i] as usize),
++            CAT_8X8 => (sig8 + TABLES[if field { T_SIG8F } else { T_SIG8 } + i] as usize, last8 + TABLES[T_LAST8 + i] as usize),
 +            _ => {
-+                let inc = MAP[cat] + if cat == CAT_CDC { i.min(2) } else { i };
-+                if field { (277 + inc, 338 + inc) } else { (105 + inc, 166 + inc) }
++                // the eight chroma DC of 4:2:2 share their contexts in pairs
++                let inc = MAP[cat] + if cat == CAT_CDC { (i / (max / 4)).min(2) } else { i };
++                (sig4 + inc, last4 + inc)
 +            }
 +        };
 +        if c.decide(sig) {
@@ -6205,8 +6372,8 @@ index 0000000..a41b1dd
 +        n += 1;
 +    }
 +    let base = match cat {
-+        CAT_8X8 => 426,
-+        _ => 227 + [0, 10, 20, 30, 39][cat],
++        CAT_8X8 => [426, 708, 766][plane],
++        _ => [227, 952, 982][plane] + [0, 10, 20, 30, 39][cat],
 +    };
 +    let (mut ones, mut more) = (0, 0);
 +    for k in (0..n).rev() {
@@ -6261,6 +6428,49 @@ index 0000000..a41b1dd
 +    }
 +}
 +
++/// The way a lossless vertical or horizontal prediction adds up differences.
++#[derive(Clone, Copy)]
++enum Along {
++    Down,
++    Across,
++}
++
++impl Along {
++    /// For the prediction mode of a 4x4 or 8x8 block.
++    fn of(mode: u8) -> Option<Along> {
++        match mode {
++            0 => Some(Along::Down),
++            1 => Some(Along::Across),
++            _ => None,
++        }
++    }
++}
++
++/// Adds residual stored without transform to a predicted block (8.3.5.1).
++fn add_plain(p: &mut Plane, (x0, y0): (usize, usize), (w, h): (usize, usize), r: &mut [i32], along: Option<Along>, max: i32) {
++    if let Some(along) = along {
++        let back = match along {
++            Along::Down => w,
++            Along::Across => 1,
++        };
++        for i in 0..w * h {
++            let first = match along {
++                Along::Down => i < w,
++                Along::Across => i % w == 0,
++            };
++            if !first {
++                r[i] = r[i].saturating_add(r[i - back]);
++            }
++        }
++    }
++    for y in 0..h {
++        let row = (y0 + y) * p.w + x0;
++        for (d, &v) in p.px[row..row + w].iter_mut().zip(&r[y * w..]) {
++            *d = (*d as i32).saturating_add(v).lim(0, max) as u16;
++        }
++    }
++}
++
 +fn add4(p: &mut Plane, x: usize, y: usize, c: &mut [i32; 16], max: i32) {
 +    for (step, line_step) in [(1, 4), (4, 1)] {
 +        for line in 0..4 {
@@ -6301,54 +6511,57 @@ index 0000000..a41b1dd
 +}
 diff --git a/crates/own/codecs/src/h264/tables.bin b/crates/own/codecs/src/h264/tables.bin
 new file mode 100644
-index 0000000000000000000000000000000000000000..8594f0cb4a707524005f5eab2e5e924bcb06a289
+index 0000000000000000000000000000000000000000..e8ddf7f702a1ae4a7fe36309a52eda60f2c5aaf0
 GIT binary patch
-literal 2895
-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
-A9{>OV
+literal 4207
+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
+C)It#e
 
 literal 0
 HcmV?d00001
 
 diff --git a/crates/own/codecs/src/heic.rs b/crates/own/codecs/src/heic.rs
 new file mode 100644
-index 0000000..6113011
+index 0000000..2ac21fd
 --- /dev/null
 +++ b/crates/own/codecs/src/heic.rs
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,201 @@
 +//! HEIC: the HEVC pictures of a HEIF file put together and converted to RGB.
 +use crate::base::Lim;
 +use crate::base::*;
@@ -6398,7 +6611,8 @@ index 0000000..6113011
 +    };
 +    let mid = 1i32 << (s.depth_c - 1);
 +    // 4:2:2 has a chroma row for every luma row.
-+    let sub_y = if s.chroma == 2 { 1 } else { sub };
++    // 4:4:0 (chroma 4) has it the other way round.
++    let sub_y = match s.chroma { 2 => 1, 4 => 2, _ => sub };
 +    let (left, top) = (s.crop[0] * sub, s.crop[2] * sub_y);
 +    let (w, h) = (s.width.saturating_sub(left + s.crop[1] * sub), s.height.saturating_sub(top + s.crop[3] * sub_y));
 +    let [luma, cb, cr] = s.planes;
@@ -6764,7 +6978,7 @@ HcmV?d00001
 
 diff --git a/crates/own/codecs/src/hevc/cabac.rs b/crates/own/codecs/src/hevc/cabac.rs
 new file mode 100644
-index 0000000..c9a3235
+index 0000000..dd98fcb
 --- /dev/null
 +++ b/crates/own/codecs/src/hevc/cabac.rs
 @@ -0,0 +1,120 @@
@@ -6801,7 +7015,7 @@ index 0000000..c9a3235
 +
 +/// Probability state << 1 | most probable symbol, for every context.
 +/// Room for H.264 too, which uses more of them.
-+pub type Contexts = [u8; 460];
++pub type Contexts = [u8; 1024];
 +
 +pub fn contexts(qp: i32) -> Contexts {
 +    std::array::from_fn(|i| {
@@ -6890,10 +7104,10 @@ index 0000000..c9a3235
 +}
 diff --git a/crates/own/codecs/src/hevc/decode.rs b/crates/own/codecs/src/hevc/decode.rs
 new file mode 100644
-index 0000000..2fa65dc
+index 0000000..6cafbe9
 --- /dev/null
 +++ b/crates/own/codecs/src/hevc/decode.rs
-@@ -0,0 +1,607 @@
+@@ -0,0 +1,623 @@
 +//! Slice data: the coding tree, the residual and the reconstruction.
 +use crate::base::Lim;
 +use super::cabac::{Cabac, Contexts, contexts, ctx};
@@ -6938,11 +7152,10 @@ index 0000000..2fa65dc
 +
 +impl Frame {
 +    pub fn new(sps: &Sps, pps: &Pps) -> Option<Frame> {
-+        if sps.chroma == 2 { return None }
 +        let (w, h) = (sps.width, sps.height);
-+        let sub = if sps.chroma == 1 { 2 } else { 1 };
++        let sub = sps.sub(1);
 +        let plane = |c: usize| {
-+            let (w, h) = if c == 0 { (w, h) } else if sps.chroma == 0 { (0, 0) } else { (w / sub, h / sub) };
++            let (w, h) = if c == 0 { (w, h) } else if sps.chroma == 0 { (0, 0) } else { (w / sub.0, h / sub.1) };
 +            Plane { w, h, px: vec![0; w * h] }
 +        };
 +        let size = 1 << sps.log2_ctb;
@@ -7029,6 +7242,9 @@ index 0000000..2fa65dc
 +    }
 +}
 +
++/// The direction a 4:2:2 chroma block takes for each coded mode (table 8-3).
++const MODES_422: [u8; 35] = [0, 1, 2, 2, 2, 2, 3, 5, 7, 8, 10, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23, 23, 24, 24, 25, 25, 26, 27, 27, 28, 28, 29, 29, 30, 31];
++
 +pub fn chroma_qp(q: i32, format: usize) -> i32 {
 +    if format != 1 { return q.min(51) }
 +    match q {
@@ -7074,7 +7290,8 @@ index 0000000..2fa65dc
 +                (v[2], v[3]) = (-v[2], -v[3]);
 +                all[i].extra = if i == 2 { all[1].extra } else { self.c.bits(2) as u8 };
 +            }
-+            all[i].offset = v.map(|o| o << (depth - depth.min(10)));
++            let shift = if i == 0 { self.pps.sao_shift.0 } else { self.pps.sao_shift.1 };
++            all[i].offset = v.map(|o| o << shift);
 +        }
 +        self.f.sao[here] = all;
 +    }
@@ -7122,9 +7339,9 @@ index 0000000..2fa65dc
 +            self.c.align();
 +            for i in 0..if self.sps.chroma == 0 { 1 } else { 3 } {
 +                let (bits, depth) = if i == 0 { (by, self.sps.depth_y) } else { (bc, self.sps.depth_c) };
-+                let sub = if i > 0 && self.sps.chroma == 1 { 2 } else { 1 };
-+                for y in y0 / sub..(y0 + size) / sub {
-+                    for x in x0 / sub..(x0 + size) / sub {
++                let (sx, sy) = self.sps.sub(i);
++                for y in y0 / sy..(y0 + size) / sy {
++                    for x in x0 / sx..(x0 + size) / sx {
 +                        let v = self.c.raw(bits.min(depth)) << (depth - bits.min(depth));
 +                        let p = &mut self.f.planes[i];
 +                        p.px[y * p.w + x] = v as u16;
@@ -7175,9 +7392,10 @@ index 0000000..2fa65dc
 +                    let m = [0, 26, 10, 1][self.c.bits(2)];
 +                    if m == luma { 34 } else { m }
 +                };
++                if self.sps.chroma == 2 { self.chroma_modes[i] = MODES_422[self.chroma_modes[i] as usize]; }
 +            }
 +        }
-+        self.transform_tree((x0, y0), (x0, y0), log2, 0, 0, [true, true], split)?;
++        self.transform_tree((x0, y0), (x0, y0), log2, 0, 0, [[true; 2]; 2], split)?;
 +        let qp = self.qp as i8;
 +        self.each_unit(x0, y0, size, |u, _, _| u.qp = qp);
 +        self.previous_qp = self.qp;
@@ -7185,15 +7403,21 @@ index 0000000..2fa65dc
 +    }
 +
 +    #[allow(clippy::too_many_arguments)]
-+    fn transform_tree(&mut self, at: (usize, usize), base: (usize, usize), log2: usize, depth: usize, index: usize, parent: [bool; 2], nxn: bool) -> Option<()> {
++    fn transform_tree(&mut self, at: (usize, usize), base: (usize, usize), log2: usize, depth: usize, index: usize, parent: [[bool; 2]; 2], nxn: bool) -> Option<()> {
 +        if self.c.over() { return None }
 +        let max_depth = self.sps.depth_intra + nxn as usize;
 +        let split = if log2 <= self.sps.log2_max_tb && log2 > self.sps.log2_min_tb && depth < max_depth && !(nxn && depth == 0) {
 +            self.c.decide(ctx::SPLIT_TU + 5 - log2)
 +        } else { log2 > self.sps.log2_max_tb || nxn && depth == 0 };
-+        let mut chroma = [false; 2];
++        // Cb and Cr; in 4:2:2 each has a second, lower block.
++        let mut chroma = [[false; 2]; 2];
 +        if log2 > 2 && self.sps.chroma != 0 || self.sps.chroma == 3 {
-+            for i in 0..2 { if depth == 0 || parent[i] { chroma[i] = self.c.decide(ctx::CBF_CHROMA + depth.min(4)); } }
++            let two = self.sps.chroma == 2 && (!split || log2 == 3);
++            for i in 0..2 {
++                if depth == 0 || parent[i][0] || parent[i][1] {
++                    for k in 0..1 + two as usize { chroma[i][k] = self.c.decide(ctx::CBF_CHROMA + depth.min(4)); }
++                }
++            }
 +        } else if self.sps.chroma != 0 {
 +            chroma = parent;
 +        }
@@ -7206,7 +7430,7 @@ index 0000000..2fa65dc
 +            return Some(());
 +        }
 +        let luma = self.c.decide(ctx::CBF_LUMA + (depth == 0) as usize);
-+        if (luma || chroma[0] || chroma[1]) && self.pps.qp_delta_depth.is_some() && !self.qp_delta_coded {
++        if (luma || chroma.as_flattened().contains(&true)) && self.pps.qp_delta_depth.is_some() && !self.qp_delta_coded {
 +            let mut v = 0;
 +            while v < 5 && self.c.decide(ctx::QP_DELTA + (v > 0) as usize) { v += 1 }
 +            if v == 5 {
@@ -7227,11 +7451,17 @@ index 0000000..2fa65dc
 +            u.edges = (x == 0) as u8 | ((y == 0) as u8) << 1;
 +        });
 +        if self.sps.chroma == 3 {
-+            for i in 0..2 { self.block(i + 1, at, log2, self.chroma_modes[which.1] as usize, chroma[i])?; }
-+        } else if self.sps.chroma == 1 && (log2 > 2 || index == 3) {
-+            // Four 4x4 luma blocks share one 4x4 block of each chroma.
-+            let (p, l) = if log2 > 2 { ((at.0 / 2, at.1 / 2), log2 - 1) } else { ((base.0 / 2, base.1 / 2), 2) };
-+            for i in 0..2 { self.block(i + 1, p, l, self.chroma_modes[0] as usize, chroma[i])?; }
++            for i in 0..2 { self.block(i + 1, at, log2, self.chroma_modes[which.1] as usize, chroma[i][0])?; }
++        } else if self.sps.chroma != 0 && (log2 > 2 || index == 3) {
++            // Four 4x4 luma blocks share the 4x4 blocks of each chroma.
++            let (from, l) = if log2 > 2 { (at, log2 - 1) } else { (base, 2) };
++            let (sx, sy) = self.sps.sub(1);
++            for i in 0..2 {
++                for k in 0..self.sps.chroma_blocks() {
++                    let p = (from.0 / sx, from.1 / sy + (k << l));
++                    self.block(i + 1, p, l, self.chroma_modes[0] as usize, chroma[i][k])?;
++                }
++            }
 +        }
 +        Some(())
 +    }
@@ -7247,13 +7477,13 @@ index 0000000..2fa65dc
 +    fn block(&mut self, i: usize, (x0, y0): (usize, usize), log2: usize, mode: usize, coded: bool) -> Option<()> {
 +        let n = 1usize << log2;
 +        let depth = if i == 0 { self.sps.depth_y } else { self.sps.depth_c };
-+        let sub = if i > 0 && self.sps.chroma == 1 { 2 } else { 1 };
++        let (sx, sy) = self.sps.sub(i);
 +        // Gather the neighbours, filling the missing ones from their neighbours.
 +        let mut e: Edge = [0; 129];
 +        let mut have = [false; 129];
 +        for k in 0..4 * n + 1 {
 +            let (x, y) = if k <= 2 * n { (x0 as isize - 1, (y0 + 2 * n) as isize - 1 - k as isize) } else { ((x0 + k - 2 * n - 1) as isize, y0 as isize - 1) };
-+            let (lx, ly) = (x * sub as isize, y * sub as isize);
++            let (lx, ly) = (x * sx as isize, y * sy as isize);
 +            if self.available(lx, ly) && self.f.unit(lx as usize, ly as usize).done {
 +                let p = &self.f.planes[i];
 +                e[k] = p.px[y as usize * p.w + x as usize] as i32;
@@ -7503,10 +7733,10 @@ index 0000000..2fa65dc
 +}
 diff --git a/crates/own/codecs/src/hevc/filter.rs b/crates/own/codecs/src/hevc/filter.rs
 new file mode 100644
-index 0000000..937a860
+index 0000000..210897f
 --- /dev/null
 +++ b/crates/own/codecs/src/hevc/filter.rs
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,186 @@
 +//! The in-loop filters: deblocking (H.265 8.7.2) and sample adaptive offset.
 +use crate::base::Lim;
 +use super::decode::{Frame, Plane, Unit, chroma_qp};
@@ -7551,7 +7781,8 @@ index 0000000..937a860
 +            let depth = sps.depth_y;
 +            luma(&mut f.planes[0], x, y, vertical, beta_of(qp + beta_off, depth), tc_of(qp + 2 + tc_off, depth), (!p.keep, !q.keep), depth);
 +            // Chroma edges lie on an 8x8 grid of the chroma planes.
-+            let sub = if sps.chroma == 1 { 2 } else { 1 };
++            let (sx, sy) = sps.sub(1);
++            let (sub, other) = if vertical { (sx, sy) } else { (sy, sx) };
 +            if sps.chroma == 0 || across % (8 * sub) != 0 { continue }
 +            for c in 1..3 {
 +                let offset = if c == 1 { pps.cb_offset } else { pps.cr_offset };
@@ -7560,8 +7791,8 @@ index 0000000..937a860
 +                let plane = &mut f.planes[c];
 +                let max = (1 << depth) - 1;
 +                let (step, along) = if vertical { (1, plane.w) } else { (plane.w, 1) };
-+                for k in 0..4 / sub {
-+                    let o = y / sub * plane.w + x / sub + k * along;
++                for k in 0..4 / other {
++                    let o = y / sy * plane.w + x / sx + k * along;
 +                    if o >= plane.px.len() { break }
 +                    let v = |i: isize| plane.px[(o as isize + i * step as isize) as usize] as i32;
 +                    let (p1, p0, q0, q1) = (v(-2), v(-1), v(0), v(1));
@@ -7623,8 +7854,8 @@ index 0000000..937a860
 +fn sao(f: &mut Frame, sps: &Sps, pps: &Pps) {
 +    const DIR: [(isize, isize); 4] = [(1, 0), (0, 1), (1, 1), (-1, 1)];
 +    for c in 0..if sps.chroma == 0 { 1 } else { 3 } {
-+        let sub = if c > 0 && sps.chroma == 1 { 2 } else { 1 };
-+        let size = (1 << sps.log2_ctb) / sub;
++        let (sx, sy) = sps.sub(c);
++        let (size, high) = ((1 << sps.log2_ctb) / sx, (1 << sps.log2_ctb) / sy);
 +        let depth = if c == 0 { sps.depth_y } else { sps.depth_c };
 +        let max = (1 << depth) - 1;
 +        let (w, h) = (f.planes[c].w, f.planes[c].h);
@@ -7634,8 +7865,8 @@ index 0000000..937a860
 +        for (i, params) in f.sao.iter().enumerate() {
 +            let p = params[c];
 +            if p.kind == 0 { continue }
-+            let (x0, y0) = (i % f.ctbs.0 * size, i / f.ctbs.0 * size);
-+            let (x1, y1) = ((x0 + size).min(w), (y0 + size).min(h));
++            let (x0, y0) = (i % f.ctbs.0 * size, i / f.ctbs.0 * high);
++            let (x1, y1) = ((x0 + size).min(w), (y0 + high).min(h));
 +            let (dx, dy) = step_of(p.extra as usize & 3);
 +            let around = dy * w as isize + dx;
 +            // The offset for each sign sum, and for each band.
@@ -7647,8 +7878,8 @@ index 0000000..937a860
 +                let mut x = x0;
 +                while x < x1 {
 +                    // Runs of samples that belong to one 4x4 luma unit.
-+                    let end = (x + 4 / sub).min(x1);
-+                    let here = *f.unit(x * sub, y * sub);
++                    let end = (x + 4 / sx).min(x1);
++                    let here = *f.unit(x * sx, y * sy);
 +                    if here.keep || here.owner == 0 { x = end; continue }
 +                    for x in x..end {
 +                        let at = y * w + x;
@@ -7665,7 +7896,7 @@ index 0000000..937a860
 +                                let (nx, ny) = (x as isize + sign * dx, y as isize + sign * dy);
 +                                if nx < 0 || ny < 0 || nx as usize >= w || ny as usize >= h { return None }
 +                                let (nx, ny) = (nx as usize, ny as usize);
-+                                let other = f.unit(nx * sub, ny * sub);
++                                let other = f.unit(nx * sx, ny * sy);
 +                                if other.owner != here.owner {
 +                                    if other.owner & 0xffff != here.owner & 0xffff && !pps.filter_across_tiles { return None }
 +                                    // The slice decoded later decides.
@@ -7878,10 +8109,10 @@ index 0000000..764230c
 +}
 diff --git a/crates/own/codecs/src/hevc/params.rs b/crates/own/codecs/src/hevc/params.rs
 new file mode 100644
-index 0000000..a40a23a
+index 0000000..1cadbe3
 --- /dev/null
 +++ b/crates/own/codecs/src/hevc/params.rs
-@@ -0,0 +1,367 @@
+@@ -0,0 +1,395 @@
 +//! Parameter sets and slice headers, for intra pictures.
 +use crate::base::*;
 +
@@ -7962,6 +8193,21 @@ index 0000000..a40a23a
 +    temporal_mvp: bool,
 +}
 +
++impl Sps {
++    /// Luma samples per sample of plane `i`, across and down.
++    pub fn sub(&self, i: usize) -> (usize, usize) {
++        match (i, self.chroma) {
++            (1.., 1) => (2, 2),
++            (1.., 2) => (2, 1),
++            _ => (1, 1),
++        }
++    }
++    /// Square chroma blocks, one above the other, per transform block.
++    pub fn chroma_blocks(&self) -> usize {
++        if self.chroma == 2 { 2 } else { 1 }
++    }
++}
++
 +#[derive(Clone, Default)]
 +pub struct Pps {
 +    pub dependent: bool,
@@ -7990,6 +8236,8 @@ index 0000000..a40a23a
 +    pub tc: i32,
 +    pub scaling: Option<Box<Scaling>>,
 +    header_extension: bool,
++    /// Left shift of the sample adaptive offsets (luma, chroma).
++    pub sao_shift: (usize, usize),
 +}
 +
 +fn default_scaling() -> Scaling {
@@ -8170,6 +8418,17 @@ index 0000000..a40a23a
 +    b.flag(); // list modification
 +    b.ue(); // merge level
 +    p.header_extension = b.flag();
++    // Range extensions: only the offset scales matter to intra pictures.
++    if b.flag() && b.flag() {
++        b.u(7);
++        if p.transform_skip { b.ue(); }
++        b.flag(); // cross component prediction
++        if b.flag() {
++            b.ue();
++            for _ in 0..=b.ue().min(5) { b.se(); b.se(); }
++        }
++        p.sao_shift = (b.ue().min(6), b.ue().min(6));
++    }
 +    Some(p)
 +}
 +
@@ -11947,10 +12206,10 @@ HcmV?d00001
 
 diff --git a/crates/own/codecs/src/vp9/dsp.rs b/crates/own/codecs/src/vp9/dsp.rs
 new file mode 100644
-index 0000000..6144ecd
+index 0000000..31f8838
 --- /dev/null
 +++ b/crates/own/codecs/src/vp9/dsp.rs
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,424 @@
 +//! Inverse transforms, intra prediction and the loop filter edges of VP9.
 +
 +use crate::base::Lim;
@@ -12171,7 +12430,11 @@ index 0000000..6144ecd
 +/// Adds the inverse transform of `block` (side `n`) to the picture. `kind`
 +/// bit 0: the first pass is an ADST; bit 1: the second one. `wht` is the
 +/// lossless transform.
-+pub(crate) fn add(p: &mut Plane, x: usize, y: usize, n: usize, kind: usize, wht: bool, block: &[i32]) {
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn add(p: &mut Plane, x: usize, y: usize, n: usize, kind: usize, wht: bool, block: &[i32], depth: u32) {
++    // 8 bit streams are defined on 16 bit arithmetic
++    let narrow = |v: i64| if depth == 8 { v as i16 as i64 } else { v as i32 as i64 };
++    let max = (1i64 << depth) - 1;
 +    let one = |input: &[i64], out: &mut [i64], adst: bool, pass: usize| {
 +        if wht {
 +            iwht4(input, out, if pass == 0 { 2 } else { 0 });
@@ -12184,7 +12447,7 @@ index 0000000..6144ecd
 +            }
 +        }
 +    };
-+    let mut tmp = [0i16; 1024];
++    let mut tmp = [0i32; 1024];
 +    let (mut input, mut out) = ([0i64; 32], [0i64; 32]);
 +    for i in 0..n {
 +        for k in 0..n {
@@ -12195,7 +12458,7 @@ index 0000000..6144ecd
 +        }
 +        one(&input[..n], &mut out[..n], kind & 1 != 0, 0);
 +        for k in 0..n {
-+            tmp[i * n + k] = out[k] as i16;
++            tmp[i * n + k] = narrow(out[k]) as i32;
 +        }
 +    }
 +    let shift = match n {
@@ -12212,7 +12475,7 @@ index 0000000..6144ecd
 +        one(&input[..n], &mut out[..n], kind & 2 != 0, 1);
 +        for j in 0..n {
 +            let at = (y + j) * p.w + x + i;
-+            p.px[at] = (p.px[at] as i64 + ((out[j] as i16 as i64 + half) >> shift)).lim(0, 255) as u16;
++            p.px[at] = (p.px[at] as i64 + ((narrow(out[j]) + half) >> shift)).lim(0, max) as u16;
 +        }
 +    }
 +}
@@ -12220,8 +12483,8 @@ index 0000000..6144ecd
 +/// The samples around a block: `top[0]` is the corner, `top[1..]` the row
 +/// above, `left` the column beside it from the top down.
 +pub(crate) struct Edges {
-+    pub top: [u8; 65],
-+    pub left: [u8; 32],
++    pub top: [u16; 65],
++    pub left: [u16; 32],
 +}
 +
 +/// Modes 0..10 as coded, then the four DC substitutes.
@@ -12231,7 +12494,8 @@ index 0000000..6144ecd
 +pub(crate) const DC_127: usize = 13;
 +pub(crate) const DC_129: usize = 14;
 +
-+pub(crate) fn predict(p: &mut Plane, x0: usize, y0: usize, size: usize, mode: usize, e: &Edges) {
++pub(crate) fn predict(p: &mut Plane, x0: usize, y0: usize, size: usize, mode: usize, e: &Edges, depth: u32) {
++    let mid = 1i32 << (depth - 1);
 +    let n = size as isize;
 +    let t = |i: isize| e.top[(i + 1) as usize] as i32;
 +    let l = |i: isize| if i < 0 { e.top[0] as i32 } else { e.left[i as usize] as i32 };
@@ -12244,9 +12508,9 @@ index 0000000..6144ecd
 +        2 => (sum_top + sum_left + n as i32) >> (log + 1),
 +        LEFT_DC => (sum_left + n as i32 / 2) >> log,
 +        TOP_DC => (sum_top + n as i32 / 2) >> log,
-+        DC_127 => 127,
-+        DC_129 => 129,
-+        _ => 128,
++        DC_127 => mid - 1,
++        DC_129 => mid + 1,
++        _ => mid,
 +    };
 +    for y in 0..n {
 +        for x in 0..n {
@@ -12300,7 +12564,7 @@ index 0000000..6144ecd
 +                        three(l(i), l(i + 1), l(i + 2))
 +                    }
 +                }
-+                9 => (l(y) + t(x) - t(-1)).lim(0, 255),
++                9 => (l(y) + t(x) - t(-1)).lim(0, 2 * mid - 1),
 +                _ => flat,
 +            };
 +            p.px[(y0 + y as usize) * p.w + x0 + x as usize] = v as u16;
@@ -12310,14 +12574,20 @@ index 0000000..6144ecd
 +
 +/// Filters eight samples of an edge; `wide` is 4, 8 or 16, `step` crosses
 +/// the edge and `along` follows it.
-+pub(crate) fn filter(px: &mut [u16], at: usize, step: usize, along: usize, len: usize, wide: u8, level: i32, sharpness: i32) {
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn filter(px: &mut [u16], at: usize, step: usize, along: usize, len: usize, wide: u8, level: i32, sharpness: i32, depth: u32) {
++    // the thresholds and limits grow with the samples
++    let (up, max) = (depth - 8, (1i32 << depth) - 1);
++    let (low, high) = (-(1i32 << (depth - 1)), (1i32 << (depth - 1)) - 1);
++    let one = 1i32 << up;
 +    let shift = (sharpness + 3) >> 2;
 +    let mut limit = level;
 +    if sharpness > 0 {
 +        limit = (level >> shift).min(9 - sharpness);
 +    }
 +    let limit = limit.max(1);
-+    let (edge, hev) = (2 * (level + 2) + limit, level >> 4);
++    let (edge, hev) = ((2 * (level + 2) + limit) << up, (level >> 4) << up);
++    let limit = limit << up;
 +    let reach = if wide == 16 { 8 } else { 4 };
 +    for i in 0..len {
 +        let o = at + i * along;
@@ -12331,8 +12601,8 @@ index 0000000..6144ecd
 +        if !inner || (p(0) - q(0)).abs() * 2 + ((p(1) - q(1)).abs() >> 1) > edge {
 +            continue;
 +        }
-+        let flat = wide >= 8 && (1..4).all(|k| near(p(k), p(0), 1) && near(q(k), q(0), 1));
-+        let outer = wide >= 16 && (4..8).all(|k| near(p(k), p(0), 1) && near(q(k), q(0), 1));
++        let flat = wide >= 8 && (1..4).all(|k| near(p(k), p(0), one) && near(q(k), q(0), one));
++        let outer = wide >= 16 && (4..8).all(|k| near(p(k), p(0), one) && near(q(k), q(0), one));
 +        let mut out = v;
 +        if flat {
 +            // each output is a mean of its neighbours, the sample itself twice
@@ -12347,16 +12617,16 @@ index 0000000..6144ecd
 +                out[k] = (sum + (1 << (sh - 1))) >> sh;
 +            }
 +        } else {
-+            let clip = |v: i32| v.lim(-128, 127);
++            let clip = |v: i32| v.lim(low, high);
 +            let sharp = (p(1) - p(0)).abs() > hev || (q(1) - q(0)).abs() > hev;
 +            let f = clip(3 * (q(0) - p(0)) + if sharp { clip(p(1) - q(1)) } else { 0 });
-+            let (f1, f2) = ((f + 4).min(127) >> 3, (f + 3).min(127) >> 3);
-+            out[7] = (p(0) + f2).lim(0, 255);
-+            out[8] = (q(0) - f1).lim(0, 255);
++            let (f1, f2) = ((f + 4).min(high) >> 3, (f + 3).min(high) >> 3);
++            out[7] = (p(0) + f2).lim(0, max);
++            out[8] = (q(0) - f1).lim(0, max);
 +            if !sharp {
 +                let f = (f1 + 1) >> 1;
-+                out[6] = (p(1) + f).lim(0, 255);
-+                out[9] = (q(1) - f).lim(0, 255);
++                out[6] = (p(1) + f).lim(0, max);
++                out[9] = (q(1) - f).lim(0, max);
 +            }
 +        }
 +        for k in 8 - reach..8 + reach {
@@ -12366,12 +12636,12 @@ index 0000000..6144ecd
 +}
 diff --git a/crates/own/codecs/src/vp9/mod.rs b/crates/own/codecs/src/vp9/mod.rs
 new file mode 100644
-index 0000000..bbc3e5d
+index 0000000..210e94e
 --- /dev/null
 +++ b/crates/own/codecs/src/vp9/mod.rs
-@@ -0,0 +1,872 @@
-+//! VP9, key frames only: the still picture of a video. Profile 0 (8 bits,
-+//! 4:2:0).
+@@ -0,0 +1,927 @@
++//! VP9, key frames only: the still picture of a video. All four profiles:
++//! 8, 10 and 12 bits, every chroma layout.
 +
 +mod dsp;
 +
@@ -12391,6 +12661,8 @@ index 0000000..bbc3e5d
 +const T_PARETO: usize = 2062;
 +const T_COEF: usize = 4110;
 +const T_SCAN: usize = 4974;
++/// The DC then the AC steps of 10 and of 12 bits, at the end of the file.
++const T_DEEP: usize = TABLES.len() - 2048;
 +/// Largest picture, in samples.
 +const MAX_AREA: usize = 8192 * 4352;
 +
@@ -12409,6 +12681,10 @@ index 0000000..bbc3e5d
 +}
 +
 +struct Header {
++    /// Bits of a sample.
++    depth: u32,
++    /// Whether chroma has half the samples across and down.
++    ss: (usize, usize),
 +    width: usize,
 +    height: usize,
 +    matrix: u8,
@@ -12455,8 +12731,14 @@ index 0000000..bbc3e5d
 +/// The header of a key frame, and where the compressed header starts.
 +fn header(d: &[u8]) -> Option<(Header, usize, usize)> {
 +    let mut b = Bits { d, pos: 0 };
-+    if b.u(2) != 2 || b.u(2) != 0 {
-+        return None; // not VP9, or more than 8 bits or other chroma
++    if b.u(2) != 2 {
++        return None; // not VP9
++    }
++    // the low bit of the profile comes first
++    let low = b.u(1);
++    let profile = low | b.u(1) << 1;
++    if profile == 3 && b.flag() {
++        return None; // reserved
 +    }
 +    if b.flag() || b.flag() {
 +        return None; // shows an earlier frame, or is not a key frame
@@ -12466,11 +12748,23 @@ index 0000000..bbc3e5d
 +    if b.u(24) != 0x498342 {
 +        return None;
 +    }
++    let depth = if profile < 2 { 8 } else { 10 + 2 * b.u(1) as u32 };
 +    let space = b.u(3);
-+    if space == 7 {
-+        return None;
-+    }
-+    let full_range = b.flag();
++    // Space 7 is RGB, coded as green, blue and red planes.
++    let rgb = space == 7;
++    let full_range = rgb || b.flag();
++    let ss = if profile & 1 == 0 {
++        if rgb {
++            return None;
++        }
++        (1, 1)
++    } else {
++        let ss = if rgb { (0, 0) } else { (b.u(1), b.u(1)) };
++        if ss == (1, 1) || b.flag() {
++            return None; // reserved
++        }
++        ss
++    };
 +    let (width, height) = (b.u(16) + 1, b.u(16) + 1);
 +    if b.flag() {
 +        b.u(32);
@@ -12569,10 +12863,11 @@ index 0000000..bbc3e5d
 +        1 | 3 => 6,
 +        2 => 1,
 +        5 => 9,
++        7 => 0,
 +        _ if height > 576 => 1,
 +        _ => 6,
 +    };
-+    let h = Header { width, height, matrix, full_range, sharpness, lossless, dc_delta: [dc_y, dc_uv], ac_delta, segments, map_probs, log2_cols, log2_rows };
++    let h = Header { depth, ss, width, height, matrix, full_range, sharpness, lossless, dc_delta: [dc_y, dc_uv], ac_delta, segments, map_probs, log2_cols, log2_rows };
 +    (width * height <= MAX_AREA).then_some((h, start, size))
 +}
 +
@@ -12703,8 +12998,9 @@ index 0000000..bbc3e5d
 +    level: u8,
 +    /// Bits 0..: vertical then horizontal edge widths are kept apart.
 +    wide: [[u8; 2]; 2],
-+    /// Width of the edge 4 samples further in (luma, 4x4 transforms).
-+    inner: [bool; 2],
++    /// Whether the edge 4 samples further in is filtered (4x4 transforms),
++    /// for luma and for chroma.
++    inner: [[bool; 2]; 2],
 +}
 +
 +/// What the blocks above, or to the left, leave for the next ones.
@@ -12719,7 +13015,7 @@ index 0000000..bbc3e5d
 +
 +impl Line {
 +    fn new(n: usize) -> Line {
-+        Line { partition: vec![0; n], skip: vec![0; n], tx: vec![0; n], mode: vec![DC_PRED; 2 * n], nz: [vec![0; 2 * n], vec![0; n], vec![0; n]] }
++        Line { partition: vec![0; n], skip: vec![0; n], tx: vec![0; n], mode: vec![DC_PRED; 2 * n], nz: [vec![0; 2 * n], vec![0; 2 * n], vec![0; 2 * n]] }
 +    }
 +}
 +
@@ -12934,7 +13230,9 @@ index 0000000..bbc3e5d
 +                    } else if !c.get(p[10]) {
 +                        35 + extra(c, &[180, 157, 141, 134, 130])
 +                    } else {
-+                        67 + extra(c, &[254, 254, 254, 252, 249, 243, 230, 196, 177, 153, 140, 133, 130, 129])
++                        // deeper samples have two or four more high bits
++                        const CAT6: [u8; 18] = [255, 255, 255, 255, 254, 254, 254, 252, 249, 243, 230, 196, 177, 153, 140, 133, 130, 129];
++                        67 + extra(c, &CAT6[12 - self.h.depth as usize..])
 +                    };
 +                    (v, 5)
 +                };
@@ -12944,7 +13242,8 @@ index 0000000..bbc3e5d
 +                value = if tx == 3 { signed / 2 } else { signed };
 +                any = true;
 +            }
-+            self.block[rc] = value as i16 as i32;
++            // 8 bit streams are defined on 16 bit arithmetic
++            self.block[rc] = if self.h.depth == 8 { value as i16 as i32 } else { value as i32 };
 +            left -= 1;
 +            if left == 0 {
 +                band = (band + 1).min(5);
@@ -12974,13 +13273,19 @@ index 0000000..bbc3e5d
 +        let (w, h) = SIZE[b.size];
 +        let (x_end, y_end) = (w.min(self.cols - col), h.min(self.rows - row));
 +        // chroma transforms shrink where the block is as large as the luma one
-+        let uv_tx = b.tx - ((w * 8 == 4 << b.tx || h * 8 == 4 << b.tx) && b.tx > 0) as usize;
++        let (ssx, ssy) = self.h.ss;
++        let uv_tx = b.tx - ((ssx == 1 && w * 8 == 4 << b.tx || ssy == 1 && h * 8 == 4 << b.tx) && b.tx > 0) as usize;
 +        let level = self.h.segments[b.segment].level;
 +        if level > 0 {
 +            self.edges(row, col, (x_end, y_end), b.tx, uv_tx, level as u8);
 +        }
 +        let q = self.h.segments[b.segment].q;
-+        let step = |v: i32, at: usize| {
++        let depth = self.h.depth;
++        let step = |v: i32, ac: usize| {
++            let at = match depth {
++                8 => [T_DC, T_AC][ac],
++                d => T_DEEP + 1024 * ac + 512 * (d as usize - 10) / 2,
++            };
 +            let i = at + 2 * v.lim(0, 255) as usize;
 +            TABLES[i] as i32 | (TABLES[i + 1] as i32) << 8
 +        };
@@ -12988,12 +13293,13 @@ index 0000000..bbc3e5d
 +            let luma = plane == 0;
 +            let tx = if luma { b.tx } else { uv_tx };
 +            let unit = 1 << tx; // transform side in units of 4 samples
-+            let (scale, per) = if luma { (2, 2) } else { (1, 1) };
-+            let (end_x, end_y) = (x_end * scale, y_end * scale);
++            // units of 4 samples this plane has per 8 luma samples
++            let (per_x, per_y) = if luma { (2, 2) } else { (2 >> ssx, 2 >> ssy) };
++            let (end_x, end_y) = (x_end * per_x, y_end * per_y);
 +            // position of the block in this plane, in units of 4 samples
-+            let (px, py) = (col * per, row7 * per);
-+            let dc = step(q + self.h.dc_delta[(!luma) as usize], T_DC);
-+            let ac = step(q + if luma { 0 } else { self.h.ac_delta }, T_AC);
++            let (px, py) = (col * per_x, row7 * per_y);
++            let dc = step(q + self.h.dc_delta[(!luma) as usize], 0);
++            let ac = step(q + if luma { 0 } else { self.h.ac_delta }, 1);
 +            for y in (0..end_y).step_by(unit) {
 +                for x in (0..end_x).step_by(unit) {
 +                    let mode = if !luma {
@@ -13003,9 +13309,9 @@ index 0000000..bbc3e5d
 +                    } else {
 +                        b.modes[0]
 +                    } as usize;
-+                    let at_x = col * per * 4 + x * 4;
-+                    let at_y = row * per * 4 + y * 4;
-+                    self.predict(plane, at_x, at_y, unit * 4, mode, x + unit < w * scale);
++                    let at_x = col * per_x * 4 + x * 4;
++                    let at_y = row * per_y * 4 + y * 4;
++                    self.predict(plane, at_x, at_y, unit * 4, mode, x + unit < w * per_x);
 +                    let mut any = false;
 +                    if !b.skip {
 +                        let near = |line: &[u8], from: usize| line[from..from + unit].iter().any(|&v| v != 0) as usize;
@@ -13018,7 +13324,7 @@ index 0000000..bbc3e5d
 +                        if any {
 +                            let kind = if luma { KIND[mode] as usize } else { 0 };
 +                            let kind = if wht || tx == 3 { 0 } else { kind };
-+                            dsp::add(&mut self.planes[plane], at_x, at_y, unit * 4, kind, wht, &self.block);
++                            dsp::add(&mut self.planes[plane], at_x, at_y, unit * 4, kind, wht, &self.block, self.h.depth);
 +                        }
 +                    }
 +                    for k in 0..unit {
@@ -13028,10 +13334,10 @@ index 0000000..bbc3e5d
 +                }
 +            }
 +            if b.skip {
-+                for k in 0..(w * scale).min(end_x) {
++                for k in 0..(w * per_x).min(end_x) {
 +                    self.above.nz[plane][px + k] = 0;
 +                }
-+                for k in 0..(h * scale).min(end_y) {
++                for k in 0..(h * per_y).min(end_y) {
 +                    self.left.nz[plane][py + k] = 0;
 +                }
 +            }
@@ -13052,7 +13358,9 @@ index 0000000..bbc3e5d
 +    fn predict(&mut self, plane: usize, x: usize, y: usize, size: usize, mode: usize, has_right: bool) {
 +        use dsp::*;
 +        let luma = plane == 0;
-+        let tile = self.tile_start * if luma { 8 } else { 4 };
++        // samples this plane has per 8 luma samples
++        let (sx, sy) = if luma { (8, 8) } else { (8 >> self.h.ss.0, 8 >> self.h.ss.1) };
++        let tile = self.tile_start * sx;
 +        let (top, left) = (y > 0, x > tile);
 +        // which predictor stands in when neighbours are missing
 +        let mode = match (mode, left, top) {
@@ -13069,9 +13377,10 @@ index 0000000..bbc3e5d
 +            (m, ..) => m,
 +        };
 +        let p = &self.planes[plane];
-+        let wide = self.cols * if luma { 8 } else { 4 };
-+        let tall = self.rows * if luma { 8 } else { 4 };
-+        let mut e = Edges { top: [127; 65], left: [129; 32] };
++        let wide = self.cols * sx;
++        let tall = self.rows * sy;
++        let half = 1u16 << (self.h.depth - 1);
++        let mut e = Edges { top: [half - 1; 65], left: [half + 1; 32] };
 +        if top {
 +            let row = &p.px[(y - 1) * p.w..][..p.w];
 +            let have = wide.saturating_sub(x).max(1);
@@ -13079,17 +13388,17 @@ index 0000000..bbc3e5d
 +            let want = if size == 4 && has_right { 8 } else { size };
 +            let want = if want > size && want > have { size } else { want };
 +            for i in 0..2 * size {
-+                e.top[1 + i] = row[x + i.min(want - 1).min(have - 1)] as u8;
++                e.top[1 + i] = row[x + i.min(want - 1).min(have - 1)];
 +            }
-+            e.top[0] = if left { row[x - 1] as u8 } else { 129 };
++            e.top[0] = if left { row[x - 1] } else { half + 1 };
 +        }
 +        if left {
 +            let have = tall.saturating_sub(y).max(1);
 +            for i in 0..size {
-+                e.left[i] = p.px[(y + i.min(have - 1)) * p.w + x - 1] as u8;
++                e.left[i] = p.px[(y + i.min(have - 1)) * p.w + x - 1];
 +            }
 +        }
-+        predict(&mut self.planes[plane], x, y, size, mode, &e);
++        predict(&mut self.planes[plane], x, y, size, mode, &e, self.h.depth);
 +    }
 +
 +    /// Notes which edges of a block the loop filter will cross.
@@ -13111,21 +13420,23 @@ index 0000000..bbc3e5d
 +                        _ => (off % 4 == 0) as u8 * 16,
 +                    };
 +                    cell.wide[d][0] = luma;
-+                    cell.inner[d] = tx == 0;
-+                    // chroma: one unit of 4 samples per luma unit of 8
-+                    let step = 1 << uv_tx;
-+                    let odd_last = uv_tx > 1 && len % 2 == 1 && off == len - 1;
-+                    cell.wide[d][1] = if off % step != 0 {
++                    cell.inner[d][0] = tx == 0;
++                    // chroma: halved along this direction or not
++                    let half = [self.h.ss.0, self.h.ss.1][d];
++                    let period = if uv_tx == 0 { 1 } else { 1 << (uv_tx + half - 1) };
++                    let odd_last = half == 1 && uv_tx > 1 && len % 2 == 1 && off == len - 1;
++                    cell.wide[d][1] = if off % period != 0 {
 +                        0
 +                    } else {
 +                        match uv_tx {
 +                            0 => {
-+                                if at % 8 == 0 { 8 } else { 4 }
++                                if at % (4 << half) == 0 { 8 } else { 4 }
 +                            }
 +                            1 => 8,
 +                            _ => if odd_last { 8 } else { 16 },
 +                        }
 +                    };
++                    cell.inner[d][1] = uv_tx == 0 && half == 0;
 +                }
 +            }
 +        }
@@ -13133,15 +13444,18 @@ index 0000000..bbc3e5d
 +
 +    /// The loop filter, one superblock after another.
 +    fn filter(&mut self) {
-+        let sharp = self.h.sharpness;
++        let (sharp, depth) = (self.h.sharpness, self.h.depth);
 +        for sb_row in (0..self.rows).step_by(8) {
 +            for sb_col in (0..self.cols).step_by(8) {
 +                for plane in 0..3 {
-+                    let luma = plane == 0;
-+                    // a segment of 8 samples covers this many units of 8 luma
-+                    let (seg, side) = if luma { (1, 8) } else { (2, 4) };
++                    let kind = (plane > 0) as usize;
++                    let (ssx, ssy) = if kind == 0 { (0, 0) } else { self.h.ss };
++                    // samples this plane has per 8 luma samples
++                    let (wide_x, wide_y) = (8 >> ssx, 8 >> ssy);
 +                    let p = &mut self.planes[plane];
 +                    for d in 0..2 {
++                        // a segment of 8 samples covers this many units of 8 luma
++                        let seg = 1 + if d == 0 { ssy } else { ssx };
 +                        // lines of edges, then segments along each line
 +                        for a in 0..8 {
 +                            for s in (0..8).step_by(seg) {
@@ -13150,22 +13464,26 @@ index 0000000..bbc3e5d
 +                                    continue;
 +                                }
 +                                let cell = self.cells[r * self.cols + c];
-+                                if cell.level == 0 {
++                                // chroma takes its strength from the first unit it covers
++                                let level = self.cells[(r & !ssy) * self.cols + (c & !ssx)].level;
++                                if level == 0 {
 +                                    continue;
 +                                }
-+                                let (x, y) = (c * side, r * side);
++                                let (x, y) = (c * wide_x, r * wide_y);
 +                                let (step, along) = if d == 0 { (1, p.w) } else { (p.w, 1) };
-+                                let wide = cell.wide[d][(!luma) as usize];
++                                let wide = cell.wide[d][kind];
 +                                let at = y * p.w + x;
 +                                // the picture's own border is not filtered
 +                                let border = if d == 0 { c == 0 } else { r == 0 };
-+                                // libvpx quirk: odd chroma rows skip an odd last column
-+                                let quirk = !luma && d == 1 && a % 2 == 1 && c + 1 == self.cols && c % 2 == 0;
++                                // libvpx quirks: an odd last column misses the
++                                // horizontal edges inside 8x8 blocks of chroma
++                                let last_odd = d == 1 && ssx == 1 && c + 1 == self.cols && c % 2 == 0;
++                                let quirk = last_odd && ssy == 1 && a % 2 == 1;
 +                                if wide != 0 && !border && !quirk {
-+                                    dsp::filter(&mut p.px, at, step, along, 8, wide, cell.level as i32, sharp);
++                                    dsp::filter(&mut p.px, at, step, along, 8, wide, level as i32, sharp, depth);
 +                                }
-+                                if luma && cell.inner[d] {
-+                                    dsp::filter(&mut p.px, at + 4 * step, step, along, 8, 4, cell.level as i32, sharp);
++                                if cell.inner[d][kind] && !(last_odd && ssy == 0) {
++                                    dsp::filter(&mut p.px, at + 4 * step, step, along, 8, 4, level as i32, sharp, depth);
 +                                }
 +                            }
 +                        }
@@ -13192,11 +13510,11 @@ index 0000000..bbc3e5d
 +    let rows = h.height.div_ceil(8);
 +    // room for whole superblocks, whatever the picture leaves of the last
 +    let (wide, tall) = (cols.div_ceil(8) * 64, rows.div_ceil(8) * 64);
-+    let plane = |k: usize| Plane { w: wide / k, h: tall / k, px: vec![128; (wide / k) * (tall / k)] };
++    let plane = |(x, y): (usize, usize)| Plane { w: wide >> x, h: tall >> y, px: vec![128; (wide >> x) * (tall >> y)] };
 +    let mut f = Frame {
 +        h: &h,
 +        probs,
-+        planes: [plane(1), plane(2), plane(2)],
++        planes: [plane((0, 0)), plane(h.ss), plane(h.ss)],
 +        cols,
 +        rows,
 +        cells: vec![Cell::default(); cols * rows],
@@ -13239,154 +13557,196 @@ index 0000000..bbc3e5d
 +        }
 +    }
 +    f.filter();
-+    let y = Yuv { planes: &f.planes, width: wide, height: tall, crop: [0, (wide - h.width) / 2, 0, (tall - h.height) / 2], chroma: 1, depth_y: 8, depth_c: 8, matrix: h.matrix, full_range: h.full_range };
++    // The layout as `paint_yuv` numbers it.
++    let chroma = match h.ss {
++        (1, 1) => 1,
++        (1, 0) => 2,
++        (0, 1) => 4,
++        _ => 3,
++    };
++    let y = Yuv { planes: &f.planes, width: h.width, height: h.height, crop: [0; 4], chroma, depth_y: h.depth as usize, depth_c: h.depth as usize, matrix: h.matrix, full_range: h.full_range };
 +    paint_yuv(&y, false)
 +}
 diff --git a/crates/own/codecs/src/vp9/tables.bin b/crates/own/codecs/src/vp9/tables.bin
 new file mode 100644
-index 0000000000000000000000000000000000000000..95d84b8946950aedb162566964c3a1d43ef11b81
+index 0000000000000000000000000000000000000000..d4bf44facd36eb7b8ae5503c6e34f2e9268a9a4f
 GIT binary patch
-literal 9038
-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
-Wp0;(T8)(L}jt13&ZxG=-1pE)XmF-;s
+literal 11086
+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
 
 literal 0
 HcmV?d00001
@@ -60541,7 +60901,7 @@ index 0000000..bc46c5b
 +    assert!(wrong.is_empty(), "{} accepted volumes that fsck.hfsplus rejects:\n{}", wrong.len(), wrong.join("\n"));
 +}
 diff --git a/tests/all/main.rs b/tests/all/main.rs
-index 3aabe71..700bba5 100644
+index 3aabe71..056f803 100644
 --- a/tests/all/main.rs
 +++ b/tests/all/main.rs
 @@ -8,6 +8,7 @@ mod container_dmg;
@@ -60595,11 +60955,12 @@ index 3aabe71..700bba5 100644
  mod ufs_judge;
  mod ufs_old42;
  mod ufs_oldfs;
-@@ -149,9 +156,13 @@ mod ufs_ufs2ea;
+@@ -149,9 +156,14 @@ mod ufs_ufs2ea;
  mod ufs_util;
  mod ufs_wapbl;
  mod xfs_common;
 +mod svg_text;
++mod video_formats;
 +mod video_slides;
 +mod xfs_crash;
  mod xfs_extdev;
@@ -60609,7 +60970,7 @@ index 3aabe71..700bba5 100644
  mod zfs_resume;
  mod ufs_wapbl_small;
  mod xfs_quota3;
-@@ -184,3 +195,5 @@ mod reiserfs;
+@@ -184,3 +196,5 @@ mod reiserfs;
  mod reiser4;
  mod container_vhd;
  mod container_qcow;
@@ -68247,6 +68608,1132 @@ w#J^<!L>l6M>7O6_=a>=xrPL>KYWhoMPZUJ-m)f5wq4!@RaIkiDda~310jsG7@c;k-
 literal 0
 HcmV?d00001
 
+diff --git a/tests/all/video/h264_444.mp4 b/tests/all/video/h264_444.mp4
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ce37add71073538af3477cf95ce6bd6a1e2882e
+GIT binary patch
+literal 3375
+zcmZuw3pf?&8~;$D5;k2VHMT=k=a@N1LXCARDz&zjRO&S6%y1@W&Kxu2pmGac*i^QQ
+z(p}qylrD5zbVD~%Nl6<eml8^~67qkB+S+~ozh}PN`~KeR_YD953gjZxBui5OXajyF
+zSz3%~<Orp<Ljce*p=eqI08mmI1rGiNokjqFHP8b5_YMC#fd41~aQVjkf6xX%+nHmq
+zU;sb>7u*|D=R4w8@7CYR`tVir75_Q+#^tBJ1Ox=mu>gS4gp%dH^U&wF*H$Z+!buDO
+z08#jVYZn8)U%uCRErkkP$$Sl~A#vjCo`)Za6SNnm!j%Ni(ZVQF6$k(@(NMikzfV(u
+z_vuFC48e1F@cO}_j1ubGYgw?IObGzUV>$Ngh47p#{?fj)`8QmE3-AJ<cks{}=8b9O
+z_OM8Th!9u|DM?wl*xv3tqmey5000T5k-KZX2LpSafe}IP!NARF*71+@VgS$qF#wqA
+zuK(ed7U-{NJ(*(K^YJ5ZZ=}Xp^_Rr?#7txy)7N3$g4Estz(|(s?S5}6eOzsRKbqxO
+zd9Spu@GrVPKP<<t=+o&pebJk+oSgo~*YN-V$U<?BzqLga(Yx}n`2L0{oMbSyns4Gi
+z5R!e*!15?Z^A62%tk;-N0C;1XKzmq(*ozRDZ?Rq=Ll6MyzoT%B13-KIfc`x_2~VcK
+z%&V{TI=gMsBdBs*ODo?`NC?SkhJX-zJBX1WumdDP2*fea5fVaPBC)-l?Hr%!o<cjw
+z)z2N0(>NiAgpfO}j!+VT93+NeiBJrSC6EwOaGcu7);26GOvJx1T8XJdG!taYM-eGF
+zN(l)eTFsHPigkkIm<*Gn2*eP9C<5VxOi9awQN#&$f+0+WDI-_{g~KIIaJU4b2vk9Y
+zLu{ywB2Y1;W+PC9pQQ|rA|e=ef<-V4QDiuQOL>1VL=jR3Qw0$yVh_m`3{7EDia-&F
+zV+f^^WKkG$2zS8c9Ew2l5DJAMoWSrEw2DB*$Rq@T0x_18s@Y&t%`^HOgs7!-U?59y
+zs6E6f7y`ptR17I;Iv7(B7%u%PLm*a3%873R7*a94A><^5aeNx2iX#{$CMR$dhGfc6
+z28)o&X-bW8C=9V2$;lO%Ovy9lw2I{zj8qZ0lvHsH#v24O7)7wC1d>VB5e!C=I4Xu@
+zQVhq`d_^*;jKugFagrf=YYZdEAO$Bw5r|e3Drpd{M&U0)zQAB2f>d#+cryHDE2T&k
+zDxM6nazaJOLpjtA=5uB+zP${=Do_|=<fuGE4N)?VAqW(PLe!{O43TOngK;E{A|g8&
+zQp^51Nni*IL1F%n)LlfZiwDt~*F&!N-y1Z&d38zM3`3@;bn1iMo=4BR75(k(L@bxz
+z#YHuuY1jO!A*<U<GXGp?VdM;U#MB%$892Urxa;4!16>ccEt4-wNqIEu)w`zB3p1Fh
+zQ;K)aTbLii<eBbCoieB>_TITt>!qTP2KrZ%4f`c!E4r%6$-{M=&gaB#oxSdq<-$?!
+zl|panTerK|wYs`1$BySmyKW^6P7izW=y9&g0LpoO&<`7q?9=IvDnj3TijcFbMqKy9
+z@+<vE%-kR_TzbOlOk;3c%EJY_M&HdHhMxA!+#>K+>7BkI+q?So?hez&tmBURGP>FA
+zC&p)aX1?>+?QEO2u|zv)SYcpur`fgx>A!7U?|7^o8ZcB~V*P4%?Uha>Jm6SC_B4G9
+z-)I9f8|^#;6ZZ6lkq=unLz*_@9SM<<YttMw6KgYV^&2hLsm|huqr`8v6&zns_vCq@
+z;00HuNSUoysNHsIj&XgW_p;bk2d>Q6RiXRiezRGwJuRKFdG3mfdu!h>Ho1ENUzJz9
+z<6$1SH}~|qgNH^fj9+5)`Z7FEbg<n$C!tEa<AL|E;%NQ1&!Y#CD%pgJi}p6FjvO)`
+zd@Hkd%=^k`iz}qtKm8td^TVN&oVZTqzOkxlSNP-RnsEn|<PDeMxmu2!ZDP!NhSxd&
+zIB&g9mQAbHMau-_V_I~^(4Gd7>#E}Y9c6Cq4x?gkUXsRiKDlyn1r#2)xk&fQZ+}Vl
+zqn>Ndl$FrU^I!iII(P2*!gP;z$s!ucwCQ?9woQEL@2<!!+}eF+i$&4`i*SjK&|Is2
+zy74e!{FH@<R=la*t99lz2s8UdaX&0?>CAJV3`hCg{P{)A>5W=y$%A6{Q*B27v0&5i
+z8MouYf8FUa<8bUIhsM)+f@N79welq4S(#7soG#YMC}+>5(fR$7jIWml#+ZeC0)FGF
+za@3REoT>+z`rI5?7*KD$b>x_u)TZa<hbp!Pw>+NWyM?lvC0PDp&N%f;n@uGjxxEKf
+zF^|l}p+%R@rHZ!wzM$lV>%sGzr=*jKT9xJ744yx&WG-vxY+VT5z7yXNX_&a+@SnRY
+zXhXPY&Cd(07kT3`HpBIc?`zD5(k=d3i}y=&UXDvkKCIR9c6)QQplaTlf?JV6)j!lu
+zxMy*5s$Tuo@w=8D%-uF~nPA<^1oQPq#!cSWY<2(e%T+p?S!G}8u9YlmDYz%Fsqx)a
+zw)Vg;yUBinqcN46%l=}L6!AL8PmGM##HT;#Ry|s>)nr83r^$7*<C9O0__!x2=JG%z
+z-R0S`WqV>PBt)89@tM}+?oY*|!^SThnKk!>sT`U->yK{k&Ur^AEYe$HdUR23M6~Q<
+zWbp4Vnv6OWd2iQ_aWCw8YVMj{Iddag`TFmql0!xVV}DI<KH8m_a&YA2){f>ad5-?G
+zv%^%2%|-iXdpv2e@QWS$s?k<lMVKcnp7?xnTA<!e-x(p*W$(ANc`d9Fi3OFRtDJ@V
+z^TtfqyXZp}Cr%Z;+t7eC=hB+$6&V4V%T$R$^VR%&*@<!Eqo!8bUFx*Nh8)ihKG(HC
+zF(=2v{Os!6G5N#cA0OVjLgnMw(@~COSEplSNsQN=C3eWQiZ*w|Ib+FKGn?13H#5kS
+zC)Ab;%FFB<Zw?FC>wf6ztgiATOjyu9rj;q0QtE$arS%aX=y1zKW$UrHC6Vo|9dWC5
+zB5LPx=8~U1tfHMHzvx3V_YMvntGlDL^TaFDruMDf)8FKQVrR*&ZAsl`k#VC0^a!Ko
+z7XPCmQ7;81i_<?%=qDLB*uTbVRo!td&qL|=QZ7y{7@*j7V_NE-o`4mF_T5<lo`b96
+zKcsp2E}g16mgpt$?4q=WG;HdKIhyT$p}YLjr)a|Iy42Ec5OHy3=}?1x5$N1&=AW|8
+zC{4Tuycs)a*_2fF96Z51cBNmvv2TKLLf977TKynHrXg>oFLENlN7p#6xg)&k)T6SD
+zNYC07k2R%3$HXqTPdgHo+xWCONjk?dd1gh4OTzML*1L5JZmI9pH|Dqw5gsp{cP_|8
+zW2>F0$$#e(J#?0v+|lElv{OKRUh?i5<FF?fwf@PWbcp#axopJf&)z4E8v564DXjMy
+zvvi!kqV7f>b7VyPu60KYLWZB~DZf>eu)L@^D&I0EVMny#o8Rh#(mmd$B!aOS85c`e
+z9*eqOYZ;Z^ul26t)cYd$u9PGz+QE69-c0?TL7ubk3)GVauD{ft>6uw-VrsDNaPqR$
+zXm4BJmr01(!w&(<4gScf`gWuCgGW-+?@TIC4Zc2TJ{(=?Rz^5Cq;V!Qp5LC9lVLcY
+zHhnD#y0m8Su+;O=lDM?9lVGkqp<S<g{oS4dIBMe1-GBP4bo_QEyF`pE^o{$xDw8VH
+z`Qt`a=bJcFw|#9}t91*XvDa_Bu)1roy5Z#V`56PS$2mmqGc{&vX}BX4RJCDk!{5KI
+zuJu_NgRC`Pebwu;;mjMi&NdcqeynejEKKogy=wRPUC@x^32VxqPq3J@`O@>!3bzEw
+eg!K>m(f4g`+lle1ibtHsi{ggroHO^gzx^LtfdFd&
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/h264_444_10.mp4 b/tests/all/video/h264_444_10.mp4
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4bf01bd4bfd4f262073edbc1f7eb0c6e1a5a342
+GIT binary patch
+literal 5210
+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
+F{2vFG|CRs%
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/h264_lossless.mp4 b/tests/all/video/h264_lossless.mp4
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d5675cc15ca564b2caf7b46a969e5ab499bf3b9
+GIT binary patch
+literal 3530
+zcmZuw2Uru?7QS?0Wu=NDWfTw;2}!_Ebfl?(0v4*^8Yanvgj6y^R|J(}K~WYS3$8SE
+z5d@K<t`Z=M*vqccL|H%-5LT43g0kd&0e!mrz5kn;d+s^sKj++Y?f?KFCLSwfV*(xk
+z@<6t-F##EgqLX++TM_^YT0DUu3IM?6MX?y*A5a(o09XJyAbY;z9~<y5BLL1{J^vr%
+z0gzvdix3U~U?<L*&8hH><Co|b-{|J>#qtIJ+Rx^dedY=<MHx5-05Cwg82(L!xwx}j
+zxf&jWjQ{{39^>C<Cj(i({F`Q(RxAcr^d)T+n}L3jWe8w1P=N=+XK+!Oj~tc9<}(2R
+zI#ImYpx>5h%9yhmFhr=#M+TXFex!&C&B=1c7*68?0Ip#;_GKV4pEB9dzTx~6&cGRX
+z05JQ?AgAkvMA0ckf(?m4B9b94n-)W+*nUG=B$WaHNJtdjO>P{hNqfM;uyLSPQL~gH
+z4*{S6AOMtIde=Xd1B$GXwUvKQPRiICLIe|jE?ZWX4h<L0^>?15^Xv=2A`GAH{cIs~
+zzVb5J0K+l*tak3$pKWt-FdU1Uv#F(hw(DRxUGUXk!4&{Ni)7%knFaIE*;R(6-_D1}
+zV2co;P}ai#!HPY13Czyn0$D&q1~N;Q6#%@DC?<tSAW;Y;qO8I5m?9JfKrMsEKyU!$
+z7b`1CrMk~I42oZOcwEk2)ed!-yd9Bs6S9Kn0uc(4D7KKuhD5Z7Y)B}{f$0EQK^_D$
+z#n#$;>jrl#TgWBA4WbJeC>^qb+yuf{F3Q9qGLdLwMJAGMAS;N4<3dMk>*(lcg6w_?
+zxCoyh5QSOGvJhA}j|*8r0wK;8@G(b-j?fS~OoBux6DC0nl*Sd%IWWnQ=tzVRKEjQ~
+zP?#8F<4BCLfp{p)LSrB-lEy<}G9<)eVIst1$Dj<Vj824jC{={;!%&z+f#@uefQL|d
+zC`^KI5z6JVF_;M1$JjIII81`*5j>a(F;IjNC*Y$nnY4;Tf|v+~Q-v6ZErf|*0z?R@
+z0wxnfahM3<ED?$@FqjN+1p*GjLJ<b_i;e_gTs9s3svtsq(QFDjn}^`CGT3|^6>$+d
+z%7BRwjT<RKVySciPl(83V>lb9vk)3r=1CXuF<gYO`6z?R=HntnMqr8%9x6LTG|CQR
+z;X;@ManM*cABV}SiJwK;4-1o5Ll_<9qx47|wk68aiV#_cL@36BiI9j6(<6iskA{m-
+z6edCuLYN2=0hkwtrX5f&YkS$4nEkYLmGvzu=aX4-#+8zV=W@&+6-$!t<V|O14|x<c
+zOQq782U;2@ojeYGYOpNZP=_^ZX`2N<d6{W%o#&j>Csa$A5ogY<jF0sLiSrUAe=4bD
+z8M{}6^mMIh4WAn3^VX^1RK2bv(t^60JE?g{qn|I{*7dHy>G<f2x{rYa7kvh&o;BvZ
+zINFk-{rc{Ug&FY=e&{N1mF$@>O>?(>iHe7Amus%u@9>|!PwdYRmT6w+)Rwf?Hh!F0
+z8Q$CMX&$Sj{_7>hyStL2r&N>Rn?;rGFCS)0H%)8)rC%G-b(FYVdD+MFWq;VUM*eVQ
+zl{JYrc1r!dTC<}Hb;ES6fuh$**Kr^1rBN$#?w6DkehKgt=n@;RsqGAY-*Z06<L<eR
+zbjjkvL6uwW!PbGtNc+Zg4rraQG~YdH;art@PkK4tu4XrW(o9rmOXDT@$S3_Odh}@5
+zk1r1>QKZi`%cI}*=jMzT{&c82h~hR7)z+@jsPbwewt?Z`ktk9XNKH4H@ME35X8iXo
+z4>%R#{rb&>13O|FkG5&z<=6?m1Q)b(eSyL8_@%|Bz0s9-&i)$Ie9&p?@Ufv0u^Lq`
+ztvi#p<5tt%K3iT>bjkb6*mnV^>MT_*>z(-1i$u_RM)+RiL3&NOhW{~-!r!fWuV=&s
+zR!Djv|NJvZNZbt`JRC%$yy4Vlmwazp^!xprPsSf29GCXrcGlN>2PqUIn)O<5jYiaG
+zT1psbNA7Dg5Nx@5;i4<?rCQuaH$tlIDtaFsiw_PT2;F;~<>1m1n!h380;Pxd@gmV;
+z>7BlZ0@A598Y?zB!UHq48Fis@cB|C$O)iI|sMtL^Vt?kMP|?eWTe@Y>b~S$avJ2uO
+zhCBN}?!MOL=J}B}>+%(r_y(*L=(;P4HxZui_1|KiSN^=i@RFh4I?su!H6N4R(s%fT
+z#vOA1Q8`{wvh0oDh`?ojQ?>ut^7r;z#^e0X#vmUZl@^~5&hxw7<&=;&v>6|)S7>)q
+z-XEXN&?<O0X!U%*`5V7{qr$QRzvbkumX)QA4^D-jUtd3cpyQ>Hxvxt0z2Q>dejnr4
+z7JTa~Di0Me#<||ua=Az@bIs^Jd~|cFPJ2FSn~}WxCXOAcJWE{plL6<}i~CP3_u1cv
+zrnVWWzI&A!nseVc<*Dizy|bk)Z(G_}MAoW36w~PpRln4>t4_;)xqz6=n<~}i!x`#@
+zHP0+fM^~uTWu6FrkbH-TxDOR3rgo}4B^;N6gsp*16UVT`vB#&kl)Thq1!=B1EUMAB
+zSO9jp52Tg}I>3R|`(SS;-Thhb2IRf!Bfp!Z7H&z+3_Q+A5Bt5uso<b@-2#(0>fP0p
+z2H*4!ah*q6ag=18znX%1lJVpWof)p(nC(!IrSEDnk&>PmP%65;=ju%V<qd{?e`7aI
+zY8@hWU-k2$QO#@W=DT@0ry1U_eP<kW#*?gYPjyBA72Y-2G<S)k!3n}*i{?^h#0Bf(
+zx_O4JK`nTOGOb2KoL5^XUyu;tF3r&yP0?C7nEsy_5AWkG=^@^x?}aJB+D-9cspqd;
+zD|hB=v(IWw-h0&FIbybOl3%#JuzN*5gMH0OaoJg0f1AUjYrxM7GIJ}G60BRqNBu)5
+zZzZZHpWYpi8l0%QV*JW<-J4g@W8Dgz?ORN4d4zUY29D;W=sb=Q5LFKt44ExBS|8S-
+zU8wG0_zX9%ubueRe*`vJT-|7%U6frQ4vn=Z&l|Ce8k3wHb^3ATPddC++pKToX5&ml
+z$p^I%4Mg{T-c{qhS=FvTTAZ61f$AGwBg?KqXW|Pz_h;2)rA#@z`sG8`%F`x#fo*YV
+z?}KJELhUq@SDR_+>720_YVM7EkTt%voD}k5yY|6#((BPRajm=lIQv#Sy!iXm%?B?L
+zTh@o^8Y@+)7AAF972CTGr(^{k-1Q{SH&rA5V$YFRYah2-**?kanb{Y3c;CQU&cR>n
+z-dc~dlZ(jgBr#?tIGd`uwb%AT?X=v7i9Z$n9x57k6|2<z5xTxTW!fgwwXG-f#iYx#
+zjlH^4;>qFum3oVVhIbJj_iL`4P;6K<YE*mlI9sDnyFKYBU%qqdaK&ANV!)bFbqfwm
+zd25(>v!Y6WJgEPo(;3$B?T%>!k%s~{?ChYMN<(r~dpEmz#a)c=-ErGtb#jel;Z=#A
+zVx9Xg_xnGy&Ngf`-KSc<bt!g`%UQzQeR|}8Lxf@fv$gtrOFNl0AE&b0Yoj=O97}cE
+z3$OP%F<Gf6w-p#QZBq<;zhYps*;u{HLW#A3xz`I{SYtx0x@mpqlakT)S5F&4$y4!B
+zzukPgW73O0=q4F56&%&(s>@X!nYuFQze~wLSxJuiDcrq%*o_t$x~WV*yz-fO9-usY
+zo2-7R%JSA>*YtZIcBE=nSu6=P{8a4Ibat`!U-9ad%ez#<&xCqbWgk*A$>K$w(;f+)
+zuc#omwqY=4`G$>bUUPO&MQOwnpYLsANRD-z7FphDxTRo2AAwi>#)%s#?sm0YLM}?V
+zQ-n@aXNr#R9L8>RxmmURer%_y-Oir#J}UBW*G0*@R@b<fTf`+DM89K1=%^FT#`RT&
+zMxkqu(K@^TzLc$B;Vl;R-L{IYlAo$P+B5IY2xl-WF{kUX@tbPN<6MTypmn(wltYg$
+zP_a>g{lm{l=*~@j6w@j5?@m;lw|GcBO@&Vk`HG+WiY-Ty`=8fJ3tLrlo0C0uPu;K_
+z6~4*gSe6Y`>JrM7UqrvKTM@44o6Glbp*%`@JSL~6p=Xp3;Mu0^aASD?Uwz&Y(x2KI
+z&6BQ%8l@9s922`$1M-Sl$67Lf=yYTRgKCL;${)4VF@258)t+I~isn<=k`H2R@Ono>
+Wsr@=nzwxat7q${u>z56k{Q18sp;R^i
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/h264_lossless_444.mp4 b/tests/all/video/h264_lossless_444.mp4
+new file mode 100644
+index 0000000000000000000000000000000000000000..a26599706c0e4f7b45573f27503edc3a184dda7e
+GIT binary patch
+literal 6222
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/h265_12.mp4 b/tests/all/video/h265_12.mp4
+new file mode 100644
+index 0000000000000000000000000000000000000000..cef492a49f9c6ea4523961e937b243447cb9e0d3
+GIT binary patch
+literal 4807
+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
+YLH{MK<-}<#<c($RBg%@t%xkFoUuY)8S^xk5
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/h265_422.mp4 b/tests/all/video/h265_422.mp4
+new file mode 100644
+index 0000000000000000000000000000000000000000..cde01379413eb35b4f506cd36ce073d1927cf1dc
+GIT binary patch
+literal 5159
+zcmZ`*30M@z5}p-BL=+Fa2uQ1_7&EX3AfRIq5ip|h!W*BnGrhZ`bM4IRa%fbdA&Lhv
+z-r@}p&!~7rjHvNI1I8<gVmyh8QPJlWL`8UC&n`&vz1QFFOm$UtcUARYHHBfAk4Z@p
+z8Cl>ktPzIZj4bFmF<6IT9s!&n*f9)aIlG0%{x)3x#4s!X(_rZLar|w9{X>Xhksmex
+z*Jy-c%||K{ISs?GNy;?!OqT|Vb-M>N;5kN}q;C9UuAYk?4g>rlt;iUL`9M}y8tmZM
+zS6%B~%+U;qVHn`(fBLS+P^=P8sVi{{%}RC0+8G+w(P)feXeh*yJk3I+<8I>^-h^S8
+zmz`5LZD^)H?U4D<5=1&^Ai0N4Vu6Ep50Moki($<!$%<TeAsP&8cH9E(x&~|hJ|eM5
+zEDpoeKN^~L@uZy!)dm`LfjX@ou#7QT9~#nNQODX^3~NSM?9@O_V>b-L)}aU1`8ify
+zQ&ojwo{a&f!8$~0JT$enNWn$baKW(7%U3n)f@!dTD2=-EqhJq6YqDa@)Pmg_i@HF4
+z{1Vv}(_pUAn&Z~&Ha#(oTj4NGlUnEa`LoTpn;qy7d*g6IPR*<n)x(gLAi!v2SQ_ZU
+z!+QZ77y?6j>u{5n(rNX2V`#+0c!swnCr*qVI1uOzf%-sg;>6HkU}Tg;5N2eQ-a4)N
+z)EgNE;2<tg9~u%AH)za2KnXOY01gHUVv59=Eeg<Ubp~9o)rElosuvh)V-<!HB$z}>
+z@G~%&N6HpO5hH?vkYRy>WCl18M1>J}IRa3kjiCvhPN&lv!huO5IfyG336iu-=s=Pv
+z0$#vHPN1QKaJ*z*LQ`30IKT>KoP~DC61Wa|KtoZn5MhAfMVo?CvPkHGNt6kFNRZCS
+zl%Pz61}BFG1BO?i#F7*wv_KIQlEqaMWI_wnJ#mJn2raNMW(%$`P$G1|W}$H-O=y7x
+zO@slNL9(ong!2NAQvz=iB#z`M)lLbDkW_FBBxxwgfaH0YY*bg+X!Np3G+=m>04$_z
+zA+(64Ku#1SlEqmv1+5W8$m3=~1RTTT(_jk2D}+7-)Kgku7DSvCglQx?hR_0|(}Q4O
+z#7UYI6+#b;xR@f5978*$xRD`|j}p~jsa^}}_rYbBq0}(Q6yzagQ;1*`23f)D8CoEb
+zH0v;17Lh)3fZ-L1#3g8wplkt@Vk2~+s_~Q!mzh*Zgdr^nQVM#LoCr8F8CRS_T_{j&
+zXb&jij*HYe84_8~U>S~4aK(l!parY*_O*ac;Yp66aET_gfm$`32qCyc1DP@N7RCW0
+zMV`ipfR`MmBKuVmN)A^jftMADWOztBG=Qu~0&jMDCUb(ISQy@{+RZ`93<-nNBng@j
+zYIy;7n22C20}c{8Alr-_B=mrT63Lq(5z+_LUo~e}QSJagZBr)}4uT|z5=@;sNC$R!
+zl1)j4xGYh)$WSt%p^+7+X@oXH3uID2$IGOk;?XGr5=|I@3|UAij2$8|5ey(Hu_?G3
+z49O7^0XLDd;`ADU5wTSsno%~K6=a!(vJ8wLmC)5I67AfG79mfvN(!L`qMU-RLXWP(
+zK?~OUi;-v)ErwSyQ@<@`w2FesgrG@D^`t}*lvM;)k<jY_BTA&g2!t*$SPMjB-Nc{;
+zq*V<#p;EFULEfxb>JOxBiUc7@6?lkKf{j<4z*QuMQgF&B0jt>oP+chUR-$k-LIJRf
+z9GOgnh9iRE8(;*t8|^?QQB4r+P?9MUNzunmP>X;<gaF57YXK#&f+R`|N9chfk-Thz
+z5}|jnIZ~0BWHhr#0!Oj}syH+wi!7OfCow!NB%vKxme78tRa1$zaR|34aa2+t5`xO0
+z9!DHepm0_;5@En@V{nDx7!|uFL7iJ9gldxjoC&U?RS*^2D&nFjBhS%Hf+n0r+0Lp_
+ztP^ply5k}#%MLA3uCEWyk`ky5ag+&E#AS=Xs=26^NwhCz!)eGWByLq<tzH@W5}<P}
+zw4_s$Rwa-+;?jScF|>qg2a0zJE<*;W*&s7AE<u|N>q|jBTPE%B|H)W^L?~>yPNql}
+z;wF+(1XK<j5OrYvZ&S5cIHjDO(ACkDV#8@hRs;!o<p7JL7NE>TQWShAUr16TNmEMQ
+z@_MtC6cGWL62ugg<b+PWY|@4*Xq|bwKs8$RRS(vslg#jD7OLSvVTE=IC#{H-?P^F(
+z3}k6w6&;@klubPD0ICk<YF&ZHN%RfJts<dq@Lh8v5=UtY6&a{a0Q&3*iXw0bxe)aT
+zl8Qx%RFE6IfN}+AQSJE%q1mX{L$;{>T`Q54MQ1aI7+yw2a&(=pKBej(!#c`}+L5a5
+znM1b`qJ3mVrc|z@8Fb1V`^bu%>X0?P?38=S3MG8h_ZW>~n9)WnsFR(*LG_JBmxf&{
+zM>7&BimY>;I&j9(8h78O2xvoJnp7979>tS(Q>Zpj7aFM3qPEk`BteK_O>b~CsbE;s
+z3jvzleqh%R1Eh^#`9BKiH{;0SFPF}UsaoRW2D*GZXC2iue@XQ1)>+5SyDn|AzVyJ0
+z$#Y)b95VH%9DzFi#f>H%Gs^j*jIrK}nk_7TeWmG!ikJU6;Gg*Xi*AOQRV&=bEIqUA
+z$S>)O|A=WBk(cwwHt!}AgtD*7eEUrC6v``1Z{9^`+@Jia0{^qCe(CqQF6~CVO@Dad
+zYMbRfUbfUkE%OlcJ?}67^7x?>#_BQl$n31_B`&70f|Yanzc~>%Yv_{$;)0dj<9n}$
+zxjfjM>7G?SwsOLY(mp57PyF;zUe32J?@a?*PFqw=&Fb85IKAgY!4`AW1w%!A#W$nE
+zcG~W|@wwFTIbjzzkvB3YC7gWJZuI>*jXcuVZ*IQpap;w&Gj91kUGI|oNvk2(424NI
+zW8N;?*g7rZbc+%6q{+&>Gx*5%53E~*hfliebNobPLWuo&{;Yn7j&%-SbL~UdOQ$cA
+z%!Jp0Srfi#aYLBazkjZAah9QZN!g0wpNw0%Ke}qlvx4=COS?)Oc$YrcZEKsks>bU@
+z^w?K3h|9W}pR5SH^rKs&BLPYGly<>BK^nK)YeCzj%%^`;4`4?X9d-2{wBzY@>TQH~
+zc8zQ9=Jfa}CoevTG>qUgw!07T7@|bIeleTBv3Jed-_m!tiC$1VIV8<3v(xr~*kk4b
+zakypmgVUc^`wcWb`sVGZlI0ywO=z5-F=#Ovb??X)`N{dL--|yBpSt2n!TQ49mpYc$
+z9{e`0i+}X|eXh@y4Zk0`9FS4kXknMVIsf+fc6Q4(+3Phcp5!G>zI3<QOx=pb$I85V
+z?J;(Jx{%pg{Wu<5lr}gebLWpKY?I+RI?m631<Z3PStn(Nhs6dxz`Q=(+b@;)P8@Ub
+z`{6yho?B4TqtmhQ(^FPOlHE?1J(;;}&_rF<nYXuHQ)d`WQu?D9Kbh2w-jRCc;*FCt
+z-#$Au!^fD=4t7{K6OPS0RpFD8zpU;21tX_iXuI#nNd1eMFM~htC-h}r272p~TJ2~a
+z6aVxFB{scr-0ii({=Q4Pb;{W|J6BU{T^gO3nLY7Y@edr|c<sT6(gR(S(poJ^?z54E
+zztj|kky+{K*NWCQo8_OEIOb~X%B1KiCHp=54a#VImw*1#!t~XxQ-3_Tk?eh-V$!Rg
+zg{OKiIz``H^g26tYvTD!-CssMUas8fa(c(sfyU4B_T?t@KUqcwXxc2&z1rWn_3Nx9
+zQ67oqq26tx2Krg!a4)jyMy6<#n}2ia%Y9>;@9ddc-sXs0(TMrw@ptF_n$Boxw_3iw
+zdAZl6$AWg*wGSsF`z;wcs(Vjvd!VOV{|`$>9gPfs@8REN)W2tKt}5H=7xZam>gP2j
+zRoj{yUS2)!cfCW5`@&B~l&o22eSXP@vT1!;zuF>uLQcyKrN1p|ImdVZk#<!DLF3wA
+zn7)0GTzqG@=l1Q9o5-Pq=k=R@J#NwYU9soj;mY<qf<voI0{o5^xu5S66!+#Kf3#!y
+zz3E>+I&g8J5)syHxzRJx_1y8`b>A$HT(ThY&F>qQG=Kf+iQiUbzRa7kc}rwZE8X|6
+zuGJ5%rNus$E3U-Jv(uBKuNRNaIGbvjx2#9+t?!6R&x@l%V@S`X{o#W2R-1RFpZWDG
+z(CPOz*2vvmigvFr%A($`_|K^`(-Zv%hYT6kK67=Wh4(X#uPXiX^VJ0|^U@d2_%L<Y
+zq${r7OUg$*DL&X3V@?)@6jTkN<8yz?D(tcUifQhj!R{5&52f8hK<<`q#epR&#kTJ+
+zcCLIEAZ;Ay>oz{=8SM5+i^-jW=5;^c>CoJ!=Mre|{8b76%DORlgSq5WYYZRUYn^G=
+z<<`tB>-^W1z3=qO$zCVMSu*aNiAc_=2umM*p>xfLw4|{;-;{J%e#7?l{S7TkJeE~H
+z$?R7A-Spf&U-Vn>XfLzA*Rujs+weJuZuv$netM{HNZ`H79j?B^+UpB0bLKe}Tg?M|
+zmz>i)n>OHwg_YG?9<KaZu+2$rq^~>>@Ymv;MlnP1!YgItuX>pSdK}z7rElYujJTyM
+z!++)e6<^k`Fu-kP)9POFneRXRY<Qj&V?9&8XMl_M_S~^IgWJp0+1wq6c5IqnE~Lo1
+zuNU{aa<S6DGIp23_r$JSCjZ`}Z>4U&%@4dj-4Lqj)M8xI=Puv);lmGy-tjgpcy-~#
+zPp!gtTqtQW{^W@2f?HdMbTw>*Q$4Rub_WJ~*_YbBT`za?T{Y{~yN&05gYL22=RPg^
+z0sC=GkgfD|MDxox-JWD0@r^3n`&V`^w_OiUx{Z4_Z|7BF^XkhH;}_ra()Mrep2C#O
+znml9dvfL4hjoxwZ#KG2Y^S=v<z8hPS<(q$`{pn6Y;?3EcKYtpKHhzPC)Yz$MK2;s>
+zZ&@|_%CT;fn;reGW~j~nMdxpC>@D~;YEjMh?moNCPY;Jq@)aVV<j+ofANKVb&u%_*
+zuZ6uUpSZKb-fpYYKD|4+Hrj9RzF{BQSG3xeaD8WBA932%q+LB*#4E9#ZdMn5cX0cr
+zduP*XNn@+L`M<9#ee3;V+q=xe_ajCQ?eo(2`=Fq#!O4wlz4A+1eZRISFUz$iqiFUj
+zYhPmSCNAbRu_@nWdF_i1-MeL-9dx(vknyAKBU_h8wM{(p)tS+!OAq$%aoqF#{6o{1
+zhV*Tj)?#S?79A3P#q!AUUa+dqpYIREJ|Nc2Z}s8v(M;{->-Wdq+Lm9mVd8?a?Bcnu
+ji{Gz!Q&^o<*7et8$8^5G`IOzc-#x!_o?JL|dd+_UlaF#r
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/h265_422_10.mp4 b/tests/all/video/h265_422_10.mp4
+new file mode 100644
+index 0000000000000000000000000000000000000000..c041529cc929d7c8267dc42973cd62fd3fb846b1
+GIT binary patch
+literal 5135
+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
+ON2|Xt1!ThXOaBFtBTi!g
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/vp9_422.webm b/tests/all/video/vp9_422.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c320f25b2b23f1c57a0a3a0650044e1d284664a
+GIT binary patch
+literal 2978
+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
+Y=SzM_#5Q37tttB$;9e}Sb{E6=FV^*q6951J
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/vp9_440.webm b/tests/all/video/vp9_440.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..25fc4e3fd9f5a7083337d6473ce5e4358bddb2c3
+GIT binary patch
+literal 3094
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/vp9_444.webm b/tests/all/video/vp9_444.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b5fb9a8dcbb70444178ca8f5e074afbc32e83e3
+GIT binary patch
+literal 3853
+zcmcJS`8U*${>NufmL!Cbea&PU`;v7GGPbEvmLX+L$TA^IF=OAi?E8|PLG~pid&%-a
+zi5a_u?AhmiPq*(m-+TXn`#i5-p69&I^YwWB_+-~27Usf2v0&H{77W|NQo#1HR4`ny
+zx1F^MEDTEq3&E1Hq5>Vjpg*FUV=%~k(Q42Zg{lZ<)-AI~Rbuo1Iu_$<CsZZ&t3g{d
+zsv?-txW@rii31D%wH&B6CsZYlu7C4y4#@1^asLbbp{j#S*9KjKsT%~w=s)qYmxGE+
+z%85%tB~3K`+ruNm)!~03{@@Q({~w*&G!~5M4JQx2RoAdU<(!2D@ik-xc|Nxd$AUsb
+z9$Gy_Dh6S}{7XT>WY*@O`S=>_<5nyp155UxCip=M7X0UX^*{_J&!#KTVIV`RFigu(
+z(+IA0A0GDK02s`SO;?o7|DSRgc>AB*Y5GsRY~-Ng(vsqmP$?c~M{6&)mttOSiVg$$
+zT7}{82lq9Mb&U++VM$P^(!WO>Dg*s15VvNdrvb|v7F1|Jj|G7O3v`2EAkceIVizSv
+zP!MGo=$U^FDIo5o%^+!IaxU%rc#0N$=Sx89^10FUScg%`M^bLx6uGa`b2|5)j?4v*
+z=L?)Xr(Gal9{||LTHVu<*{)sY9M)~VX;t+L>3bc2wvXs}i$kAk9A*i$)7>4C`Cg9x
+zC41w%fa7QB!-0PsQ;brt?60BwT=7x^N(39l-&0|>_e1N5wor=m?qR}L2k=P4bN3FN
+z?T591#qU$nO)hG~DRx`&IgZf^313W7!Dkhxj0|AggrnBD(dHQ*DdwBE68kF7`0Ddw
+zOgD#Dvl=aw{IdiR{sjQW*dq^*+v#9Mi&>>I)u#=6g^h2I>sxJdC3<*)t28;3Smsrl
+zQtJX7ZOGb|{C)QiwxQa$aZgFj!Q8BQb2@4P(CsbekTcJ(;>)y_aZhpq0GKyRdrBN3
+z0=#dk=8md9UWaIG88|Kf4#SM1y`rO+%I!VNaIyNy_)=R*&Tl;F`q}<3cXYngT)xO4
+z!}5vGxcR-gGj<u#OO?N2izgG(vy2@oAvK2Fr8gMKW@EH+Db_fedHsmQUoEvuQ&sNG
+zN}V+MkO>cL4(l%OrN3ZoN1yP0?wq}Q*nPe(z2l)A8zv!A)FaJ_8^%~(5p`ZhI4wQ5
+z6JfxmKi?T0`9RLG3X9JmqhxW8IqcAz)WL4$VOFUx6cr$+O8cq83B)s=!?$c!fN-OP
+zP25L{i}$KVNik|OE2l{}Hk-LUK|+n%lPNF0K?fMhAH}teB+j;duE@maMMLdW%p*)a
+z7rW)0?1}^!Zd?09Y(7%~wVwU+GSz5yN2n5yW7K7li-v=tb2Jt6+gMb*r>}1mEWsgE
+zkdtXweaU&LZ#^x6JW{P-S985BLe+3YCrfz$`>Fm}uV_XTNCm&Eba=_BY~zOP0G&Yg
+z<o9bXSH33h!g_8$y|f{T7^76%=(49pJJY7j#6%2lQ(Gxpofd;|)!<}K#)@mCDtp0U
+zHBV%IW9wQZy}o&i?Z|_I4IX}xk?(w0tT)H*!*$<{6G?2&xD@$j)d;$Z^eJR$8b++B
+zKIpXsW6yj3CfXfi3s(lq1H?>k@h;NS&F|S7NdbQ^;-TV97^wgE{XNZs1J7d#2AUt(
+zJ*Ljs>QXzi_oC;P59H2|2f;zs=OsT(coHGpPjatNYLn?bt}FuPEcsyBx8K`(uM)N<
+zG0Y+l1B9DywiNXXrciY6W7Te5C90d5y>8h(?PxvnbCo3eK3S;s>krM5T_d+p`xfa%
+zfOcMi-u$t><F@wXLJvrs<MY#PSq9?$ydz4FqJ6|3`(vP{{N$j<fMrC>U3YS6Z{#P{
+z*lqo&Dn6uPo6`0Tla=Gb;P3;Zy|R$_74bvgSu#(sc{tYp!7iWnnHX6yEL5G(6&PQC
+zVE*ikHaWtpnQk$B__ei$HrIf?E8bxa;h#3yDWid)c@$|errAtqOJvP`d$WP5w1h41
+ze0o`aV&Wn|)`Jqk(FqK_vRaC}dhu0IhXECaQdx_fXsH~@bu~0P*_>;x+t903r<76<
+zDo`NKIhRrYdbgCznXrW8j)}g<9b!pls`jijRE;W@<K?;a+)rK&dXn><8f@_Vl$qe?
+z#ZcE4y$GSpzg+|s!btBmoJLpP&idw#AMCzscs=T|C!O=2!#p9t;?~igx%5!pa6%_d
+z;>P$a8o$%Q8q97_FBH=FZhp>G$5rzqk1+t8LEDISz4dT2tye5N61$$;nGz?+d$ntN
+z1to1uI`du1W>T*g(f{<x7drV817v7U{2vRi8c#emphn>Mk<apEt$pb%)USNZ|A3yx
+z977W0%`8M4ImCn-%H#o5fGy};-gn^3m>Mvpx}1tXxEzO=l5Z+=Mtd2ja&-(Soo;^T
+zJJdfYd9jdal`&ZvQto$A^|+olL&Oik1(bbKhRib7_4W=nAMbyTR8<}qW79pUnz=_6
+zt+v)=e3#h2$#HN~y1ezwU!k0Jg}L_NYX4<T=C+wshskEW74lT~q|lk~f?Q~1-x&v5
+zhz`-GW70!4Z=dg|*F>|{!C897eRrfHNj*h1!y=}9<56yMG+_XZt+S(3m#Z)Ra)Bub
+znzz*&fjEY`G+fhjnM(7@2;2V_TbF1OB2ZcM#+VFe_|FU9%vZ1vw{EXnF_sF1gBVup
+zpK_*Yny^ZKx$ttzj`6>X4p)61ab77ezm%KQcxru9J9r9Ttu3%*oWSBVAj+APRS4Ia
+z&b5|uDALwA54s2Is*`~m`wG0|V@=bm?XzenW-W3*3TmSEJ=&K<_SZf$i7TE<(EJ9$
+zm-i0+5}{u&;7S__8mw#}>^FA!E64tPg7Iu^N@reE-4Xclc_=fJDSJG&(fF~!@=Qt~
+z;fAT?JlNH3R$cLKtqAieV=gQTjm+zI0c#HlXNme)iBhgZGHPKTtaAieW;iLAA?ceX
+zJ~sSHoxH}z2|}2iOY(_vTg8R=c8*nrfq%rJrQ3s>R_&^^2k?q>ZAA7>Y98$h%cSNv
+z<17;G58cCQ?0!|9EfB_r=h$lcg%700d*c&~I?~YhIhm^?Z$Y6O_xp>FBvpI;@c8L~
+z8V&^s6$(bjjZGRjpU#aPbh0dE+?NH1Vmp)Wn3mQnHC)dk#a%s}<5b544SHYAc-W`>
+z5J<qcm<`8E^3$?U))z(drR*5$tb@F7%mh57zEhX$O0Dma2l;AV%I(s>MBHWe8#NFd
+z1k*V)1)XAUA(SeZ0xdf;6?(72?HE22jl_@AOwFq0I{KRTMSMIScb-*{(Bw_@=M;Vm
+zfn=yn@>i>*@8kRCFjGRWO>AVES8%JraE0_3riCNoQ>#$D?xMM)HD%@zYTD5>hM@RO
+z(_tRYa7g(YS_!LVD<=!sfad&q_3%PkPdc+iN7F|^h@z_BzrOZkA4kJUr384f{CAEP
+zTScy4S5rDX{y>@4+1a~}IY*9gKqgX0xV^qd<@OV1Syo?v(>YWh>}j&fMrx(LH}R}y
+z@0HIwdtRP9Gd)X$-5M#OYMX)~&pCw+UdW`iHht|lD~2Z<Z@QzWndaX$?GwF8P<fi>
+z)tpSU8SOrMxxyPYhv;|t^j4xu=7H57a3cCHz>n!NGsl)qz?uHfpD!=mXo2Lttq+U=
+zz_C<-4{+{w{ygLt*JhN_Bn$vP5S;>{3rv7RW2bnmKYsuap9{48DBPIY;M8Tp3&@MR
+z!vy#6B*qF6ORW|qadIH!1gu_oN!ky%*q$9+8I?0)kN}J>N2OX(hQ%F&xzpWCB?w=r
+zij^Q_(?xNl>Ex(RVbYXb^a(w%>L9h#Fp)S$cy*?AWjlJXtRZwiWixlBpZ8S)pOB#b
+z`^&yo$$UrMF4vzLS7=oR0_)ZJLE_F7JP!tCK~HE@u4P|6e)&Qp{^FMP>Y}Y)Tz!>U
+zhx2G!MoaX<KPDLNa`Bur<w;|S8bjfnRFtn|=J^R%NT_3>+N0kUy+42VQoUonTx9ho
+zWDR)n5zbzqS$=0j(NwXujS11fKWt-yOGGGV@VcJgh;}^X_M5mgWfhZM=Y4R`;+dcB
+zZsq*02aDmxYP5B}Ymd!*6#IJ%!v?P=IxY&O(Rx#MgtQ3cabaN$n`3X>Em8wzLgJ9{
+z03T#=N3cHz9@6yfU2j#&&tlHU&k2@LRF(hjgLY;`q(wc*Y5QxpSZY#08lR|8Ec({y
+zcc8)}z>j3dZ+Xe-YkNjdl!|3E#U<pXRQ+;D_oH9e)-93OR~-sSQsHG?EEF5;1vQPh
+zjhyVlw(DQS<!cRN;}BzgTaxfTsM-$qL6${=g$lp4?${+EoO%=doA=>6s0`tY5CMsu
+zxGpK1U@Dx>LJus;YiacrMs?PcTVM(s^WM48QBM`Ck6m}a6JpWLzV(fl^2f0c=Y`D*
+ztLf-rzGfn4|H2Zlfh9ak8k*m+Vgz&#lEh{{9)EK4pGB1HEB?mMLZ7Dl-xjS-R_A(I
+zz#hiV*sQ>V(;U*{Ir6j;f#JvFUy#~_ct(+CwBD{CV%qljCx+|sZ@pf7bpN>R*3U4h
+zM_+D|!XfJ|Gl)B0%!pKD7#W2S7=#BJy(XpnFmy3$fr`<)Cm&4FvR&>S<3b)jRwJ>(
+zpxIqidDitcM!V0*t<;5<rztN=#g(q<j7cbL46xnUr0Zmck6y8p&#OUwoj6iJ*&}sH
+z#PAQGJ$pz}a0wi8o&`O+NG-q_^ohySK2?yje7QB){`TIsv;Os(9bYCgvE?^n)OSop
+z#U=&mR9%PJjD<{_ICdz`%8lx35jO<E$|h}ytZ`<PnTi#eSx4z6=j4Jc69`1+bUR7H
+zb(7WTV+kRDx+gW|$0@)}^8(rl9_ODN`)N;$-H5T$IX;EBpN>6>%TT>|f;B}>K@w{|
+zF{~+ZfS8zaKoW`|kjUiMn!-T(9*T>J(b8%sRuFj86JjY92y&^^|5NvlL4OKqLR;KB
+SET}2+2n*iDfh%^f<o^PNW<G%c
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/vp9_444_10.webm b/tests/all/video/vp9_444_10.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..6fa7cc90c520592781ce8576b5cdd03e824c9383
+GIT binary patch
+literal 3719
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/vp9_odd.webm b/tests/all/video/vp9_odd.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..0aaba92d3048a540b68808855a6954b94a29c4ef
+GIT binary patch
+literal 2549
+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
+P>DvIu4=hLJ8o>E)%aOh#
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video/vp9_rgb.webm b/tests/all/video/vp9_rgb.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..db719cd952594d492b8129795fd9980afa4c6312
+GIT binary patch
+literal 5071
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/all/video_formats.rs b/tests/all/video_formats.rs
+new file mode 100644
+index 0000000..ce97b51
+--- /dev/null
++++ b/tests/all/video_formats.rs
+@@ -0,0 +1,57 @@
++//! One picture of each chroma layout and sample depth the video decoders read.
++//! The files are ffmpeg's test pattern. The sums are of pictures equal, byte for
++//! byte, to ffmpeg's own conversion to RGB of the same files.
++
++use rawfscore::preview_data::{self, Decoded};
++
++struct Bytes<'a>(&'a [u8]);
++
++impl own::Src for Bytes<'_> {
++    fn size(&self) -> u64 {
++        self.0.len() as u64
++    }
++    fn read_at(&mut self, off: u64, buf: &mut [u8]) -> usize {
++        let from = self.0.get(usize::try_from(off).unwrap_or(usize::MAX)..).unwrap_or_default();
++        let n = from.len().min(buf.len());
++        buf[..n].copy_from_slice(&from[..n]);
++        n
++    }
++}
++
++macro_rules! file {
++    ($name:literal, $size:expr, $sum:literal) => {
++        ($name, include_bytes!(concat!("video/", $name)).as_slice(), $size, $sum)
++    };
++}
++
++#[test]
++fn every_chroma_layout_and_depth_decodes() {
++    let files: [(&str, &[u8], (u32, u32), u64); 13] = [
++        file!("h265_422.mp4", (64, 64), 0x4457f4bdc0b3f4b2),
++        file!("h265_422_10.mp4", (64, 64), 0x5678c4be965eef9e),
++        file!("h265_12.mp4", (64, 64), 0x02352e149e2ae85f),
++        file!("h264_444.mp4", (64, 64), 0x893df52344860de1),
++        file!("h264_444_10.mp4", (64, 64), 0x3a74287074376a1d),
++        file!("h264_lossless.mp4", (64, 64), 0x1d1068733129bca7),
++        file!("h264_lossless_444.mp4", (64, 64), 0x0c7dc2eb4e580c92),
++        file!("vp9_444.webm", (96, 74), 0xc60d42ce0fe68587),
++        file!("vp9_422.webm", (96, 74), 0xb19e61ff21bf7c52),
++        file!("vp9_440.webm", (96, 74), 0xeb2cc4b965abd184),
++        file!("vp9_444_10.webm", (96, 74), 0x6ae89e017fc60f84),
++        file!("vp9_rgb.webm", (96, 74), 0x5ac4f3632d255be6),
++        file!("vp9_odd.webm", (96, 74), 0xac0661a4b0937aae),
++    ];
++    let mut wrong = Vec::new();
++    for (name, data, size, sum) in files {
++        let answer = preview_data::answer(name, &mut Bytes(data)).unwrap_or_else(|| panic!("{name}: nothing"));
++        let Some(Decoded::Video(_, frames)) = preview_data::parse(&answer) else { panic!("{name}: not a video") };
++        let f = &frames[0];
++        assert_eq!((f.w, f.h), size, "{name}");
++        // FNV-1a
++        let got = f.bgrx.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
++        if got != sum {
++            wrong.push(format!("{name}: {got:#018x}"));
++        }
++    }
++    assert!(wrong.is_empty(), "{wrong:#?}");
++}
 diff --git a/tests/all/video_slides.rs b/tests/all/video_slides.rs
 new file mode 100644
 index 0000000..b87cde8
