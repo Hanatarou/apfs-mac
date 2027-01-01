@@ -122,7 +122,7 @@ for ($i = 0; $i -lt 90; $i++) {
 if (-not $icon -or -not $main) {
   Say "no tray icon window / main window after 90 s"
   Get-Process thunderbird -ErrorAction SilentlyContinue | ForEach-Object { Say "process alive: $($_.Id)" }
-  foreach ($c in "MozillaWindowClass") { [W]::ByClass($c) | ForEach-Object { Say "  window class=$c pid=$([W]::Pid $_) title='$([W]::Title $_)' $([W]::State $_)" } }
+  foreach ($c in "MozillaWindowClass") { [W]::ByClass($c) | ForEach-Object { Say ("  window class=$c pid=" + [W]::Pid($_) + " title='" + [W]::Title($_) + "' " + [W]::State($_)) } }
   Shot "no-window"
   exit 0
 }
