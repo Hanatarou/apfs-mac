@@ -171,3 +171,33 @@ jobs:
           done
           echo "KERNEL RESULT images=$n fail=$fail"
           [ $n -ge 20 ] && [ $fail = 0 ]
+
+  xfs-crash:
+    name: "XFS crashes made by the Linux kernel (${{ matrix.kind }})"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [plain, rt]
+    steps:
+      - uses: actions/checkout@v5
+      - name: The program with the 1.1.0.0 changes
+        shell: bash
+        run: |
+          git clone -q https://github.com/Hanatarou/RawFSManager /tmp/rfs
+          git -C /tmp/rfs apply --binary "$PWD/capturas/v11.patch"
+          rm -rf /tmp/rfs/.git && cp -a /tmp/rfs/. .
+      - uses: dtolnay/rust-toolchain@stable
+      - name: xfsprogs 7.3 and dm-log-writes
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends linux-modules-extra-$(uname -r) dmsetup || sudo apt-get install -y dmsetup
+          RAWFS_WORK=/tmp/jw PREFIX=/usr/local bash tools/install_judges.sh xfs
+          uname -r; /usr/local/sbin/mkfs.xfs -V
+      - name: Crashes
+        shell: bash
+        run: |
+          bin=$(RAWFS_SKIP_RESOURCES=1 cargo test --features testing --test all --no-run --message-format=json | python3 -c "import sys,json; print([m['executable'] for m in map(json.loads,sys.stdin) if m.get('executable') and m.get('target',{}).get('name')=='all'][0])")
+          sudo env PATH=/usr/local/sbin:$PATH bash tools/judge_xfs_crash.sh "$bin" ${{ matrix.kind }}

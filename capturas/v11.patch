@@ -1,5 +1,5 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 345befa..16ba1f5 100644
+index 345befa..063b2f8 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -4,6 +4,57 @@ All notable changes to Raw FS Manager are listed here. The format follows
@@ -16,7 +16,7 @@ index 345befa..16ba1f5 100644
 +  that was not exported can be written after a warning.
 +- XFS: quota changes waiting in the log are replayed, and operations a crash
 +  cut half-way (unfinished extent free, reverse map, reference count and block
-+  map intents) are completed.
++  map intents, realtime groups included) are completed.
 +- UFS without soft updates: the check puts a file that lost its name in
 +  `/lost+found`; a folder renamed half-way is completed or undone.
 +- APFS: a volume whose block zero lags behind the latest checkpoint is written.
@@ -115,7 +115,7 @@ index f7b8a40..dc5e4be 100644
  # without the whole-program linking, which costs minutes and finds nothing.
  # `cargo test --profile ci`.
 diff --git a/README.md b/README.md
-index 17645aa..17ea56b 100644
+index 17645aa..4c60b0e 100644
 --- a/README.md
 +++ b/README.md
 @@ -47,7 +47,7 @@ Reading and writing were tested and retested on every one of these file systems,
@@ -131,7 +131,7 @@ index 17645aa..17ea56b 100644
  - **Reads V4 and V5:** every directory form, every attribute form, sparse and unwritten extents, reflink, `finobt`, `rmapbt`, `bigtime` and `nrext64`.
  - **Writes V4 and V5 through the XFS log.** Every change is one transaction, so a cut gives the old or the new state, and the kernel's own log recovery agrees. V4 volumes with version 1 inodes are written as the kernel does (the inodes become version 2), and the attribute bits are added with the first attribute.
  - **Unfinished logged attribute operations** (ATTRI without ATTRD, parent pointers included) are redone at log recovery in one transaction, as the kernel does.
-+- **Operations cut half-way** (EFI, RUI, CUI and BUI intents without their done item) are completed the same way. The realtime kinds are the exception: such a log is left to Linux.
++- **Operations cut half-way** (EFI, RUI, CUI and BUI intents without their done item) are completed the same way, the realtime-group kinds included.
  - **Parent pointers are kept** on volumes made with `parent=1` (created, linked, renamed and deleted with every name), and logs down to a few blocks work (a change too large for the log is refused before anything is written).
  - **Reflink copies inside a volume** ("Copy here (reflink)"): the copy shares the data blocks, the refcount and reverse-map btrees stay exact. Existing shared files can be written and deleted.
  - **Not written:** V4 volumes with version 1 directories, without the unwritten-extent flag, with the shared-superblock flag or with the old parent bit (the kernel and `xfs_repair` refuse those themselves); volumes where reflink was never enabled (turning it on needs a refcount btree in every allocation group).
@@ -195,8 +195,8 @@ index 17645aa..17ea56b 100644
 +file system's own checker: what it cannot verify, it refuses. On UFS without
 +soft updates a file that lost its name is put in `/lost+found`, and a folder
 +renamed half-way keeps the name its `..` agrees with. An XFS log holding an
-+operation cut half-way is completed by the program; the realtime kinds are
-+still left to Linux.
++operation cut half-way is completed by the program, on the data and the
++realtime device.
 +
  **Edit in place:** with Write on, a double click (or Enter, or right click, Edit) on a file extracts it to a private folder in the Windows temp area, opens it with the program Windows has for it and watches it. Each time the program saves, the new content goes back into the volume over the original, as one change (an error leaves the original as it was), wherever the window is by then. A file that is still being written is waited for. From 512 MB the program asks before extracting, and it refuses (saying how much is missing) when the temp disk has no room for the copy. Closing the volume or the program removes the working copies; if one holds a save that never went back, the program asks before closing and, when closed anyway, keeps that copy and says where it is in the log.
  
@@ -19498,7 +19498,7 @@ index 0000000..01280b0
 +    Some(nodes)
 +}
 diff --git a/lang/ar-SA.toml b/lang/ar-SA.toml
-index 7664d13..68cd316 100644
+index 7664d13..76a7386 100644
 --- a/lang/ar-SA.toml
 +++ b/lang/ar-SA.toml
 @@ -13,6 +13,10 @@ new_hardlink = "رابط صلب…"
@@ -19575,16 +19575,15 @@ index 7664d13..68cd316 100644
  log_replaced = "تم الاستبدال: {0}"
  log_kept_both = "استُورد {0} باسم {1}"
  log_subvolume_ok = "أُنشئت وحدة فرعية (subvolume): {0}"
-@@ -757,7 +780,7 @@ e379 = "عنصر intent ناقص في السجل"
+@@ -757,7 +780,6 @@ e379 = "عنصر intent ناقص في السجل"
  e380 = "عنصر done ناقص في السجل"
  e381 = "يحتوي السجل على عناصر حصص (quota)، ولا يعيد تنفيذها إلا النواة"
  e382 = "يحتوي السجل على عنصر من النوع 0x{0}، ولا يعيد تنفيذه إلا النواة"
 -e383 = "في السجل {0} من عناصر intent غير المكتملة؛ لا يكملها إلا النواة"
-+e383 = "يحتوي السجل على تعيين آني غير مكتمل؛ النواة وحدها تستطيع إكماله"
  e384 = "يغيّر السجل هندسة superblock أو ميزاته (وحدة تخزين موسّعة؟)"
  e385 = "عنصر buffer log ناقص"
  e386 = "عنصر buffer log تالف"
-@@ -1399,7 +1422,7 @@ e1010 = "chunk مضغوط أقصر من المتوقع"
+@@ -1399,7 +1421,7 @@ e1010 = "chunk مضغوط أقصر من المتوقع"
  e1011 = "الرابط الرمزي {0} بلا هدف"
  e1012 = "المصدر أقصر من الحاوية"
  e1013 = "حجم المصدر غير معروف"
@@ -19593,7 +19592,7 @@ index 7664d13..68cd316 100644
  e1015 = "أحدث checkpoint تالف ({0})"
  e1016 = "ميزات الحاوية غير المتوافقة {0}"
  e1017 = "مفعّلة ميزات الحاوية read-only compatible"
-@@ -2037,6 +2060,7 @@ log_extract_err = "فشل الاسترداد: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "فشل الاسترداد: {0}"
  tip_ok = "كل كتلة حرة وغير مشار إليها: المحتوى كما كان."
  tip_partial = "أخذت بيانات أخرى بعض الكتل؛ الباقي فقط سليم."
  tip_meta = "بقي الاسم والتواريخ والمالك فقط؛ المحتوى ضاع."
@@ -19601,7 +19600,7 @@ index 7664d13..68cd316 100644
  folder_word = "مجلد"
  need_select = "حدد ملفًا واحدًا أو أكثر أولًا."
  busy = "عملية أخرى قيد التشغيل."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} غير متسق ({1})؛ لا تأخذ النواة لقطة من
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} غير متسق ({1})؛ لا تأخذ النواة لقطة من
  k11 = "zfs: استقبال منقطع لـ {0}: مجموعة البيانات غير متسقة ولا يمكن أخذ لقطة"
  k12 = "attribute intent تالف في السجل: {0}"
  k13 = "يحتوي السجل على {0} عملية خصائص غير مكتملة، تُعرض كأنها مكتملة؛ أول كتابة تُكملها"
@@ -19610,7 +19609,7 @@ index 7664d13..68cd316 100644
  [err]
  lvmr01 = "LVM2: في وحدة raid '{0}' تحويل أو reshape قيد التنفيذ (يسجّله raid superblock الخاص بها)، وهو غير مدعوم"
 diff --git a/lang/bn-BD.toml b/lang/bn-BD.toml
-index 34e3ad2..f7b97af 100644
+index 34e3ad2..5517e34 100644
 --- a/lang/bn-BD.toml
 +++ b/lang/bn-BD.toml
 @@ -13,6 +13,10 @@ new_hardlink = "হার্ড লিংক…"
@@ -19687,16 +19686,15 @@ index 34e3ad2..f7b97af 100644
  log_replaced = "প্রতিস্থাপিত: {0}"
  log_kept_both = "{0} ইম্পোর্ট হয়েছে {1} নামে"
  log_subvolume_ok = "সাবভলিউম তৈরি হয়েছে: {0}"
-@@ -757,7 +780,7 @@ e379 = "লগে অসম্পূর্ণ ইনটেন্ট আইটে
+@@ -757,7 +780,6 @@ e379 = "লগে অসম্পূর্ণ ইনটেন্ট আইটে
  e380 = "লগে অসম্পূর্ণ ডান আইটেম"
  e381 = "লগে কোটা আইটেম আছে, যা শুধু কার্নেল রিপ্লে করে"
  e382 = "লগে আইটেম ধরন 0x{0} আছে, যা শুধু কার্নেল রিপ্লে করে"
 -e383 = "লগে {0}টি অসমাপ্ত intent আইটেম আছে; শুধু কার্নেল সেগুলো শেষ করে"
-+e383 = "লগে একটি অসমাপ্ত রিয়েলটাইম ম্যাপিং আছে; কেবল কার্নেল তা শেষ করতে পারে"
  e384 = "লগ সুপারব্লকের জ্যামিতি বা বৈশিষ্ট্য বদলায় (বাড়ানো ভলিউম?)"
  e385 = "অসম্পূর্ণ বাফার লগ আইটেম"
  e386 = "খারাপ বাফার লগ আইটেম"
-@@ -1399,7 +1422,7 @@ e1010 = "সংকুচিত চাংক প্রত্যাশার চ
+@@ -1399,7 +1421,7 @@ e1010 = "সংকুচিত চাংক প্রত্যাশার চ
  e1011 = "লক্ষ্য ছাড়া সিম্বলিক লিঙ্ক {0}"
  e1012 = "উৎস কন্টেইনারের চেয়ে ছোট"
  e1013 = "উৎসের আকার অজানা"
@@ -19705,7 +19703,7 @@ index 34e3ad2..f7b97af 100644
  e1015 = "নতুনতম চেকপয়েন্ট ক্ষতিগ্রস্ত ({0})"
  e1016 = "কন্টেইনারের অসামঞ্জস্যপূর্ণ বৈশিষ্ট্য {0}"
  e1017 = "কন্টেইনারের শুধু-পড়া-সামঞ্জস্যপূর্ণ বৈশিষ্ট্য সেট করা আছে"
-@@ -2037,6 +2060,7 @@ log_extract_err = "পুনরুদ্ধার ব্যর্থ: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "পুনরুদ্ধার ব্যর্থ: {0}"
  tip_ok = "প্রতিটি ব্লক ফাঁকা ও অনির্দেশিত: বিষয়বস্তু যেমন ছিল তেমনই আছে।"
  tip_partial = "কিছু ব্লক অন্য ডেটা নিয়ে নিয়েছে; শুধু বাকিটা অক্ষত।"
  tip_meta = "শুধু নাম, তারিখ ও মালিক রয়ে গেছে; বিষয়বস্তু চলে গেছে।"
@@ -19713,7 +19711,7 @@ index 34e3ad2..f7b97af 100644
  folder_word = "ফোল্ডার"
  need_select = "আগে এক বা একাধিক ফাইল নির্বাচন করুন।"
  busy = "অন্য একটি অপারেশন চলছে।"
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} অসামঞ্জস্যপূর্ণ ({1}); কার
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} অসামঞ্জস্যপূর্ণ ({1}); কার
  k11 = "zfs: {0}-এর গ্রহণ বাধাপ্রাপ্ত: ডেটাসেট অসঙ্গত, স্ন্যাপশট নেওয়া যায় না"
  k12 = "লগে খারাপ অ্যাট্রিবিউট ইনটেন্ট: {0}"
  k13 = "লগে {0}টি অসমাপ্ত অ্যাট্রিবিউট অপারেশন আছে, সম্পন্ন হিসেবে দেখানো; প্রথম লেখা সেগুলো সম্পন্ন করে"
@@ -19722,7 +19720,7 @@ index 34e3ad2..f7b97af 100644
  [err]
  lvmr01 = "LVM2: raid ভলিউম '{0}'-এ রূপান্তর বা রিশেপ চলছে (এর raid সুপারব্লক তা রেকর্ড করে), যা সমর্থিত নয়"
 diff --git a/lang/cs-CZ.toml b/lang/cs-CZ.toml
-index 8a754dc..066ec28 100644
+index 8a754dc..ce1bc93 100644
 --- a/lang/cs-CZ.toml
 +++ b/lang/cs-CZ.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Pevný odkaz…"
@@ -19799,16 +19797,15 @@ index 8a754dc..066ec28 100644
  log_replaced = "nahrazeno: {0}"
  log_kept_both = "importováno {0} jako {1}"
  log_subvolume_ok = "podsvazek vytvořen: {0}"
-@@ -757,7 +780,7 @@ e379 = "krátká položka intent v protokolu"
+@@ -757,7 +780,6 @@ e379 = "krátká položka intent v protokolu"
  e380 = "krátká položka done v protokolu"
  e381 = "protokol obsahuje položky quota, které přehrává jen jádro"
  e382 = "protokol obsahuje položku typu 0x{0}, kterou přehrává jen jádro"
 -e383 = "log obsahuje nedokončené položky intent ({0}); dokončí je jen jádro"
-+e383 = "protokol obsahuje nedokončené realtime mapování; dokončit ho umí jen jádro"
  e384 = "protokol mění geometrii nebo funkce superbloku (zvětšený svazek?)"
  e385 = "krátká položka protokolu bufferu"
  e386 = "neplatná položka protokolu bufferu"
-@@ -1399,7 +1422,7 @@ e1010 = "komprimovaný chunk kratší, než se čekalo"
+@@ -1399,7 +1421,7 @@ e1010 = "komprimovaný chunk kratší, než se čekalo"
  e1011 = "symbolický odkaz {0} bez cíle"
  e1012 = "zdroj je kratší než kontejner"
  e1013 = "velikost zdroje není známa"
@@ -19817,7 +19814,7 @@ index 8a754dc..066ec28 100644
  e1015 = "nejnovější checkpoint je poškozen ({0})"
  e1016 = "nekompatibilní funkce kontejneru {0}"
  e1017 = "jsou nastaveny funkce kontejneru kompatibilní jen pro čtení"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Obnova selhala: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Obnova selhala: {0}"
  tip_ok = "Každý blok je volný a bez odkazů: obsah je takový, jaký byl."
  tip_partial = "Některé bloky zabrala jiná data; neporušený je jen zbytek."
  tip_meta = "Zůstal jen název, data a vlastník; obsah je pryč."
@@ -19825,7 +19822,7 @@ index 8a754dc..066ec28 100644
  folder_word = "složka"
  need_select = "Nejprve vyberte jeden nebo více souborů."
  busy = "Probíhá jiná operace."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} je nekonzistentní ({1}); jádro snímek takové datové sady ne
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} je nekonzistentní ({1}); jádro snímek takové datové sady ne
  k11 = "zfs: přerušený příjem {0}: dataset je nekonzistentní a nelze vytvořit snapshot"
  k12 = "neplatný záměr atributu v protokolu: {0}"
  k13 = "protokol obsahuje nedokončené operace s atributy: {0}, zobrazené jako dokončené; první zápis je dokončí"
@@ -19834,7 +19831,7 @@ index 8a754dc..066ec28 100644
  [err]
  lvmr01 = "LVM2: svazek raid '{0}' má probíhající konverzi nebo reshape (zaznamenává to jeho superblok raid), což není podporováno"
 diff --git a/lang/de-DE.toml b/lang/de-DE.toml
-index b40a523..04c3196 100644
+index b40a523..b98316d 100644
 --- a/lang/de-DE.toml
 +++ b/lang/de-DE.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Harter Link…"
@@ -19911,16 +19908,15 @@ index b40a523..04c3196 100644
  log_replaced = "ersetzt: {0}"
  log_kept_both = "{0} als {1} importiert"
  log_subvolume_ok = "Subvolume erstellt: {0}"
-@@ -757,7 +780,7 @@ e379 = "kurzes Intent-Element im Log"
+@@ -757,7 +780,6 @@ e379 = "kurzes Intent-Element im Log"
  e380 = "kurzes Done-Element im Log"
  e381 = "das Log enthält Quota-Elemente, die nur der Kernel wiedergibt"
  e382 = "das Log enthält ein Element vom Typ 0x{0}, das nur der Kernel wiedergibt"
 -e383 = "das Log enthält {0} unfertige Intent-Einträge; nur der Kernel schließt sie ab"
-+e383 = "das Log enthält eine unvollendete Echtzeit-Zuordnung; nur der Kernel kann sie abschließen"
  e384 = "das Log ändert die Geometrie oder Funktionen des Superblocks (ein vergrößertes Volume?)"
  e385 = "kurzes Pufferelement im Log"
  e386 = "ungültiges Puffer-Log-Element"
-@@ -1399,7 +1422,7 @@ e1010 = "komprimierter Chunk kürzer als erwartet"
+@@ -1399,7 +1421,7 @@ e1010 = "komprimierter Chunk kürzer als erwartet"
  e1011 = "symbolischer Link {0} ohne Ziel"
  e1012 = "die Quelle ist kleiner als der Container"
  e1013 = "die Größe der Quelle ist unbekannt"
@@ -19929,7 +19925,7 @@ index b40a523..04c3196 100644
  e1015 = "der neueste Checkpoint ist beschädigt ({0})"
  e1016 = "inkompatible Funktionen des Containers {0}"
  e1017 = "nur lesend kompatible Funktionen des Containers sind gesetzt"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Wiederherstellung fehlgeschlagen: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Wiederherstellung fehlgeschlagen: {0}"
  tip_ok = "Alle Blöcke sind frei und unreferenziert: Der Inhalt ist unverändert."
  tip_partial = "Einige Blöcke wurden von anderen Daten belegt; nur der Rest ist intakt."
  tip_meta = "Nur Name, Datum und Besitzer sind übrig; der Inhalt ist verloren."
@@ -19937,7 +19933,7 @@ index b40a523..04c3196 100644
  folder_word = "Ordner"
  need_select = "Wählen Sie zuerst eine oder mehrere Dateien aus."
  busy = "Ein anderer Vorgang läuft."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} ist inkonsistent ({1}); der Kernel erstellt von einem solchen Da
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} ist inkonsistent ({1}); der Kernel erstellt von einem solchen Da
  k11 = "zfs: unterbrochener Empfang von {0}: Dataset ist inkonsistent, kein Snapshot möglich"
  k12 = "ungültige Attribut-Absicht im Protokoll: {0}"
  k13 = "das Protokoll enthält {0} unfertige Attributoperation(en), als abgeschlossen angezeigt; der erste Schreibvorgang schließt sie ab"
@@ -19946,7 +19942,7 @@ index b40a523..04c3196 100644
  [err]
  lvmr01 = "LVM2: Das RAID-Volume '{0}' hat eine laufende Umwandlung oder Umformung (sein RAID-Superblock vermerkt sie); das wird nicht unterstützt"
 diff --git a/lang/en-US.toml b/lang/en-US.toml
-index 67c7a94..a24ed88 100644
+index 67c7a94..bae2639 100644
 --- a/lang/en-US.toml
 +++ b/lang/en-US.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Hard link…"
@@ -20023,16 +20019,15 @@ index 67c7a94..a24ed88 100644
  log_replaced = "replaced: {0}"
  log_kept_both = "imported {0} as {1}"
  log_subvolume_ok = "subvolume created: {0}"
-@@ -757,7 +780,7 @@ e379 = "short intent item in the log"
+@@ -757,7 +780,6 @@ e379 = "short intent item in the log"
  e380 = "short done item in the log"
  e381 = "the log holds quota items, which only the kernel replays"
  e382 = "the log holds item type 0x{0}, which only the kernel replays"
 -e383 = "the log holds {0} unfinished intent item(s); only the kernel can finish them"
-+e383 = "the log holds an unfinished realtime mapping; only the kernel can finish it"
  e384 = "the log changes the superblock geometry or features (a grown volume?)"
  e385 = "short buffer log item"
  e386 = "bad buffer log item"
-@@ -1399,7 +1422,7 @@ e1010 = "compressed chunk shorter than expected"
+@@ -1399,7 +1421,7 @@ e1010 = "compressed chunk shorter than expected"
  e1011 = "symbolic link {0} without a target"
  e1012 = "the source is shorter than the container"
  e1013 = "the source size is unknown"
@@ -20041,7 +20036,7 @@ index 67c7a94..a24ed88 100644
  e1015 = "the newest checkpoint is damaged ({0})"
  e1016 = "container incompatible features {0}"
  e1017 = "container read-only compatible features are set"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Recovery failed: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Recovery failed: {0}"
  tip_ok = "Every block is free and unreferenced: the content is as it was."
  tip_partial = "Some blocks were taken by other data; only the rest is intact."
  tip_meta = "Only the name, dates and owner remain; the content is gone."
@@ -20049,7 +20044,7 @@ index 67c7a94..a24ed88 100644
  folder_word = "folder"
  need_select = "Select one or more files first."
  busy = "Another operation is running."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} is inconsistent ({1}); the kernel does not snapshot such a datas
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} is inconsistent ({1}); the kernel does not snapshot such a datas
  k11 = "zfs: interrupted receive of {0}: the dataset is inconsistent and cannot be snapshotted"
  k12 = "bad attribute intent in the log: {0}"
  k13 = "the log holds {0} unfinished attribute operation(s), shown as completed; the first write completes them"
@@ -20058,7 +20053,7 @@ index 67c7a94..a24ed88 100644
  [err]
  lvmr01 = "LVM2: raid volume '{0}' has a conversion or reshape in progress (its raid superblock records it), which is not supported"
 diff --git a/lang/es-ES.toml b/lang/es-ES.toml
-index d31a0ba..9bcac91 100644
+index d31a0ba..efe3401 100644
 --- a/lang/es-ES.toml
 +++ b/lang/es-ES.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Enlace físico…"
@@ -20135,16 +20130,15 @@ index d31a0ba..9bcac91 100644
  log_replaced = "reemplazado: {0}"
  log_kept_both = "{0} importado como {1}"
  log_subvolume_ok = "subvolumen creado: {0}"
-@@ -757,7 +780,7 @@ e379 = "elemento de intención corto en el log"
+@@ -757,7 +780,6 @@ e379 = "elemento de intención corto en el log"
  e380 = "elemento de finalización corto en el log"
  e381 = "el log contiene elementos de cuota, que solo reproduce el kernel"
  e382 = "el log contiene un elemento de tipo 0x{0}, que solo reproduce el kernel"
 -e383 = "el log tiene {0} elemento(s) de intención sin terminar; solo el kernel los completa"
-+e383 = "el registro tiene un mapeo en tiempo real sin terminar; solo el kernel puede completarlo"
  e384 = "el log cambia la geometría o las funciones del superbloque (¿un volumen ampliado?)"
  e385 = "elemento de búfer del log corto"
  e386 = "elemento de búfer del log no válido"
-@@ -1399,7 +1422,7 @@ e1010 = "fragmento comprimido más corto de lo esperado"
+@@ -1399,7 +1421,7 @@ e1010 = "fragmento comprimido más corto de lo esperado"
  e1011 = "enlace simbólico {0} sin destino"
  e1012 = "el origen es más corto que el contenedor"
  e1013 = "se desconoce el tamaño del origen"
@@ -20153,7 +20147,7 @@ index d31a0ba..9bcac91 100644
  e1015 = "el checkpoint más reciente está dañado ({0})"
  e1016 = "funciones incompatibles del contenedor {0}"
  e1017 = "las funciones del contenedor compatibles solo en lectura están activadas"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Falló la recuperación: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Falló la recuperación: {0}"
  tip_ok = "Todos los bloques están libres y sin referencias: el contenido es el original."
  tip_partial = "Otros datos ocuparon algunos bloques; solo el resto está intacto."
  tip_meta = "Solo quedan el nombre, las fechas y el propietario; el contenido se perdió."
@@ -20161,7 +20155,7 @@ index d31a0ba..9bcac91 100644
  folder_word = "carpeta"
  need_select = "Seleccione primero uno o más archivos."
  busy = "Hay otra operación en curso."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} es inconsistente ({1}); el kernel no crea instantáneas de un da
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} es inconsistente ({1}); el kernel no crea instantáneas de un da
  k11 = "zfs: recepción interrumpida de {0}: el dataset es incoherente y no se puede hacer snapshot"
  k12 = "intención de atributo no válida en el registro: {0}"
  k13 = "el registro contiene {0} operación(es) de atributo sin terminar, mostrada(s) como completada(s); la primera escritura las completa"
@@ -20170,7 +20164,7 @@ index d31a0ba..9bcac91 100644
  [err]
  lvmr01 = "LVM2: el volumen raid '{0}' tiene una conversión o reorganización en curso (su superbloque raid la registra), lo que no está soportado"
 diff --git a/lang/fa-IR.toml b/lang/fa-IR.toml
-index 76ca8c0..7e1c488 100644
+index 76ca8c0..81019f3 100644
 --- a/lang/fa-IR.toml
 +++ b/lang/fa-IR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "پیوند سخت…"
@@ -20247,16 +20241,15 @@ index 76ca8c0..7e1c488 100644
  log_replaced = "جایگزین شد: {0}"
  log_kept_both = "{0} با نام {1} درون‌ریزی شد"
  log_subvolume_ok = "زیرولوم (subvolume) ایجاد شد: {0}"
-@@ -757,7 +780,7 @@ e379 = "مورد intent ناقص در log"
+@@ -757,7 +780,6 @@ e379 = "مورد intent ناقص در log"
  e380 = "مورد done ناقص در log"
  e381 = "log موردهای quota دارد که فقط هسته بازپخش می‌کند"
  e382 = "log مورد از نوع 0x{0} دارد که فقط هسته بازپخش می‌کند"
 -e383 = "لاگ {0} مورد intent ناتمام دارد؛ فقط هسته می‌تواند تمامشان کند"
-+e383 = "گزارش یک نگاشت بی‌درنگ ناتمام دارد؛ فقط هسته می‌تواند آن را کامل کند"
  e384 = "log هندسه یا قابلیت‌های superblock را تغییر می‌دهد (ولوم بزرگ‌شده؟)"
  e385 = "مورد buffer log ناقص"
  e386 = "مورد buffer log نادرست"
-@@ -1399,7 +1422,7 @@ e1010 = "chunk فشرده کوتاه‌تر از انتظار"
+@@ -1399,7 +1421,7 @@ e1010 = "chunk فشرده کوتاه‌تر از انتظار"
  e1011 = "پیوند نمادین {0} بدون مقصد"
  e1012 = "منبع کوتاه‌تر از کانتینر است"
  e1013 = "اندازهٔ منبع نامشخص است"
@@ -20265,7 +20258,7 @@ index 76ca8c0..7e1c488 100644
  e1015 = "جدیدترین checkpoint آسیب دیده است ({0})"
  e1016 = "قابلیت‌های ناسازگار کانتینر {0}"
  e1017 = "قابلیت‌های read-only compatible کانتینر تنظیم شده‌اند"
-@@ -2037,6 +2060,7 @@ log_extract_err = "بازیابی ناموفق بود: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "بازیابی ناموفق بود: {0}"
  tip_ok = "همهٔ بلوک‌ها آزاد و بدون ارجاع‌اند: محتوا همان‌طور است که بود."
  tip_partial = "برخی بلوک‌ها را داده‌های دیگر گرفته‌اند؛ فقط بقیه سالم است."
  tip_meta = "فقط نام، تاریخ‌ها و مالک مانده است؛ محتوا از بین رفته است."
@@ -20273,7 +20266,7 @@ index 76ca8c0..7e1c488 100644
  folder_word = "پوشه"
  need_select = "ابتدا یک یا چند فایل را انتخاب کنید."
  busy = "عملیات دیگری در حال اجراست."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} ناسازگار است ({1})؛ هسته از چنین datasetی
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} ناسازگار است ({1})؛ هسته از چنین datasetی
  k11 = "zfs: دریافت {0} نیمه‌کاره مانده: مجموعه‌داده ناسازگار است و اسنپ‌شات نمی‌شود"
  k12 = "attribute intent نادرست در log: {0}"
  k13 = "log دارای {0} عملیات ویژگی ناتمام است که کامل‌شده نشان داده می‌شوند؛ نخستین نوشتن آن‌ها را کامل می‌کند"
@@ -20282,7 +20275,7 @@ index 76ca8c0..7e1c488 100644
  [err]
  lvmr01 = "LVM2: ولوم raid '{0}' تبدیل یا reshape در جریان دارد (raid superblock آن را ثبت کرده) که پشتیبانی نمی‌شود"
 diff --git a/lang/fr-FR.toml b/lang/fr-FR.toml
-index 3199e9f..b4f1267 100644
+index 3199e9f..39e4f2a 100644
 --- a/lang/fr-FR.toml
 +++ b/lang/fr-FR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Lien physique…"
@@ -20359,16 +20352,15 @@ index 3199e9f..b4f1267 100644
  log_replaced = "remplacé : {0}"
  log_kept_both = "{0} importé sous le nom {1}"
  log_subvolume_ok = "sous-volume créé : {0}"
-@@ -757,7 +780,7 @@ e379 = "élément d'intention trop court dans le journal"
+@@ -757,7 +780,6 @@ e379 = "élément d'intention trop court dans le journal"
  e380 = "élément de fin trop court dans le journal"
  e381 = "le journal contient des éléments de quota, que seul le noyau rejoue"
  e382 = "le journal contient un élément de type 0x{0}, que seul le noyau rejoue"
 -e383 = "le log contient {0} élément(s) d'intention inachevé(s) ; seul le noyau les termine"
-+e383 = "le journal contient une projection temps réel inachevée ; seul le noyau peut la terminer"
  e384 = "le journal modifie la géométrie ou les fonctionnalités du superbloc (un volume agrandi ?)"
  e385 = "élément de tampon du journal trop court"
  e386 = "élément de tampon du journal non valide"
-@@ -1399,7 +1422,7 @@ e1010 = "fragment compressé plus court que prévu"
+@@ -1399,7 +1421,7 @@ e1010 = "fragment compressé plus court que prévu"
  e1011 = "lien symbolique {0} sans cible"
  e1012 = "la source est plus courte que le conteneur"
  e1013 = "la taille de la source est inconnue"
@@ -20377,7 +20369,7 @@ index 3199e9f..b4f1267 100644
  e1015 = "le checkpoint le plus récent est endommagé ({0})"
  e1016 = "fonctionnalités incompatibles du conteneur {0}"
  e1017 = "les fonctionnalités du conteneur compatibles en lecture seule sont activées"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Échec de la récupération : {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Échec de la récupération : {0}"
  tip_ok = "Tous les blocs sont libres et non référencés : le contenu est intact."
  tip_partial = "Certains blocs ont été pris par d'autres données ; seul le reste est intact."
  tip_meta = "Seuls le nom, les dates et le propriétaire subsistent ; le contenu est perdu."
@@ -20385,7 +20377,7 @@ index 3199e9f..b4f1267 100644
  folder_word = "dossier"
  need_select = "Sélectionnez d'abord un ou plusieurs fichiers."
  busy = "Une autre opération est en cours."
-@@ -2209,6 +2233,7 @@ k10 = "zfs : {0} est incohérent ({1}) ; le noyau ne fait pas d'instantané d'un
+@@ -2209,6 +2232,7 @@ k10 = "zfs : {0} est incohérent ({1}) ; le noyau ne fait pas d'instantané d'un
  k11 = "zfs : réception interrompue de {0} : le dataset est incohérent, snapshot impossible"
  k12 = "intention d'attribut invalide dans le journal : {0}"
  k13 = "le journal contient {0} opération(s) d'attribut inachevée(s), affichée(s) comme terminée(s) ; la première écriture les termine"
@@ -20394,7 +20386,7 @@ index 3199e9f..b4f1267 100644
  [err]
  lvmr01 = "LVM2 : le volume raid '{0}' a une conversion ou un remodelage en cours (son superbloc raid l'enregistre), ce qui n'est pas pris en charge"
 diff --git a/lang/he-IL.toml b/lang/he-IL.toml
-index ef42141..bf40a68 100644
+index ef42141..f18797e 100644
 --- a/lang/he-IL.toml
 +++ b/lang/he-IL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "קישור קשיח…"
@@ -20471,16 +20463,15 @@ index ef42141..bf40a68 100644
  log_replaced = "הוחלף: {0}"
  log_kept_both = "יובא {0} בשם {1}"
  log_subvolume_ok = "תת-כרך נוצר: {0}"
-@@ -757,7 +780,7 @@ e379 = "פריט intent קצר בלוג"
+@@ -757,7 +780,6 @@ e379 = "פריט intent קצר בלוג"
  e380 = "פריט done קצר בלוג"
  e381 = "בלוג יש פריטי quota, שרק הליבה מפעילה מחדש"
  e382 = "בלוג יש פריט מסוג 0x{0}, שרק הליבה מפעילה מחדש"
 -e383 = "ביומן {0} פריטי intent לא גמורים; רק הליבה משלימה אותם"
-+e383 = "ביומן יש מיפוי זמן-אמת שלא הושלם; רק הליבה יכולה להשלים אותו"
  e384 = "הלוג משנה את הגאומטריה או התכונות של הסופרבלוק (כרך שהוגדל?)"
  e385 = "פריט לוג buffer קצר"
  e386 = "פריט לוג buffer שגוי"
-@@ -1399,7 +1422,7 @@ e1010 = "chunk דחוס קצר מהצפוי"
+@@ -1399,7 +1421,7 @@ e1010 = "chunk דחוס קצר מהצפוי"
  e1011 = "קישור סמלי {0} ללא יעד"
  e1012 = "המקור קצר מהמכל"
  e1013 = "גודל המקור אינו ידוע"
@@ -20489,7 +20480,7 @@ index ef42141..bf40a68 100644
  e1015 = "ה-checkpoint החדש ביותר פגום ({0})"
  e1016 = "תכונות לא תואמות של המכל {0}"
  e1017 = "תכונות read-only compatible של המכל מוגדרות"
-@@ -2037,6 +2060,7 @@ log_extract_err = "השחזור נכשל: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "השחזור נכשל: {0}"
  tip_ok = "כל בלוק פנוי וללא הפניה: התוכן כפי שהיה."
  tip_partial = "חלק מהבלוקים נתפסו על ידי נתונים אחרים; רק השאר שלם."
  tip_meta = "נותרו רק השם, התאריכים והבעלים; התוכן אבד."
@@ -20497,7 +20488,7 @@ index ef42141..bf40a68 100644
  folder_word = "תיקייה"
  need_select = "בחרו קובץ אחד או יותר קודם."
  busy = "פעולה אחרת רצה."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} אינו עקבי ({1}); הליבה אינה יוצרת snapshot
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} אינו עקבי ({1}); הליבה אינה יוצרת snapshot
  k11 = "zfs: קבלה שנקטעה של {0}: מערך הנתונים לא עקבי ואי אפשר ליצור תמונת מצב"
  k12 = "intent מאפיין שגוי בלוג: {0}"
  k13 = "בלוג יש {0} פעולות מאפיין לא גמורות, המוצגות כמושלמות; הכתיבה הראשונה משלימה אותן"
@@ -20506,7 +20497,7 @@ index ef42141..bf40a68 100644
  [err]
  lvmr01 = "LVM2: בכרך raid '{0}' מתבצעת המרה או reshape (הסופרבלוק raid שלו מתעד זאת), דבר שאינו נתמך"
 diff --git a/lang/hi-IN.toml b/lang/hi-IN.toml
-index d0fea5c..c103637 100644
+index d0fea5c..eb36521 100644
 --- a/lang/hi-IN.toml
 +++ b/lang/hi-IN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "हार्ड लिंक…"
@@ -20583,16 +20574,15 @@ index d0fea5c..c103637 100644
  log_replaced = "प्रतिस्थापित: {0}"
  log_kept_both = "{0} को {1} के रूप में इम्पोर्ट किया गया"
  log_subvolume_ok = "सबवॉल्यूम बनाया गया: {0}"
-@@ -757,7 +780,7 @@ e379 = "लॉग में अधूरा इंटेंट आइटम"
+@@ -757,7 +780,6 @@ e379 = "लॉग में अधूरा इंटेंट आइटम"
  e380 = "लॉग में अधूरा डन आइटम"
  e381 = "लॉग में कोटा आइटम हैं, जिन्हें केवल कर्नल रीप्ले करता है"
  e382 = "लॉग में आइटम प्रकार 0x{0} है, जिसे केवल कर्नल रीप्ले करता है"
 -e383 = "लॉग में {0} अधूरे intent आइटम हैं; उन्हें केवल कर्नेल पूरा करता है"
-+e383 = "लॉग में एक अधूरी रीयलटाइम मैपिंग है; इसे केवल कर्नेल पूरा कर सकता है"
  e384 = "लॉग सुपरब्लॉक की ज्यामिति या सुविधाएँ बदलता है (बढ़ाया गया वॉल्यूम?)"
  e385 = "अधूरा बफ़र लॉग आइटम"
  e386 = "खराब बफ़र लॉग आइटम"
-@@ -1399,7 +1422,7 @@ e1010 = "संपीड़ित चंक अपेक्षा से छो
+@@ -1399,7 +1421,7 @@ e1010 = "संपीड़ित चंक अपेक्षा से छो
  e1011 = "सिम्बॉलिक लिंक {0} बिना लक्ष्य के"
  e1012 = "स्रोत कंटेनर से छोटा है"
  e1013 = "स्रोत का आकार अज्ञात है"
@@ -20601,7 +20591,7 @@ index d0fea5c..c103637 100644
  e1015 = "नवीनतम चेकपॉइंट क्षतिग्रस्त है ({0})"
  e1016 = "कंटेनर की असंगत सुविधाएँ {0}"
  e1017 = "कंटेनर की रीड-ओनली संगत सुविधाएँ सेट हैं"
-@@ -2037,6 +2060,7 @@ log_extract_err = "रिकवरी विफल: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "रिकवरी विफल: {0}"
  tip_ok = "हर ब्लॉक खाली और असंदर्भित है: सामग्री जैसी थी वैसी है।"
  tip_partial = "कुछ ब्लॉक अन्य डेटा ने ले लिए; केवल बाकी सुरक्षित है।"
  tip_meta = "केवल नाम, तिथियाँ और स्वामी बचे हैं; सामग्री चली गई।"
@@ -20609,7 +20599,7 @@ index d0fea5c..c103637 100644
  folder_word = "फ़ोल्डर"
  need_select = "पहले एक या अधिक फ़ाइलें चुनें।"
  busy = "कोई अन्य ऑपरेशन चल रहा है।"
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} असंगत है ({1}); कर्नल ऐसे डे
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} असंगत है ({1}); कर्नल ऐसे डे
  k11 = "zfs: {0} की प्राप्ति बाधित: डेटासेट असंगत है, स्नैपशॉट नहीं बन सकता"
  k12 = "लॉग में खराब एट्रिब्यूट इंटेंट: {0}"
  k13 = "लॉग में {0} अधूरे एट्रिब्यूट ऑपरेशन हैं, पूर्ण दिखाए गए; पहला लेखन उन्हें पूरा करता है"
@@ -20618,7 +20608,7 @@ index d0fea5c..c103637 100644
  [err]
  lvmr01 = "LVM2: raid वॉल्यूम '{0}' में रूपांतरण या रीशेप जारी है (उसका raid सुपरब्लॉक उसे दर्ज करता है), जो समर्थित नहीं है"
 diff --git a/lang/id-ID.toml b/lang/id-ID.toml
-index c2d8daa..c9d932f 100644
+index c2d8daa..f02d591 100644
 --- a/lang/id-ID.toml
 +++ b/lang/id-ID.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Tautan keras…"
@@ -20695,16 +20685,15 @@ index c2d8daa..c9d932f 100644
  log_replaced = "diganti: {0}"
  log_kept_both = "mengimpor {0} sebagai {1}"
  log_subvolume_ok = "subvolume dibuat: {0}"
-@@ -757,7 +780,7 @@ e379 = "item intent di log tidak lengkap"
+@@ -757,7 +780,6 @@ e379 = "item intent di log tidak lengkap"
  e380 = "item done di log tidak lengkap"
  e381 = "log berisi item kuota, yang hanya di-replay oleh kernel"
  e382 = "log berisi item bertipe 0x{0}, yang hanya di-replay oleh kernel"
 -e383 = "log berisi {0} item intent belum selesai; hanya kernel yang bisa menyelesaikannya"
-+e383 = "log berisi pemetaan realtime yang belum selesai; hanya kernel yang dapat menyelesaikannya"
  e384 = "log mengubah geometri atau fitur superblock (volume diperbesar?)"
  e385 = "item log buffer tidak lengkap"
  e386 = "item log buffer rusak"
-@@ -1399,7 +1422,7 @@ e1010 = "chunk terkompresi lebih pendek dari yang diharapkan"
+@@ -1399,7 +1421,7 @@ e1010 = "chunk terkompresi lebih pendek dari yang diharapkan"
  e1011 = "symlink {0} tanpa target"
  e1012 = "sumber lebih pendek dari container"
  e1013 = "ukuran sumber tidak diketahui"
@@ -20713,7 +20702,7 @@ index c2d8daa..c9d932f 100644
  e1015 = "checkpoint terbaru rusak ({0})"
  e1016 = "fitur incompatible container {0}"
  e1017 = "fitur read-only compatible container diatur"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Pemulihan gagal: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Pemulihan gagal: {0}"
  tip_ok = "Setiap blok kosong dan tidak direferensikan: isinya seperti semula."
  tip_partial = "Beberapa blok diambil oleh data lain; hanya sisanya yang utuh."
  tip_meta = "Hanya nama, tanggal, dan pemilik yang tersisa; isinya sudah hilang."
@@ -20721,7 +20710,7 @@ index c2d8daa..c9d932f 100644
  folder_word = "folder"
  need_select = "Pilih satu file atau lebih terlebih dahulu."
  busy = "Operasi lain sedang berjalan."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} tidak konsisten ({1}); kernel tidak men-snapshot dataset seperti
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} tidak konsisten ({1}); kernel tidak men-snapshot dataset seperti
  k11 = "zfs: penerimaan {0} terputus: dataset tidak konsisten dan tidak bisa dibuat snapshot"
  k12 = "intent atribut di log rusak: {0}"
  k13 = "log berisi {0} operasi atribut yang belum selesai, ditampilkan sebagai selesai; penulisan pertama menyelesaikannya"
@@ -20730,7 +20719,7 @@ index c2d8daa..c9d932f 100644
  [err]
  lvmr01 = "LVM2: volume raid '{0}' sedang dalam konversi atau reshape (dicatat superblock raid-nya), yang tidak didukung"
 diff --git a/lang/it-IT.toml b/lang/it-IT.toml
-index 6097058..573a829 100644
+index 6097058..23f7122 100644
 --- a/lang/it-IT.toml
 +++ b/lang/it-IT.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Collegamento fisico…"
@@ -20807,16 +20796,15 @@ index 6097058..573a829 100644
  log_replaced = "sostituito: {0}"
  log_kept_both = "{0} importato come {1}"
  log_subvolume_ok = "sottovolume creato: {0}"
-@@ -757,7 +780,7 @@ e379 = "elemento di intento troppo corto nel log"
+@@ -757,7 +780,6 @@ e379 = "elemento di intento troppo corto nel log"
  e380 = "elemento di completamento troppo corto nel log"
  e381 = "il log contiene elementi di quota, che solo il kernel riproduce"
  e382 = "il log contiene un elemento di tipo 0x{0}, che solo il kernel riproduce"
 -e383 = "il log ha {0} elemento/i di intento non terminato/i; solo il kernel li completa"
-+e383 = "il log contiene una mappatura realtime incompiuta; solo il kernel può completarla"
  e384 = "il log modifica la geometria o le funzionalità del superblocco (un volume ingrandito?)"
  e385 = "elemento di buffer del log troppo corto"
  e386 = "elemento di buffer del log non valido"
-@@ -1399,7 +1422,7 @@ e1010 = "chunk compresso più corto del previsto"
+@@ -1399,7 +1421,7 @@ e1010 = "chunk compresso più corto del previsto"
  e1011 = "collegamento simbolico {0} senza destinazione"
  e1012 = "la sorgente è più corta del contenitore"
  e1013 = "la dimensione della sorgente è sconosciuta"
@@ -20825,7 +20813,7 @@ index 6097058..573a829 100644
  e1015 = "il checkpoint più recente è danneggiato ({0})"
  e1016 = "funzionalità incompatibili del contenitore {0}"
  e1017 = "le funzionalità del contenitore compatibili in sola lettura sono impostate"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Recupero non riuscito: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Recupero non riuscito: {0}"
  tip_ok = "Tutti i blocchi sono liberi e senza riferimenti: il contenuto è com'era."
  tip_partial = "Alcuni blocchi sono stati presi da altri dati; solo il resto è integro."
  tip_meta = "Restano solo nome, date e proprietario; il contenuto è perso."
@@ -20833,7 +20821,7 @@ index 6097058..573a829 100644
  folder_word = "cartella"
  need_select = "Seleziona prima uno o più file."
  busy = "È in corso un'altra operazione."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} è incoerente ({1}); il kernel non crea snapshot di un dataset s
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} è incoerente ({1}); il kernel non crea snapshot di un dataset s
  k11 = "zfs: ricezione interrotta di {0}: il dataset è incoerente e non si può creare lo snapshot"
  k12 = "intento di attributo non valido nel log: {0}"
  k13 = "il log contiene {0} operazione/i di attributo non terminata/e, mostrata/e come completata/e; la prima scrittura le completa"
@@ -20842,7 +20830,7 @@ index 6097058..573a829 100644
  [err]
  lvmr01 = "LVM2: il volume raid '{0}' ha una conversione o una rimodellazione in corso (il suo superblocco raid la registra), cosa non supportata"
 diff --git a/lang/ja-JP.toml b/lang/ja-JP.toml
-index 2498741..2594f0b 100644
+index 2498741..411ea7a 100644
 --- a/lang/ja-JP.toml
 +++ b/lang/ja-JP.toml
 @@ -13,6 +13,10 @@ new_hardlink = "ハードリンク…"
@@ -20919,16 +20907,15 @@ index 2498741..2594f0b 100644
  log_replaced = "置き換えました: {0}"
  log_kept_both = "{0} を {1} としてインポートしました"
  log_subvolume_ok = "サブボリュームを作成しました: {0}"
-@@ -757,7 +780,7 @@ e379 = "ログ内のインテント項目が短すぎます"
+@@ -757,7 +780,6 @@ e379 = "ログ内のインテント項目が短すぎます"
  e380 = "ログ内の完了項目が短すぎます"
  e381 = "ログにクォータ項目があります。再生できるのはカーネルだけです"
  e382 = "ログにタイプ 0x{0} の項目があります。再生できるのはカーネルだけです"
 -e383 = "ログに未完了の intent 項目が {0} 件あります。完了できるのはカーネルだけです"
-+e383 = "ログに未完了のリアルタイム割り当てがあります。完了できるのはカーネルだけです"
  e384 = "ログがスーパーブロックのジオメトリまたは機能を変更しています（ボリュームを拡張した？）"
  e385 = "ログのバッファー項目が短すぎます"
  e386 = "ログのバッファー項目が不正です"
-@@ -1399,7 +1422,7 @@ e1010 = "圧縮チャンクが想定より短いです"
+@@ -1399,7 +1421,7 @@ e1010 = "圧縮チャンクが想定より短いです"
  e1011 = "シンボリックリンク {0} にターゲットがありません"
  e1012 = "ソースがコンテナーより短いです"
  e1013 = "ソースのサイズが不明です"
@@ -20937,7 +20924,7 @@ index 2498741..2594f0b 100644
  e1015 = "最新のチェックポイントが破損しています（{0}）"
  e1016 = "コンテナーの互換性のない機能 {0}"
  e1017 = "コンテナーの読み取り専用互換機能が設定されています"
-@@ -2037,6 +2060,7 @@ log_extract_err = "復元に失敗しました: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "復元に失敗しました: {0}"
  tip_ok = "すべてのブロックが空きで参照もありません。内容は元のままです。"
  tip_partial = "一部のブロックは他のデータに使われています。残りだけが無傷です。"
  tip_meta = "名前、日付、所有者だけが残っており、内容は失われています。"
@@ -20945,7 +20932,7 @@ index 2498741..2594f0b 100644
  folder_word = "フォルダー"
  need_select = "先に 1 つ以上のファイルを選択してください。"
  busy = "別の操作が実行中です。"
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} は不整合です（{1}）。カーネルはこのようなデ
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} は不整合です（{1}）。カーネルはこのようなデ
  k11 = "zfs: {0} の受信が中断: データセットが不整合なためスナップショットできません"
  k12 = "ログ内の属性インテントが不正です: {0}"
  k13 = "ログに未完了の属性操作が {0} 件あり、完了として表示されます。最初の書き込みで完了します"
@@ -20954,7 +20941,7 @@ index 2498741..2594f0b 100644
  [err]
  lvmr01 = "LVM2：RAID ボリューム '{0}' は変換または再構成の途中です（RAID スーパーブロックに記録されています）。これはサポートされていません"
 diff --git a/lang/ko-KR.toml b/lang/ko-KR.toml
-index 692a088..4469dda 100644
+index 692a088..42f06fe 100644
 --- a/lang/ko-KR.toml
 +++ b/lang/ko-KR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "하드 링크…"
@@ -21031,16 +21018,15 @@ index 692a088..4469dda 100644
  log_replaced = "바꿈: {0}"
  log_kept_both = "{0}을(를) {1}(으)로 가져옴"
  log_subvolume_ok = "서브볼륨 생성됨: {0}"
-@@ -757,7 +780,7 @@ e379 = "로그의 인텐트 항목이 짧음"
+@@ -757,7 +780,6 @@ e379 = "로그의 인텐트 항목이 짧음"
  e380 = "로그의 완료 항목이 짧음"
  e381 = "로그에 쿼터 항목이 있으며 이는 커널만 재생할 수 있음"
  e382 = "로그에 항목 유형 0x{0}이(가) 있으며 이는 커널만 재생할 수 있음"
 -e383 = "로그에 끝나지 않은 intent 항목이 {0}개 있습니다. 커널만 마칠 수 있습니다"
-+e383 = "로그에 끝나지 않은 실시간 매핑이 있습니다. 커널만 마칠 수 있습니다"
  e384 = "로그가 슈퍼블록 구조나 기능을 변경함(볼륨이 확장되었나요?)"
  e385 = "버퍼 로그 항목이 짧음"
  e386 = "잘못된 버퍼 로그 항목"
-@@ -1399,7 +1422,7 @@ e1010 = "압축 청크가 예상보다 짧음"
+@@ -1399,7 +1421,7 @@ e1010 = "압축 청크가 예상보다 짧음"
  e1011 = "대상이 없는 심볼릭 링크 {0}"
  e1012 = "소스가 컨테이너보다 짧음"
  e1013 = "소스 크기를 알 수 없음"
@@ -21049,7 +21035,7 @@ index 692a088..4469dda 100644
  e1015 = "최신 체크포인트가 손상됨({0})"
  e1016 = "컨테이너 비호환 기능 {0}"
  e1017 = "컨테이너 읽기 전용 호환 기능이 설정됨"
-@@ -2037,6 +2060,7 @@ log_extract_err = "복구 실패: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "복구 실패: {0}"
  tip_ok = "모든 블록이 비어 있고 참조되지 않음: 내용이 원래 그대로입니다."
  tip_partial = "일부 블록이 다른 데이터에 사용되었으며 나머지만 온전합니다."
  tip_meta = "이름, 날짜, 소유자만 남아 있으며 내용은 사라졌습니다."
@@ -21057,7 +21043,7 @@ index 692a088..4469dda 100644
  folder_word = "폴더"
  need_select = "먼저 파일을 하나 이상 선택하세요."
  busy = "다른 작업이 실행 중입니다."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0}이(가) 불일치 상태임({1}). 커널은 이러한 데이터
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0}이(가) 불일치 상태임({1}). 커널은 이러한 데이터
  k11 = "zfs: {0} 수신이 중단됨: 데이터세트가 불일치하여 스냅샷할 수 없습니다"
  k12 = "로그의 잘못된 속성 인텐트: {0}"
  k13 = "로그에 완료되지 않은 속성 작업 {0}개가 있으며 완료된 것으로 표시됨. 첫 쓰기에서 완료됨"
@@ -21066,7 +21052,7 @@ index 692a088..4469dda 100644
  [err]
  lvmr01 = "LVM2: raid 볼륨 '{0}'에 변환 또는 구조 변경이 진행 중임(raid 슈퍼블록에 기록됨). 지원되지 않음"
 diff --git a/lang/nl-NL.toml b/lang/nl-NL.toml
-index d12998f..62d7f60 100644
+index d12998f..a8e30df 100644
 --- a/lang/nl-NL.toml
 +++ b/lang/nl-NL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Harde koppeling…"
@@ -21143,16 +21129,15 @@ index d12998f..62d7f60 100644
  log_replaced = "vervangen: {0}"
  log_kept_both = "{0} geïmporteerd als {1}"
  log_subvolume_ok = "subvolume gemaakt: {0}"
-@@ -757,7 +780,7 @@ e379 = "kort intent-item in het log"
+@@ -757,7 +780,6 @@ e379 = "kort intent-item in het log"
  e380 = "kort done-item in het log"
  e381 = "het log bevat quota-items, die alleen de kernel afspeelt"
  e382 = "het log bevat een item van type 0x{0}, dat alleen de kernel afspeelt"
 -e383 = "het log bevat {0} onvoltooide intent-items; alleen de kernel rondt die af"
-+e383 = "het logboek bevat een onvoltooide realtime-toewijzing; alleen de kernel kan die voltooien"
  e384 = "het log wijzigt de geometrie of functies van het superblok (een vergroot volume?)"
  e385 = "kort bufferitem in het log"
  e386 = "ongeldig bufferlogitem"
-@@ -1399,7 +1422,7 @@ e1010 = "gecomprimeerde chunk korter dan verwacht"
+@@ -1399,7 +1421,7 @@ e1010 = "gecomprimeerde chunk korter dan verwacht"
  e1011 = "symbolische koppeling {0} zonder doel"
  e1012 = "de bron is korter dan de container"
  e1013 = "de grootte van de bron is onbekend"
@@ -21161,7 +21146,7 @@ index d12998f..62d7f60 100644
  e1015 = "de nieuwste checkpoint is beschadigd ({0})"
  e1016 = "incompatibele containerfuncties {0}"
  e1017 = "alleen-lezen-compatibele containerfuncties zijn ingesteld"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Herstel mislukt: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Herstel mislukt: {0}"
  tip_ok = "Alle blokken zijn vrij en onverwezen: de inhoud is zoals het was."
  tip_partial = "Sommige blokken zijn door andere gegevens ingenomen; alleen de rest is intact."
  tip_meta = "Alleen de naam, de datums en de eigenaar resten; de inhoud is weg."
@@ -21169,7 +21154,7 @@ index d12998f..62d7f60 100644
  folder_word = "map"
  need_select = "Selecteer eerst een of meer bestanden."
  busy = "Er loopt al een andere bewerking."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} is inconsistent ({1}); de kernel maakt geen snapshot van zo'n da
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} is inconsistent ({1}); de kernel maakt geen snapshot van zo'n da
  k11 = "zfs: onderbroken ontvangst van {0}: de dataset is inconsistent en kan geen snapshot krijgen"
  k12 = "ongeldige attribuutintentie in het logboek: {0}"
  k13 = "het logboek bevat {0} onvoltooide attribuutbewerking(en), getoond als voltooid; de eerste schrijfactie voltooit ze"
@@ -21178,7 +21163,7 @@ index d12998f..62d7f60 100644
  [err]
  lvmr01 = "LVM2: het raid-volume '{0}' heeft een conversie of herindeling bezig (de raid-superblock legt dat vast), wat niet wordt ondersteund"
 diff --git a/lang/pl-PL.toml b/lang/pl-PL.toml
-index 5995ddb..7aa1bd5 100644
+index 5995ddb..b3f8096 100644
 --- a/lang/pl-PL.toml
 +++ b/lang/pl-PL.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Dowiązanie twarde…"
@@ -21255,16 +21240,15 @@ index 5995ddb..7aa1bd5 100644
  log_replaced = "zastąpiono: {0}"
  log_kept_both = "zaimportowano {0} jako {1}"
  log_subvolume_ok = "utworzono podwolumin: {0}"
-@@ -757,7 +780,7 @@ e379 = "krótki element intent w logu"
+@@ -757,7 +780,6 @@ e379 = "krótki element intent w logu"
  e380 = "krótki element done w logu"
  e381 = "log zawiera elementy quota, które odtwarza tylko jądro"
  e382 = "log zawiera element typu 0x{0}, który odtwarza tylko jądro"
 -e383 = "log zawiera niedokończone elementy intent ({0}); tylko jądro może je dokończyć"
-+e383 = "dziennik zawiera niedokończone mapowanie czasu rzeczywistego; dokończyć je może tylko jądro"
  e384 = "log zmienia geometrię lub funkcje superbloku (powiększony wolumin?)"
  e385 = "krótki element logu bufora"
  e386 = "nieprawidłowy element logu bufora"
-@@ -1399,7 +1422,7 @@ e1010 = "skompresowany chunk krótszy niż oczekiwano"
+@@ -1399,7 +1421,7 @@ e1010 = "skompresowany chunk krótszy niż oczekiwano"
  e1011 = "link symboliczny {0} bez celu"
  e1012 = "źródło jest krótsze niż kontener"
  e1013 = "rozmiar źródła jest nieznany"
@@ -21273,7 +21257,7 @@ index 5995ddb..7aa1bd5 100644
  e1015 = "najnowszy checkpoint jest uszkodzony ({0})"
  e1016 = "niezgodne funkcje kontenera {0}"
  e1017 = "ustawione są funkcje kontenera zgodne tylko do odczytu"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Odzyskiwanie nie powiodło się: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Odzyskiwanie nie powiodło się: {0}"
  tip_ok = "Każdy blok jest wolny i nieodwoływany: zawartość jest taka, jak była."
  tip_partial = "Część bloków zajęły inne dane; nienaruszona jest tylko reszta."
  tip_meta = "Zostały tylko nazwa, daty i właściciel; zawartość przepadła."
@@ -21281,7 +21265,7 @@ index 5995ddb..7aa1bd5 100644
  folder_word = "folder"
  need_select = "Najpierw zaznacz co najmniej jeden plik."
  busy = "Trwa inna operacja."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} jest niespójny ({1}); jądro nie wykonuje migawki takiego zbior
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} jest niespójny ({1}); jądro nie wykonuje migawki takiego zbior
  k11 = "zfs: przerwany odbiór {0}: dataset jest niespójny i nie można utworzyć snapshotu"
  k12 = "nieprawidłowy zamiar atrybutu w logu: {0}"
  k13 = "log zawiera niedokończone operacje na atrybutach: {0}, pokazane jako ukończone; pierwszy zapis je kończy"
@@ -21290,7 +21274,7 @@ index 5995ddb..7aa1bd5 100644
  [err]
  lvmr01 = "LVM2: wolumin raid '{0}' ma trwającą konwersję lub reshape (zapisuje to jego superblok raid), co nie jest obsługiwane"
 diff --git a/lang/pt-BR.toml b/lang/pt-BR.toml
-index 4b78bee..2a93719 100644
+index 4b78bee..7857f7c 100644
 --- a/lang/pt-BR.toml
 +++ b/lang/pt-BR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Link físico…"
@@ -21367,16 +21351,15 @@ index 4b78bee..2a93719 100644
  log_replaced = "substituído: {0}"
  log_kept_both = "{0} importado como {1}"
  log_subvolume_ok = "subvolume criado: {0}"
-@@ -757,7 +780,7 @@ e379 = "item de intenção curto no log"
+@@ -757,7 +780,6 @@ e379 = "item de intenção curto no log"
  e380 = "item de conclusão curto no log"
  e381 = "o log contém itens de cota, que só o kernel reproduz"
  e382 = "o log contém um item do tipo 0x{0}, que só o kernel reproduz"
 -e383 = "o log tem {0} item(ns) de intenção inacabado(s); só o kernel os conclui"
-+e383 = "o log tem um mapeamento realtime inacabado; só o kernel o conclui"
  e384 = "o log altera a geometria ou os recursos do superbloco (um volume ampliado?)"
  e385 = "item de buffer do log curto"
  e386 = "item de buffer do log inválido"
-@@ -1399,7 +1422,7 @@ e1010 = "bloco compactado menor que o esperado"
+@@ -1399,7 +1421,7 @@ e1010 = "bloco compactado menor que o esperado"
  e1011 = "link simbólico {0} sem destino"
  e1012 = "a origem é menor que o contêiner"
  e1013 = "o tamanho da origem é desconhecido"
@@ -21385,7 +21368,7 @@ index 4b78bee..2a93719 100644
  e1015 = "o checkpoint mais recente está danificado ({0})"
  e1016 = "recursos incompatíveis do contêiner {0}"
  e1017 = "os recursos do contêiner compatíveis somente para leitura estão ativados"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Falha na recuperação: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Falha na recuperação: {0}"
  tip_ok = "Todos os blocos estão livres e sem referência: o conteúdo está como era."
  tip_partial = "Alguns blocos foram ocupados por outros dados; só o restante está intacto."
  tip_meta = "Restam apenas o nome, as datas e o dono; o conteúdo se perdeu."
@@ -21393,7 +21376,7 @@ index 4b78bee..2a93719 100644
  folder_word = "pasta"
  need_select = "Selecione um ou mais arquivos primeiro."
  busy = "Outra operação está em andamento."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} está inconsistente ({1}); o kernel não cria snapshot de um dat
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} está inconsistente ({1}); o kernel não cria snapshot de um dat
  k11 = "zfs: recebimento interrompido de {0}: o dataset está inconsistente e não pode ter snapshot"
  k12 = "intenção de atributo inválida no log: {0}"
  k13 = "o log contém {0} operação(ões) de atributo inacabada(s), mostrada(s) como concluída(s); a primeira gravação as conclui"
@@ -21402,7 +21385,7 @@ index 4b78bee..2a93719 100644
  [err]
  lvmr01 = "LVM2: o volume raid '{0}' tem uma conversão ou reorganização em andamento (o superbloco raid a registra), o que não é suportado"
 diff --git a/lang/pt-PT.toml b/lang/pt-PT.toml
-index 4fda8bd..010a6a9 100644
+index 4fda8bd..07846ce 100644
 --- a/lang/pt-PT.toml
 +++ b/lang/pt-PT.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Ligação física…"
@@ -21479,16 +21462,15 @@ index 4fda8bd..010a6a9 100644
  log_replaced = "substituído: {0}"
  log_kept_both = "{0} importado como {1}"
  log_subvolume_ok = "subvolume criado: {0}"
-@@ -757,7 +780,7 @@ e379 = "item de intenção curto no log"
+@@ -757,7 +780,6 @@ e379 = "item de intenção curto no log"
  e380 = "item de conclusão curto no log"
  e381 = "o log contém itens de quota, que só o kernel reproduz"
  e382 = "o log contém um item do tipo 0x{0}, que só o kernel reproduz"
 -e383 = "o log tem {0} item(ns) de intenção por concluir; só o kernel os conclui"
-+e383 = "o registo tem um mapeamento realtime inacabado; só o kernel o conclui"
  e384 = "o log altera a geometria ou as funcionalidades do superbloco (um volume ampliado?)"
  e385 = "item de buffer do log curto"
  e386 = "item de buffer do log inválido"
-@@ -1399,7 +1422,7 @@ e1010 = "bloco comprimido menor que o esperado"
+@@ -1399,7 +1421,7 @@ e1010 = "bloco comprimido menor que o esperado"
  e1011 = "ligação simbólica {0} sem destino"
  e1012 = "a origem é menor que o contentor"
  e1013 = "o tamanho da origem é desconhecido"
@@ -21497,7 +21479,7 @@ index 4fda8bd..010a6a9 100644
  e1015 = "o checkpoint mais recente está danificado ({0})"
  e1016 = "funcionalidades incompatíveis do contentor {0}"
  e1017 = "as funcionalidades do contentor compatíveis só de leitura estão ativadas"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Falha na recuperação: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Falha na recuperação: {0}"
  tip_ok = "Todos os blocos estão livres e sem referência: o conteúdo está como era."
  tip_partial = "Alguns blocos foram ocupados por outros dados; só o restante está intacto."
  tip_meta = "Só restam o nome, as datas e o proprietário; o conteúdo perdeu-se."
@@ -21505,7 +21487,7 @@ index 4fda8bd..010a6a9 100644
  folder_word = "pasta"
  need_select = "Selecione um ou mais ficheiros primeiro."
  busy = "Está em curso outra operação."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} está inconsistente ({1}); o kernel não cria snapshot de um dat
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} está inconsistente ({1}); o kernel não cria snapshot de um dat
  k11 = "zfs: receção interrompida de {0}: o dataset está inconsistente e não pode ter snapshot"
  k12 = "intenção de atributo inválida no log: {0}"
  k13 = "o log contém {0} operação(ões) de atributo inacabada(s), mostrada(s) como concluída(s); a primeira escrita as conclui"
@@ -21514,7 +21496,7 @@ index 4fda8bd..010a6a9 100644
  [err]
  lvmr01 = "LVM2: o volume raid '{0}' tem uma conversão ou reorganização em curso (o superbloco raid regista-a), o que não é suportado"
 diff --git a/lang/ru-RU.toml b/lang/ru-RU.toml
-index 2c7135e..c665a27 100644
+index 2c7135e..b302e23 100644
 --- a/lang/ru-RU.toml
 +++ b/lang/ru-RU.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Жёсткая ссылка…"
@@ -21591,16 +21573,15 @@ index 2c7135e..c665a27 100644
  log_replaced = "заменено: {0}"
  log_kept_both = "{0} импортировано как {1}"
  log_subvolume_ok = "подтом создан: {0}"
-@@ -757,7 +780,7 @@ e379 = "короткий элемент намерения в журнале"
+@@ -757,7 +780,6 @@ e379 = "короткий элемент намерения в журнале"
  e380 = "короткий элемент завершения в журнале"
  e381 = "журнал содержит элементы квот, которые воспроизводит только ядро"
  e382 = "журнал содержит элемент типа 0x{0}, который воспроизводит только ядро"
 -e383 = "в журнале незавершённые intent-элементы ({0}); завершить их может только ядро"
-+e383 = "в журнале есть незавершённое отображение реального времени; завершить его может только ядро"
  e384 = "журнал изменяет геометрию или возможности суперблока (том увеличивали?)"
  e385 = "короткий элемент буфера журнала"
  e386 = "неверный элемент буфера журнала"
-@@ -1399,7 +1422,7 @@ e1010 = "сжатый фрагмент короче ожидаемого"
+@@ -1399,7 +1421,7 @@ e1010 = "сжатый фрагмент короче ожидаемого"
  e1011 = "символическая ссылка {0} без цели"
  e1012 = "источник короче контейнера"
  e1013 = "размер источника неизвестен"
@@ -21609,7 +21590,7 @@ index 2c7135e..c665a27 100644
  e1015 = "самый новый checkpoint повреждён ({0})"
  e1016 = "несовместимые возможности контейнера {0}"
  e1017 = "включены возможности контейнера, совместимые только для чтения"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Ошибка восстановления: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Ошибка восстановления: {0}"
  tip_ok = "Все блоки свободны и ни на что не ссылаются: содержимое сохранилось."
  tip_partial = "Часть блоков занята другими данными; цела только остальная часть."
  tip_meta = "Остались только имя, даты и владелец; содержимое утрачено."
@@ -21617,7 +21598,7 @@ index 2c7135e..c665a27 100644
  folder_word = "папка"
  need_select = "Сначала выберите один или несколько файлов."
  busy = "Выполняется другая операция."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} несогласован ({1}); ядро не делает сн
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} несогласован ({1}); ядро не делает сн
  k11 = "zfs: прерванный приём {0}: набор данных несогласован, снимок невозможен"
  k12 = "неверное намерение атрибута в журнале: {0}"
  k13 = "в журнале {0} незавершённых операций с атрибутами, показаны как завершённые; первая запись завершит их"
@@ -21626,7 +21607,7 @@ index 2c7135e..c665a27 100644
  [err]
  lvmr01 = "LVM2: у raid-тома '{0}' выполняется преобразование или изменение конфигурации (его raid-суперблок это фиксирует), что не поддерживается"
 diff --git a/lang/sv-SE.toml b/lang/sv-SE.toml
-index 9fe9803..0c7b2b4 100644
+index 9fe9803..97443c1 100644
 --- a/lang/sv-SE.toml
 +++ b/lang/sv-SE.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Hård länk…"
@@ -21703,16 +21684,15 @@ index 9fe9803..0c7b2b4 100644
  log_replaced = "ersatt: {0}"
  log_kept_both = "importerade {0} som {1}"
  log_subvolume_ok = "undervolym skapad: {0}"
-@@ -757,7 +780,7 @@ e379 = "kort intent-objekt i loggen"
+@@ -757,7 +780,6 @@ e379 = "kort intent-objekt i loggen"
  e380 = "kort done-objekt i loggen"
  e381 = "loggen innehåller kvotobjekt, som bara kärnan spelar upp"
  e382 = "loggen innehåller objekttyp 0x{0}, som bara kärnan spelar upp"
 -e383 = "loggen har {0} oavslutade intent-poster; bara kärnan kan slutföra dem"
-+e383 = "loggen innehåller en oavslutad realtidsmappning; bara kärnan kan slutföra den"
  e384 = "loggen ändrar superblockets geometri eller funktioner (en utökad volym?)"
  e385 = "kort bufferloggobjekt"
  e386 = "felaktigt bufferloggobjekt"
-@@ -1399,7 +1422,7 @@ e1010 = "komprimerad chunk kortare än väntat"
+@@ -1399,7 +1421,7 @@ e1010 = "komprimerad chunk kortare än väntat"
  e1011 = "symbolisk länk {0} utan mål"
  e1012 = "källan är kortare än behållaren"
  e1013 = "källans storlek är okänd"
@@ -21721,7 +21701,7 @@ index 9fe9803..0c7b2b4 100644
  e1015 = "den nyaste checkpointen är skadad ({0})"
  e1016 = "inkompatibla behållarfunktioner {0}"
  e1017 = "skrivskyddat-kompatibla behållarfunktioner är satta"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Återställningen misslyckades: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Återställningen misslyckades: {0}"
  tip_ok = "Varje block är ledigt och orefererat: innehållet är som det var."
  tip_partial = "Vissa block har tagits av andra data; bara resten är intakt."
  tip_meta = "Bara namn, datum och ägare finns kvar; innehållet är borta."
@@ -21729,7 +21709,7 @@ index 9fe9803..0c7b2b4 100644
  folder_word = "mapp"
  need_select = "Markera en eller flera filer först."
  busy = "En annan åtgärd pågår."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} är inkonsekvent ({1}); kärnan tar ingen ögonblicksbild av en
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} är inkonsekvent ({1}); kärnan tar ingen ögonblicksbild av en
  k11 = "zfs: avbruten mottagning av {0}: datasetet är inkonsekvent och kan inte få en snapshot"
  k12 = "felaktig attributavsikt i loggen: {0}"
  k13 = "loggen innehåller {0} ofullbordad(e) attributoperation(er), visade som slutförda; den första skrivningen slutför dem"
@@ -21738,7 +21718,7 @@ index 9fe9803..0c7b2b4 100644
  [err]
  lvmr01 = "LVM2: raid-volymen '{0}' har en konvertering eller reshape pågående (dess raid-superblock registrerar det), vilket inte stöds"
 diff --git a/lang/th-TH.toml b/lang/th-TH.toml
-index 471b14c..11e20fc 100644
+index 471b14c..88e3979 100644
 --- a/lang/th-TH.toml
 +++ b/lang/th-TH.toml
 @@ -13,6 +13,10 @@ new_hardlink = "ฮาร์ดลิงก์…"
@@ -21815,16 +21795,15 @@ index 471b14c..11e20fc 100644
  log_replaced = "แทนที่: {0}"
  log_kept_both = "นำเข้า {0} เป็น {1}"
  log_subvolume_ok = "สร้างซับวอลุ่มแล้ว: {0}"
-@@ -757,7 +780,7 @@ e379 = "intent item ใน log สั้นเกินไป"
+@@ -757,7 +780,6 @@ e379 = "intent item ใน log สั้นเกินไป"
  e380 = "done item ใน log สั้นเกินไป"
  e381 = "log มี quota item ซึ่งมีเพียงเคอร์เนลที่เล่นซ้ำได้"
  e382 = "log มี item ชนิด 0x{0} ซึ่งมีเพียงเคอร์เนลที่เล่นซ้ำได้"
 -e383 = "ล็อกมีรายการ intent ที่ยังไม่เสร็จ {0} รายการ มีเพียงเคอร์เนลที่ทำให้เสร็จได้"
-+e383 = "บันทึกมีการแมปเรียลไทม์ที่ยังไม่เสร็จ มีเพียงเคอร์เนลที่ทำให้เสร็จได้"
  e384 = "log เปลี่ยนรูปทรงหรือฟีเจอร์ของซูเปอร์บล็อก (วอลุ่มที่ขยายแล้ว?)"
  e385 = "buffer log item สั้นเกินไป"
  e386 = "buffer log item ไม่ถูกต้อง"
-@@ -1399,7 +1422,7 @@ e1010 = "chunk ที่บีบอัดสั้นกว่าที่ค
+@@ -1399,7 +1421,7 @@ e1010 = "chunk ที่บีบอัดสั้นกว่าที่ค
  e1011 = "ซิมโบลิกลิงก์ {0} ไม่มีเป้าหมาย"
  e1012 = "ต้นทางสั้นกว่าคอนเทนเนอร์"
  e1013 = "ไม่ทราบขนาดของต้นทาง"
@@ -21833,7 +21812,7 @@ index 471b14c..11e20fc 100644
  e1015 = "checkpoint ล่าสุดเสียหาย ({0})"
  e1016 = "ฟีเจอร์ของคอนเทนเนอร์ที่ไม่เข้ากัน {0}"
  e1017 = "มีการตั้งฟีเจอร์ของคอนเทนเนอร์ที่เข้ากันได้แบบอ่านอย่างเดียว"
-@@ -2037,6 +2060,7 @@ log_extract_err = "กู้คืนไม่สำเร็จ: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "กู้คืนไม่สำเร็จ: {0}"
  tip_ok = "ทุกบล็อกว่างและไม่มีการอ้างอิง: เนื้อหายังอยู่ตามเดิม"
  tip_partial = "บางบล็อกถูกข้อมูลอื่นใช้ไปแล้ว ส่วนที่เหลือเท่านั้นที่สมบูรณ์"
  tip_meta = "เหลือเพียงชื่อ วันที่ และเจ้าของ เนื้อหาหายไปแล้ว"
@@ -21841,7 +21820,7 @@ index 471b14c..11e20fc 100644
  folder_word = "โฟลเดอร์"
  need_select = "เลือกไฟล์อย่างน้อยหนึ่งไฟล์ก่อน"
  busy = "มีอีกการดำเนินการหนึ่งกำลังทำงานอยู่"
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} ไม่สอดคล้องกัน ({1}) เคอร์
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} ไม่สอดคล้องกัน ({1}) เคอร์
  k11 = "zfs: การรับ {0} ถูกขัดจังหวะ: ชุดข้อมูลไม่สอดคล้อง สร้างสแนปช็อตไม่ได้"
  k12 = "attribute intent ใน log ไม่ถูกต้อง: {0}"
  k13 = "log มีการดำเนินการแอตทริบิวต์ที่ยังไม่เสร็จ {0} รายการ แสดงเหมือนว่าเสร็จแล้ว การเขียนครั้งแรกจะทำให้เสร็จ"
@@ -21850,7 +21829,7 @@ index 471b14c..11e20fc 100644
  [err]
  lvmr01 = "LVM2: วอลุ่ม raid '{0}' มีการแปลงหรือ reshape ค้างอยู่ (บันทึกอยู่ใน raid superblock) ซึ่งไม่รองรับ"
 diff --git a/lang/tr-TR.toml b/lang/tr-TR.toml
-index 0956e94..440467a 100644
+index 0956e94..37fe62c 100644
 --- a/lang/tr-TR.toml
 +++ b/lang/tr-TR.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Sabit bağlantı…"
@@ -21927,16 +21906,15 @@ index 0956e94..440467a 100644
  log_replaced = "değiştirildi: {0}"
  log_kept_both = "{0}, {1} olarak içe aktarıldı"
  log_subvolume_ok = "alt birim oluşturuldu: {0}"
-@@ -757,7 +780,7 @@ e379 = "logda kısa intent öğesi"
+@@ -757,7 +780,6 @@ e379 = "logda kısa intent öğesi"
  e380 = "logda kısa done öğesi"
  e381 = "logda yalnızca çekirdeğin yeniden oynattığı quota öğeleri var"
  e382 = "logda yalnızca çekirdeğin yeniden oynattığı 0x{0} öğe türü var"
 -e383 = "günlükte {0} bitmemiş intent öğesi var; bunları yalnızca çekirdek tamamlar"
-+e383 = "günlükte tamamlanmamış bir gerçek zamanlı eşleme var; yalnızca çekirdek tamamlayabilir"
  e384 = "log süper blok geometrisini veya özelliklerini değiştiriyor (büyütülmüş birim?)"
  e385 = "kısa buffer log öğesi"
  e386 = "hatalı buffer log öğesi"
-@@ -1399,7 +1422,7 @@ e1010 = "sıkıştırılmış chunk beklenenden kısa"
+@@ -1399,7 +1421,7 @@ e1010 = "sıkıştırılmış chunk beklenenden kısa"
  e1011 = "hedefi olmayan sembolik bağlantı {0}"
  e1012 = "kaynak kapsayıcıdan kısa"
  e1013 = "kaynak boyutu bilinmiyor"
@@ -21945,7 +21923,7 @@ index 0956e94..440467a 100644
  e1015 = "en yeni checkpoint hasarlı ({0})"
  e1016 = "kapsayıcı uyumsuz özellikleri {0}"
  e1017 = "kapsayıcının read-only compatible özellikleri ayarlı"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Kurtarma başarısız: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Kurtarma başarısız: {0}"
  tip_ok = "Her blok boş ve başvurusuz: içerik olduğu gibi."
  tip_partial = "Bazı bloklar başka veriler tarafından alınmış; yalnızca geri kalanı sağlam."
  tip_meta = "Yalnızca ad, tarihler ve sahip kaldı; içerik gitti."
@@ -21953,7 +21931,7 @@ index 0956e94..440467a 100644
  folder_word = "klasör"
  need_select = "Önce bir veya daha fazla dosya seçin."
  busy = "Başka bir işlem çalışıyor."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} tutarsız ({1}); çekirdek böyle bir dataset'in snapshot'ını
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} tutarsız ({1}); çekirdek böyle bir dataset'in snapshot'ını
  k11 = "zfs: {0} için yarıda kalan alım: veri kümesi tutarsız, anlık görüntü alınamaz"
  k12 = "logda hatalı öznitelik intent'i: {0}"
  k13 = "logda tamamlanmış gösterilen {0} bitmemiş öznitelik işlemi var; ilk yazma bunları tamamlar"
@@ -21962,7 +21940,7 @@ index 0956e94..440467a 100644
  [err]
  lvmr01 = "LVM2: '{0}' raid biriminde sürmekte olan bir dönüştürme veya reshape var (raid süper bloğu bunu kaydediyor), desteklenmiyor"
 diff --git a/lang/uk-UA.toml b/lang/uk-UA.toml
-index 385da9c..6bfc4cc 100644
+index 385da9c..51a074c 100644
 --- a/lang/uk-UA.toml
 +++ b/lang/uk-UA.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Жорстке посилання…"
@@ -22039,16 +22017,15 @@ index 385da9c..6bfc4cc 100644
  log_replaced = "замінено: {0}"
  log_kept_both = "імпортовано {0} як {1}"
  log_subvolume_ok = "підтом створено: {0}"
-@@ -757,7 +780,7 @@ e379 = "короткий елемент intent у журналі"
+@@ -757,7 +780,6 @@ e379 = "короткий елемент intent у журналі"
  e380 = "короткий елемент done у журналі"
  e381 = "журнал містить елементи квот, які відтворює лише ядро"
  e382 = "журнал містить елемент типу 0x{0}, який відтворює лише ядро"
 -e383 = "у журналі незавершені intent-елементи ({0}); завершити їх може лише ядро"
-+e383 = "у журналі є незавершене відображення реального часу; завершити його може лише ядро"
  e384 = "журнал змінює геометрію чи можливості суперблока (том збільшено?)"
  e385 = "короткий елемент журналу буфера"
  e386 = "хибний елемент журналу буфера"
-@@ -1399,7 +1422,7 @@ e1010 = "стиснений чанк коротший за очікуваний"
+@@ -1399,7 +1421,7 @@ e1010 = "стиснений чанк коротший за очікуваний"
  e1011 = "символічне посилання {0} без цілі"
  e1012 = "джерело коротше за контейнер"
  e1013 = "розмір джерела невідомий"
@@ -22057,7 +22034,7 @@ index 385da9c..6bfc4cc 100644
  e1015 = "найновішу контрольну точку пошкоджено ({0})"
  e1016 = "несумісні можливості контейнера {0}"
  e1017 = "встановлено можливості контейнера, сумісні лише для читання"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Відновлення не вдалося: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Відновлення не вдалося: {0}"
  tip_ok = "Усі блоки вільні й без посилань: вміст такий, як був."
  tip_partial = "Деякі блоки зайняли інші дані; неушкоджена лише решта."
  tip_meta = "Лишилися лише ім’я, дати й власник; вмісту немає."
@@ -22065,7 +22042,7 @@ index 385da9c..6bfc4cc 100644
  folder_word = "папка"
  need_select = "Спершу виберіть один або кілька файлів."
  busy = "Виконується інша операція."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} неузгоджений ({1}); ядро не робить зн
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} неузгоджений ({1}); ядро не робить зн
  k11 = "zfs: перерване отримання {0}: набір даних неузгоджений, знімок неможливий"
  k12 = "хибний намір атрибута в журналі: {0}"
  k13 = "журнал містить незавершених операцій з атрибутами: {0}, показаних як завершені; перший запис завершить їх"
@@ -22074,7 +22051,7 @@ index 385da9c..6bfc4cc 100644
  [err]
  lvmr01 = "LVM2: raid-том «{0}» має перетворення або reshape у процесі (його raid-суперблок це фіксує), що не підтримується"
 diff --git a/lang/vi-VN.toml b/lang/vi-VN.toml
-index 9cc7dbd..62aff05 100644
+index 9cc7dbd..0d7854b 100644
 --- a/lang/vi-VN.toml
 +++ b/lang/vi-VN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "Liên kết cứng…"
@@ -22151,16 +22128,15 @@ index 9cc7dbd..62aff05 100644
  log_replaced = "đã thay thế: {0}"
  log_kept_both = "đã nhập {0} thành {1}"
  log_subvolume_ok = "đã tạo subvolume: {0}"
-@@ -757,7 +780,7 @@ e379 = "mục intent trong log bị thiếu"
+@@ -757,7 +780,6 @@ e379 = "mục intent trong log bị thiếu"
  e380 = "mục done trong log bị thiếu"
  e381 = "log chứa các mục quota, chỉ kernel mới phát lại được"
  e382 = "log chứa mục kiểu 0x{0}, chỉ kernel mới phát lại được"
 -e383 = "log còn {0} mục intent chưa xong; chỉ nhân mới hoàn tất được"
-+e383 = "nhật ký có một ánh xạ thời gian thực chưa hoàn tất; chỉ nhân hệ điều hành hoàn tất được"
  e384 = "log thay đổi hình học hoặc tính năng của superblock (volume đã được mở rộng?)"
  e385 = "mục log buffer bị thiếu"
  e386 = "mục log buffer lỗi"
-@@ -1399,7 +1422,7 @@ e1010 = "chunk nén ngắn hơn dự kiến"
+@@ -1399,7 +1421,7 @@ e1010 = "chunk nén ngắn hơn dự kiến"
  e1011 = "liên kết mềm {0} không có đích"
  e1012 = "nguồn ngắn hơn container"
  e1013 = "không rõ kích thước nguồn"
@@ -22169,7 +22145,7 @@ index 9cc7dbd..62aff05 100644
  e1015 = "checkpoint mới nhất bị hỏng ({0})"
  e1016 = "tính năng incompatible của container {0}"
  e1017 = "tính năng read-only compatible của container đang được đặt"
-@@ -2037,6 +2060,7 @@ log_extract_err = "Khôi phục thất bại: {0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "Khôi phục thất bại: {0}"
  tip_ok = "Mọi khối đều trống và không được tham chiếu: nội dung còn nguyên như cũ."
  tip_partial = "Một số khối đã bị dữ liệu khác chiếm; chỉ phần còn lại còn nguyên."
  tip_meta = "Chỉ còn tên, ngày và chủ sở hữu; nội dung đã mất."
@@ -22177,7 +22153,7 @@ index 9cc7dbd..62aff05 100644
  folder_word = "thư mục"
  need_select = "Hãy chọn một hoặc nhiều tệp trước."
  busy = "Một thao tác khác đang chạy."
-@@ -2209,6 +2233,7 @@ k10 = "zfs: {0} không nhất quán ({1}); kernel không chụp snapshot dataset
+@@ -2209,6 +2232,7 @@ k10 = "zfs: {0} không nhất quán ({1}); kernel không chụp snapshot dataset
  k11 = "zfs: nhận {0} bị gián đoạn: dataset không nhất quán, không thể tạo snapshot"
  k12 = "intent thuộc tính trong log lỗi: {0}"
  k13 = "log chứa {0} thao tác thuộc tính chưa hoàn tất, hiển thị như đã hoàn tất; lần ghi đầu tiên sẽ hoàn tất chúng"
@@ -22186,7 +22162,7 @@ index 9cc7dbd..62aff05 100644
  [err]
  lvmr01 = "LVM2: volume raid '{0}' đang chuyển đổi hoặc reshape (superblock raid của nó ghi lại), chưa được hỗ trợ"
 diff --git a/lang/zh-CN.toml b/lang/zh-CN.toml
-index 309c075..79de78d 100644
+index 309c075..8d297de 100644
 --- a/lang/zh-CN.toml
 +++ b/lang/zh-CN.toml
 @@ -13,6 +13,10 @@ new_hardlink = "硬链接…"
@@ -22263,16 +22239,15 @@ index 309c075..79de78d 100644
  log_replaced = "已替换：{0}"
  log_kept_both = "已将 {0} 导入为 {1}"
  log_subvolume_ok = "已创建子卷：{0}"
-@@ -757,7 +780,7 @@ e379 = "日志中的意图项过短"
+@@ -757,7 +780,6 @@ e379 = "日志中的意图项过短"
  e380 = "日志中的完成项过短"
  e381 = "日志中含有配额项，只有内核才能重放"
  e382 = "日志中含有类型为 0x{0} 的项，只有内核才能重放"
 -e383 = "日志中有 {0} 个未完成的 intent 项；只有内核能完成"
-+e383 = "日志中有未完成的实时映射;只有内核能完成它"
  e384 = "日志更改了超级块的几何结构或功能（卷是否被扩容过？）"
  e385 = "日志缓冲区项过短"
  e386 = "日志缓冲区项无效"
-@@ -1399,7 +1422,7 @@ e1010 = "压缩块比预期短"
+@@ -1399,7 +1421,7 @@ e1010 = "压缩块比预期短"
  e1011 = "符号链接 {0} 没有目标"
  e1012 = "源比容器短"
  e1013 = "源的大小未知"
@@ -22281,7 +22256,7 @@ index 309c075..79de78d 100644
  e1015 = "最新的检查点已损坏（{0}）"
  e1016 = "容器的不兼容功能 {0}"
  e1017 = "已设置容器的只读兼容功能"
-@@ -2037,6 +2060,7 @@ log_extract_err = "恢复失败：{0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "恢复失败：{0}"
  tip_ok = "所有块均空闲且无引用：内容保持原样。"
  tip_partial = "部分块已被其他数据占用；只有其余部分完好。"
  tip_meta = "仅剩名称、日期和所有者；内容已丢失。"
@@ -22289,7 +22264,7 @@ index 309c075..79de78d 100644
  folder_word = "文件夹"
  need_select = "请先选择一个或多个文件。"
  busy = "另一项操作正在进行。"
-@@ -2209,6 +2233,7 @@ k10 = "zfs：{0} 不一致（{1}）；内核不会为这样的数据集创建快
+@@ -2209,6 +2232,7 @@ k10 = "zfs：{0} 不一致（{1}）；内核不会为这样的数据集创建快
  k11 = "zfs：{0} 的接收中断：数据集不一致，无法创建快照"
  k12 = "日志中的属性意图无效：{0}"
  k13 = "日志包含 {0} 个未完成的属性操作，显示为已完成；首次写入将完成它们"
@@ -22298,7 +22273,7 @@ index 309c075..79de78d 100644
  [err]
  lvmr01 = "LVM2：RAID 卷“{0}”正在进行转换或重塑（其 RAID 超级块有记录），不受支持"
 diff --git a/lang/zh-TW.toml b/lang/zh-TW.toml
-index ffbd755..834d0e1 100644
+index ffbd755..6f1abb9 100644
 --- a/lang/zh-TW.toml
 +++ b/lang/zh-TW.toml
 @@ -13,6 +13,10 @@ new_hardlink = "硬式連結…"
@@ -22375,16 +22350,15 @@ index ffbd755..834d0e1 100644
  log_replaced = "已取代：{0}"
  log_kept_both = "已將 {0} 匯入為 {1}"
  log_subvolume_ok = "已建立子磁碟區：{0}"
-@@ -757,7 +780,7 @@ e379 = "日誌中的意圖項目不完整"
+@@ -757,7 +780,6 @@ e379 = "日誌中的意圖項目不完整"
  e380 = "日誌中的完成項目不完整"
  e381 = "日誌中有配額項目，只有核心能重播"
  e382 = "日誌中有項目類型 0x{0}，只有核心能重播"
 -e383 = "日誌中有 {0} 個未完成的 intent 項目；只有核心能完成"
-+e383 = "記錄中有未完成的即時對應;只有核心能完成它"
  e384 = "日誌變更了超級區塊的幾何結構或功能（磁碟區被擴充過？）"
  e385 = "緩衝區日誌項目不完整"
  e386 = "緩衝區日誌項目無效"
-@@ -1399,7 +1422,7 @@ e1010 = "壓縮區塊短於預期"
+@@ -1399,7 +1421,7 @@ e1010 = "壓縮區塊短於預期"
  e1011 = "符號連結 {0} 沒有目標"
  e1012 = "來源短於容器"
  e1013 = "來源大小未知"
@@ -22393,7 +22367,7 @@ index ffbd755..834d0e1 100644
  e1015 = "最新的檢查點已損毀（{0}）"
  e1016 = "容器不相容功能 {0}"
  e1017 = "已設定容器唯讀相容功能"
-@@ -2037,6 +2060,7 @@ log_extract_err = "復原失敗：{0}"
+@@ -2037,6 +2059,7 @@ log_extract_err = "復原失敗：{0}"
  tip_ok = "所有區塊皆為可用且未被參照：內容與原本相同。"
  tip_partial = "部分區塊已被其他資料佔用；僅其餘部分完好。"
  tip_meta = "只剩名稱、日期與擁有者；內容已消失。"
@@ -22401,7 +22375,7 @@ index ffbd755..834d0e1 100644
  folder_word = "資料夾"
  need_select = "請先選取一個或多個檔案。"
  busy = "另一項操作正在執行。"
-@@ -2209,6 +2233,7 @@ k10 = "zfs：{0} 不一致（{1}）；核心不會為這類資料集建立快照
+@@ -2209,6 +2232,7 @@ k10 = "zfs：{0} 不一致（{1}）；核心不會為這類資料集建立快照
  k11 = "zfs：{0} 的接收中斷：資料集不一致，無法建立快照"
  k12 = "日誌中的屬性意圖無效：{0}"
  k13 = "日誌中有 {0} 個未完成的屬性操作，顯示為已完成；第一次寫入時會將其完成"
@@ -56489,10 +56463,10 @@ index a9f8680..478861e 100644
      /// Drops one reference of [bno, bno+len). Returns the runs whose last
 diff --git a/src/fs_xfs_intents.rs b/src/fs_xfs_intents.rs
 new file mode 100644
-index 0000000..4cf8bdd
+index 0000000..9ef3a4a
 --- /dev/null
 +++ b/src/fs_xfs_intents.rs
-@@ -0,0 +1,379 @@
+@@ -0,0 +1,443 @@
 +//! Unfinished extent-free, rmap, refcount and bmap intents (EFI, RUI, CUI,
 +//! BUI without their done item): each names a change the kernel had promised
 +//! and not yet made. The changes are made after the replay, in one
@@ -56541,6 +56515,9 @@ index 0000000..4cf8bdd
 +    pub typ: u16,
 +    pub id: u64,
 +    pub change: Change,
++    /// Blocks of the realtime section (EFI, RUI and CUI; a BUI says it in
++    /// its flags).
++    pub realtime: bool,
 +    /// The logged format, for the done item.
 +    raw: Vec<u8>,
 +}
@@ -56562,7 +56539,14 @@ index 0000000..4cf8bdd
 +    }
 +    // The size of one extent: 12 or 16 bytes for an EFI (32-bit or 64-bit
 +    // kernel), 32 for a mapping, 16 for a refcount extent.
-+    let size = match typ {
++    use super::recover::{LI_CUI_RT, LI_EFI_RT, LI_RUI_RT};
++    let (kind, realtime) = match typ {
++        LI_EFI_RT => (super::recover::LI_EFI, true),
++        LI_RUI_RT => (super::recover::LI_RUI, true),
++        LI_CUI_RT => (super::recover::LI_CUI, true),
++        t => (t, false),
++    };
++    let size = match kind {
 +        super::recover::LI_EFI if body.len() == n * 12 => 12,
 +        super::recover::LI_EFI | super::recover::LI_CUI => 16,
 +        _ => 32,
@@ -56581,7 +56565,7 @@ index 0000000..4cf8bdd
 +            flags: le32(e, 28),
 +        }
 +    };
-+    let change = match typ {
++    let change = match kind {
 +        super::recover::LI_EFI => {
 +            Change::Free((0..n).map(|k| (le64(at(k), 0), le32(at(k), 8))).collect())
 +        }
@@ -56598,6 +56582,7 @@ index 0000000..4cf8bdd
 +        typ,
 +        id,
 +        change,
++        realtime,
 +        raw: f[..16 + n * size].to_vec(),
 +    })
 +}
@@ -56605,7 +56590,7 @@ index 0000000..4cf8bdd
 +impl Pending {
 +    /// The done item of this intent (its type is one above the intent's).
 +    pub fn done_item(&self) -> Vec<u8> {
-+        let efd = self.typ == super::recover::LI_EFI;
++        let efd = matches!(self.typ, super::recover::LI_EFI | super::recover::LI_EFI_RT);
 +        let mut f = if efd { self.raw.clone() } else { vec![0u8; 16] };
 +        f[0..2].copy_from_slice(&(self.typ + 1).to_le_bytes());
 +        f[2..4].copy_from_slice(&1u16.to_le_bytes());
@@ -56645,6 +56630,16 @@ index 0000000..4cf8bdd
 +        match &p.change {
 +            Change::Free(list) => {
 +                for &(fsb, len) in list {
++                    if p.realtime {
++                        self.rt_run(fsb, len)?;
++                        self.rt_free(&[Extent {
++                            off: 0,
++                            block: fsb,
++                            len: u64::from(len),
++                            unwritten: false,
++                        }])?;
++                        continue;
++                    }
 +                    let (agno, bno) = self.run(fsb, len)?;
 +                    self.fix_agfl(agno)?;
 +                    // Blocks of a metadata tree still have their owner here.
@@ -56654,6 +56649,10 @@ index 0000000..4cf8bdd
 +            }
 +            Change::Refcount(list) => {
 +                for &(fsb, len, flags) in list {
++                    if p.realtime {
++                        self.rt_refcount(fsb, len, flags & 0xff)?;
++                        continue;
++                    }
 +                    let (agno, bno) = self.run(fsb, len)?;
 +                    if !self.sb.has_reflink() {
 +                        return Err(bad());
@@ -56674,7 +56673,11 @@ index 0000000..4cf8bdd
 +            }
 +            Change::Rmap(list) => {
 +                for m in list {
-+                    self.finish_rmap(m)?;
++                    if p.realtime {
++                        self.finish_rt_rmap(m)?;
++                    } else {
++                        self.finish_rmap(m)?;
++                    }
 +                }
 +            }
 +            Change::Bmap(m) => self.finish_bmap(m)?,
@@ -56714,6 +56717,27 @@ index 0000000..4cf8bdd
 +        }
 +    }
 +
++    fn finish_rt_rmap(&mut self, m: &Mapping) -> Result<()> {
++        self.rt_run(m.fsb, m.len)?;
++        let file = m.owner < super::alloc::OWN_MIN;
++        let unwritten = m.flags & RUI_UNWRITTEN != 0;
++        let record = [Extent {
++            off: if file { m.off } else { 0 },
++            block: m.fsb,
++            len: u64::from(m.len),
++            unwritten,
++        }];
++        match m.flags & 0xff {
++            1 | 2 | 7 => self.rt_map_add(m.owner, &record),
++            3 | 4 | 8 => self.rt_rmap_remove(m.owner, m.fsb, m.len),
++            5 | 6 => {
++                self.rt_rmap_remove(m.owner, m.fsb, m.len)?;
++                self.rt_map_add(m.owner, &record)
++            }
++            _ => Err(bad()),
++        }
++    }
++
 +    /// Adds or removes one extent of a file's block map. Blocks are neither
 +    /// allocated nor freed here: other intents say what happens to them.
 +    fn finish_bmap(&mut self, m: &Mapping) -> Result<()> {
@@ -56722,12 +56746,14 @@ index 0000000..4cf8bdd
 +            2 => false,
 +            _ => return Err(bad()),
 +        };
-+        if m.flags & BUI_REALTIME != 0 {
-+            return Err(FsError::Unsupported(
-+                "the log holds an unfinished realtime mapping; only the kernel can finish it".into(),
-+            ));
-+        }
-+        let (agno, bno) = self.run(m.fsb, m.len)?;
++        let rt = m.flags & BUI_REALTIME != 0;
++        // (group, block) of the realtime section, or (AG, block)
++        let (agno, bno) = if rt {
++            self.rt_run(m.fsb, m.len)?;
++            (0, 0)
++        } else {
++            self.run(m.fsb, m.len)?
++        };
 +        let attr = m.flags & BUI_ATTR != 0;
 +        let unwritten = m.flags & BUI_UNWRITTEN != 0;
 +        let len = u64::from(m.len);
@@ -56758,9 +56784,17 @@ index 0000000..4cf8bdd
 +                unwritten,
 +            });
 +            new.sort_by_key(|e| e.off);
-+            merge(&mut new, |b| self.sb.fsb_agno(b));
-+            self.fix_agfl(agno)?;
-+            self.rmap_add(agno, bno, m.len, owner(m.off, unwritten))?;
++            let group = self.rt_group_shift();
++            merge(&mut new, |b| if rt { b >> group } else { u64::from(self.sb.fsb_agno(b)) });
++            if rt {
++                self.rt_map_add(
++                    m.owner,
++                    &[Extent { off: m.off, block: m.fsb, len, unwritten }],
++                )?;
++            } else {
++                self.fix_agfl(agno)?;
++                self.rmap_add(agno, bno, m.len, owner(m.off, unwritten))?;
++            }
 +            i.nblocks().checked_add(len).ok_or_else(bad)?
 +        } else {
 +            let mut gone = 0u64;
@@ -56776,9 +56810,13 @@ index 0000000..4cf8bdd
 +                    return Err(bad());
 +                }
 +                let n = u32::try_from(to - from).map_err(|_| bad())?;
-+                let (a, b) = self.run(block, n)?;
-+                self.fix_agfl(a)?;
-+                self.rmap_remove(a, b, n, owner(from, e.unwritten))?;
++                if rt {
++                    self.rt_rmap_remove(m.owner, block, n)?;
++                } else {
++                    let (a, b) = self.run(block, n)?;
++                    self.fix_agfl(a)?;
++                    self.rmap_remove(a, b, n, owner(from, e.unwritten))?;
++                }
 +                gone += u64::from(n);
 +                if e.off < from {
 +                    new.push(Extent { len: from - e.off, ..e });
@@ -56854,7 +56892,7 @@ index 0000000..4cf8bdd
 +}
 +
 +/// Joins neighbours that continue each other on disk and in the file.
-+fn merge(map: &mut Vec<Extent>, ag: impl Fn(u64) -> u32) {
++fn merge(map: &mut Vec<Extent>, ag: impl Fn(u64) -> u64) {
 +    let mut out: Vec<Extent> = Vec::with_capacity(map.len());
 +    for e in map.drain(..) {
 +        match out.last_mut() {
@@ -56949,7 +56987,7 @@ index 1ef1da9..75451df 100644
  /// Superblock `sb_qflags`: user accounting on, and checked.
  pub const UQUOTA_ACCT: u16 = 0x0001;
 diff --git a/src/fs_xfs_recover.rs b/src/fs_xfs_recover.rs
-index 59df9d1..2a3951a 100644
+index 59df9d1..ea93340 100644
 --- a/src/fs_xfs_recover.rs
 +++ b/src/fs_xfs_recover.rs
 @@ -6,9 +6,10 @@
@@ -56961,7 +56999,7 @@ index 59df9d1..2a3951a 100644
 -//! new transactions), make the log "not replayable here".
 +//! and redone after the replay (`fs_xfs_attri.rs`), and so are extent free,
 +//! rmap, refcount and bmap intents without a done item (`fs_xfs_intents.rs`).
-+//! Anything else (the realtime kinds among them) makes the log "not
++//! Anything else makes the log "not
 +//! replayable here".
  //!
  //! Order within one transaction follows `xlog_recover_reorder_trans`:
@@ -56974,7 +57012,21 @@ index 59df9d1..2a3951a 100644
  use super::inode::{DI_CRC, DI_LSN, DI_NEXT_UNLINKED, blank_inode, DIFLAG2_BIGTIME, DIFLAG2_NREXT64, DINODE_MAGIC};
  use super::log::{BLF_CANCEL, BLF_CHUNK, LI_BUF, buf_lsn, cmp_lsn};
  use super::util::*;
-@@ -166,7 +168,7 @@ fn unsupported(what: String) -> FsError {
+@@ -41,6 +43,13 @@ pub const LI_BUD: u16 = 0x1245;
+ /// Attribute intent and done items (parent pointers and logged attributes).
+ pub const LI_ATTRI: u16 = 0x1246;
+ pub const LI_ATTRD: u16 = 0x1247;
++// the same intents for the realtime section (the done item is one above)
++pub const LI_EFI_RT: u16 = 0x124A;
++pub const LI_EFD_RT: u16 = 0x124B;
++pub const LI_RUI_RT: u16 = 0x124C;
++pub const LI_RUD_RT: u16 = 0x124D;
++pub const LI_CUI_RT: u16 = 0x124E;
++pub const LI_CUD_RT: u16 = 0x124F;
+ 
+ const BLF_INODE_BUF: u16 = 1;
+ 
+@@ -166,7 +175,7 @@ fn unsupported(what: String) -> FsError {
  
  impl Vol {
      /// Replays the committed transactions (in commit order) into an overlay.
@@ -56983,7 +57035,7 @@ index 59df9d1..2a3951a 100644
          // Split every transaction into items.
          let mut parsed: Vec<(u64, Vec<Item>)> = Vec::new();
          for t in done {
-@@ -219,8 +221,23 @@ impl Vol {
+@@ -219,8 +228,23 @@ impl Vol {
                  }
              }
          }
@@ -57008,17 +57060,20 @@ index 59df9d1..2a3951a 100644
          // Logged attribute operations without their done item, in log order.
          let mut attris: Vec<AttrIntent> = Vec::new();
          for (lsn, items) in parsed {
-@@ -248,22 +265,18 @@ impl Vol {
+@@ -247,23 +271,19 @@ impl Vol {
+                             attris.remove(k);
                          }
                      }
-                     LI_EFI | LI_RUI | LI_CUI | LI_BUI => {
+-                    LI_EFI | LI_RUI | LI_CUI | LI_BUI => {
 -                        if it.f.len() < 16 {
 -                            return Err(FsError::Corrupt("short intent item in the log".into()));
 -                        }
 -                        intents.insert((it.typ, le64(&it.f, 8)), ());
++                    LI_EFI | LI_RUI | LI_CUI | LI_BUI | LI_EFI_RT | LI_RUI_RT | LI_CUI_RT => {
 +                        pending.push(intents::parse(it.typ, &it.f)?);
                      }
-                     LI_EFD | LI_RUD | LI_CUD | LI_BUD => {
+-                    LI_EFD | LI_RUD | LI_CUD | LI_BUD => {
++                    LI_EFD | LI_RUD | LI_CUD | LI_BUD | LI_EFD_RT | LI_RUD_RT | LI_CUD_RT => {
                          if it.f.len() < 16 {
                              return Err(FsError::Corrupt("short done item in the log".into()));
                          }
@@ -57037,7 +57092,7 @@ index 59df9d1..2a3951a 100644
                      t => {
                          return Err(unsupported(format!(
                              "the log holds item type 0x{t:x}, which only the kernel replays"
-@@ -272,14 +285,62 @@ impl Vol {
+@@ -272,14 +292,62 @@ impl Vol {
                  }
              }
          }
@@ -57120,6 +57175,243 @@ index c5ffcc7..d623cd0 100644
  
  pub(super) fn refc_key(b: u32) -> Vec<u8> {
      let mut r = vec![0u8; 12];
+diff --git a/src/fs_xfs_rt.rs b/src/fs_xfs_rt.rs
+index 10da1d5..9513a22 100644
+--- a/src/fs_xfs_rt.rs
++++ b/src/fs_xfs_rt.rs
+@@ -84,6 +84,11 @@ struct RtWalk {
+ }
+ 
+ impl Vol {
++    /// Shift that turns a realtime block number into its group.
++    pub fn rt_group_shift(&self) -> u32 {
++        if self.sb.has_metadir() { self.rgblklog() } else { 63 }
++    }
++
+     /// Log2 of the blocks of a realtime group (sb_rgblklog).
+     fn rgblklog(&self) -> u32 {
+         // used as a shift count: a damaged byte must not overflow it
+@@ -922,7 +927,8 @@ impl Vol {
+                     if be64(l, 8) == be64(&r, 8)
+                         && ls.checked_add(ll) == Some(be32(&r, 0))
+                         && lo & flags == be64(&r, 16) & flags
+-                        && (lo & !flags) + u64::from(ll) == be64(&r, 16) & !flags
++                        && (be64(l, 8) >= super::alloc::OWN_MIN
++                            || (lo & !flags) + u64::from(ll) == be64(&r, 16) & !flags)
+                         && u64::from(ll) + u64::from(be32(&r, 4)) < 1 << 32
+                     {
+                         put32(l, 4, ll + be32(&r, 4));
+@@ -956,36 +962,7 @@ impl Vol {
+                 for e in &mine {
+                     let (start, len) = ((e.block & mask) as u32, e.len as u32);
+                     let end = start.checked_add(len).ok_or_else(Self::bad_range)?;
+-                    let mut covered = 0u32;
+-                    let mut next: Vec<Vec<u8>> = Vec::new();
+-                    for r in recs.drain(..) {
+-                        let (rs, rl, ro) = (be32(&r, 0), be32(&r, 4), be64(&r, 16));
+-                        let re = rs.checked_add(rl).ok_or_else(Self::bad_range)?;
+-                        let (a, b) = (rs.max(start), re.min(end));
+-                        if be64(&r, 8) != ino || a >= b {
+-                            next.push(r);
+-                            continue;
+-                        }
+-                        covered += b - a;
+-                        if a > rs {
+-                            let mut l = r.clone();
+-                            put32(&mut l, 4, a - rs);
+-                            next.push(l);
+-                        }
+-                        if b < re {
+-                            let mut h = r.clone();
+-                            put32(&mut h, 0, b);
+-                            put32(&mut h, 4, re - b);
+-                            put64(&mut h, 16, ro + u64::from(b - rs));
+-                            next.push(h);
+-                        }
+-                    }
+-                    if covered != len {
+-                        return Err(FsError::Corrupt(
+-                            "the reverse mapping of a realtime group does not know this extent".into(),
+-                        ));
+-                    }
+-                    recs = next;
++                    Self::rmap_cut(&mut recs, ino, start, end)?;
+                 }
+                 recs.sort_by(|a, b| super::alloc::rmap_cmp(a, b));
+                 self.tree_put(inode, RtKind::Rmap, &recs)?;
+@@ -1012,6 +989,172 @@ impl Vol {
+         self.rt_free(&really)
+     }
+ 
++    /// Takes [start, end) of `owner` out of a group's reverse-mapping
++    /// records; all of it must be there.
++    fn rmap_cut(recs: &mut Vec<Vec<u8>>, owner: u64, start: u32, end: u32) -> Result<()> {
++        let mut covered = 0u32;
++        let mut next: Vec<Vec<u8>> = Vec::new();
++        for r in recs.drain(..) {
++            let (rs, rl, ro) = (be32(&r, 0), be32(&r, 4), be64(&r, 16));
++            let re = rs.checked_add(rl).ok_or_else(Self::bad_range)?;
++            let (a, b) = (rs.max(start), re.min(end));
++            if be64(&r, 8) != owner || a >= b {
++                next.push(r);
++                continue;
++            }
++            covered += b - a;
++            if a > rs {
++                let mut l = r.clone();
++                put32(&mut l, 4, a - rs);
++                next.push(l);
++            }
++            if b < re {
++                let mut h = r.clone();
++                put32(&mut h, 0, b);
++                put32(&mut h, 4, re - b);
++                // only a file's records count blocks of the file
++                if owner < super::alloc::OWN_MIN {
++                    put64(&mut h, 16, ro + u64::from(b - rs));
++                }
++                next.push(h);
++            }
++        }
++        if covered != end - start {
++            return Err(FsError::Corrupt(
++                "the reverse mapping of a realtime group does not know this extent".into(),
++            ));
++        }
++        *recs = next;
++        Ok(())
++    }
++
++    /// (group, block in the group) of a run of realtime blocks that stays
++    /// inside one group.
++    pub fn rt_run(&self, fsb: u64, len: u32) -> Result<(u64, u32)> {
++        if !self.sb.has_metadir() {
++            return Err(Self::bad_range());
++        }
++        let log = self.rgblklog();
++        let start = fsb & ((1u64 << log) - 1);
++        if len == 0 || start + u64::from(len) > 1 << log.min(32) {
++            return Err(Self::bad_range());
++        }
++        Ok((fsb >> log, u32::try_from(start).map_err(|_| Self::bad_range())?))
++    }
++
++    /// Removes a logged reverse mapping of a realtime group (nothing to do
++    /// without that tree).
++    pub fn rt_rmap_remove(&mut self, owner: u64, fsb: u64, len: u32) -> Result<()> {
++        let (grp, start) = self.rt_run(fsb, len)?;
++        let Some(inode) = self.rtg_tree(grp, "rmap")? else {
++            return Ok(());
++        };
++        let end = start.checked_add(len).ok_or_else(Self::bad_range)?;
++        let mut recs = self.tree_recs(&inode, RtKind::Rmap)?.0;
++        Self::rmap_cut(&mut recs, owner, start, end)?;
++        self.tree_put(inode, RtKind::Rmap, &recs)
++    }
++
++    /// Finishes a logged reference count change of a realtime group: 1 takes
++    /// a reference, 2 drops one (blocks nobody else holds are freed), 3 and 4
++    /// add and remove a copy-on-write staging record.
++    pub fn rt_refcount(&mut self, fsb: u64, len: u32, op: u32) -> Result<()> {
++        use super::reflink::REFC_COW;
++        let (grp, start) = self.rt_run(fsb, len)?;
++        let Some(inode) = self.rtg_tree(grp, "refcount")? else {
++            return Err(FsError::Corrupt("a realtime group has no reference counts".into()));
++        };
++        let end = start.checked_add(len).ok_or_else(Self::bad_range)?;
++        let all = self.tree_recs(&inode, RtKind::Refc)?.0;
++        let (mut cow, mut recs): (Vec<_>, Vec<_>) =
++            all.into_iter().partition(|r| be32(r, 0) & REFC_COW != 0);
++        let mut freed = Vec::new();
++        match op {
++            1 => {
++                let mut out = Vec::new();
++                let mut cur = start;
++                for r in &recs {
++                    let (rs, rl, rc) = (be32(r, 0), be32(r, 4), be32(r, 8));
++                    let re = rs.checked_add(rl).ok_or_else(Self::bad_range)?;
++                    let (a, b) = (rs.max(start), re.min(end));
++                    if a >= b {
++                        out.push(r.clone());
++                        continue;
++                    }
++                    if a > cur {
++                        out.push(refc_rec(cur, a - cur, 2));
++                    }
++                    if a > rs {
++                        out.push(refc_rec(rs, a - rs, rc));
++                    }
++                    out.push(refc_rec(a, b - a, rc.saturating_add(1)));
++                    if b < re {
++                        out.push(refc_rec(b, re - b, rc));
++                    }
++                    cur = b;
++                }
++                if cur < end {
++                    out.push(refc_rec(cur, end - cur, 2));
++                }
++                recs = out;
++            }
++            2 => freed = Self::refc_drop(&mut recs, start, len)?,
++            3 => cow.push(refc_rec(start | REFC_COW, len, 1)),
++            4 => {
++                let at = start | REFC_COW;
++                let k = cow
++                    .iter()
++                    .position(|r| {
++                        be32(r, 0) <= at
++                            && u64::from(be32(r, 0)) + u64::from(be32(r, 4))
++                                >= u64::from(at) + u64::from(len)
++                    })
++                    .ok_or_else(Self::bad_range)?;
++                let r = cow.remove(k);
++                let (s, l) = (be32(&r, 0), be32(&r, 4));
++                if s < at {
++                    cow.push(refc_rec(s, at - s, 1));
++                }
++                let rest = u64::from(s) + u64::from(l) - u64::from(at) - u64::from(len);
++                if rest > 0 {
++                    let rest = u32::try_from(rest).map_err(|_| Self::bad_range())?;
++                    cow.push(refc_rec(at + len, rest, 1));
++                }
++            }
++            _ => return Err(Self::bad_range()),
++        }
++        recs.extend(cow);
++        recs.sort_by_key(|r| be32(r, 0));
++        // neighbours with the same count are one record
++        let recs = crate::ranges::coalesce(recs, |l, r| {
++            let joins = be32(l, 0).checked_add(be32(l, 4)) == Some(be32(r, 0))
++                && be32(l, 8) == be32(r, 8)
++                && be32(l, 0) & REFC_COW == be32(r, 0) & REFC_COW;
++            match be32(l, 4).checked_add(be32(r, 4)) {
++                Some(n) if joins => {
++                    put32(l, 4, n);
++                    true
++                }
++                _ => false,
++            }
++        });
++        self.tree_put(inode, RtKind::Refc, &recs)?;
++        let log = self.rgblklog();
++        let freed: Vec<Extent> = freed
++            .into_iter()
++            .map(|(s, l)| Extent {
++                off: 0,
++                block: (grp << log) + u64::from(s),
++                len: u64::from(l),
++                unwritten: false,
++            })
++            .collect();
++        if freed.is_empty() {
++            return Ok(());
++        }
++        self.rt_free(&freed)
++    }
++
+     fn bad_range() -> FsError {
+         FsError::Corrupt("realtime group record out of range".into())
+     }
 diff --git a/src/fs_xfs_trans.rs b/src/fs_xfs_trans.rs
 index 49e1143..47ca985 100644
 --- a/src/fs_xfs_trans.rs
@@ -59140,7 +59432,7 @@ index 0000000..bc46c5b
 +    assert!(wrong.is_empty(), "{} accepted volumes that fsck.hfsplus rejects:\n{}", wrong.len(), wrong.join("\n"));
 +}
 diff --git a/tests/all/main.rs b/tests/all/main.rs
-index 3aabe71..9159efe 100644
+index 3aabe71..0175620 100644
 --- a/tests/all/main.rs
 +++ b/tests/all/main.rs
 @@ -8,6 +8,7 @@ mod container_dmg;
@@ -59194,7 +59486,11 @@ index 3aabe71..9159efe 100644
  mod ufs_judge;
  mod ufs_old42;
  mod ufs_oldfs;
-@@ -152,6 +159,7 @@ mod xfs_common;
+@@ -149,9 +156,11 @@ mod ufs_ufs2ea;
+ mod ufs_util;
+ mod ufs_wapbl;
+ mod xfs_common;
++mod xfs_crash;
  mod xfs_extdev;
  mod xfs_pptr;
  mod xfs_attri;
@@ -59202,7 +59498,7 @@ index 3aabe71..9159efe 100644
  mod zfs_resume;
  mod ufs_wapbl_small;
  mod xfs_quota3;
-@@ -184,3 +192,5 @@ mod reiserfs;
+@@ -184,3 +193,5 @@ mod reiserfs;
  mod reiser4;
  mod container_vhd;
  mod container_qcow;
@@ -59532,6 +59828,36 @@ index 718d573..4e1d117 100644
      d
  }
  
+diff --git a/tests/all/xfs_crash.rs b/tests/all/xfs_crash.rs
+new file mode 100644
+index 0000000..050aee7
+--- /dev/null
++++ b/tests/all/xfs_crash.rs
+@@ -0,0 +1,24 @@
++//! One crash point of a log the LINUX KERNEL wrote: the program recovers the
++//! volume in place. tools/judge_xfs_crash.sh cuts the recorded writes, runs
++//! this on a copy and compares with the kernel's own recovery.
++//! RAWFS_XFS_CRASH=data-image[:realtime-image]
++
++use rawfscore::disk::{DiskSource, FileSource};
++use rawfscore::fs_xfs::XfsFs;
++
++#[test]
++#[ignore = "run by tools/judge_xfs_crash.sh"]
++fn xfs_crash_point_recover() {
++    let spec = std::env::var("RAWFS_XFS_CRASH").expect("RAWFS_XFS_CRASH");
++    let (data, rt) = match spec.split_once(':') {
++        Some((d, r)) => (d, Some(r)),
++        None => (spec.as_str(), None),
++    };
++    let mk = |p: &str| -> Box<dyn DiskSource> { Box::new(FileSource::open_rw(p).expect("open")) };
++    let mut fs = XfsFs::open_with_devices(mk(data), 0, None, rt.map(|r| (mk(r), 0)), true).expect("mount");
++    for w in fs.warnings() {
++        println!("WARNING {w}");
++    }
++    let n = fs.recover_log().expect("recover");
++    println!("RECOVERED {n}");
++}
 diff --git a/tests/all/xfs_intents.rs b/tests/all/xfs_intents.rs
 new file mode 100644
 index 0000000..5f7570f
@@ -59841,6 +60167,227 @@ index ed4fe18..df620cf 100644
 +    drop(fs);
 +    repair_ok(img.path(), "after the replay of the logged dquot");
 +}
+diff --git a/tests/all/xfs_rtg.rs b/tests/all/xfs_rtg.rs
+index 32b52d2..627ca3a 100644
+--- a/tests/all/xfs_rtg.rs
++++ b/tests/all/xfs_rtg.rs
+@@ -395,3 +395,159 @@ fn xfs_rtg_judge_prepare() {
+     }
+     std::fs::write(o.join("expect"), expect).unwrap();
+ }
++
++// ---- unfinished realtime intents (EFI_RT, RUI_RT, CUI_RT, realtime BUI) ----
++
++const EFI_RT: u16 = 0x124A;
++const RUI_RT: u16 = 0x124C;
++const CUI_RT: u16 = 0x124E;
++const BUI: u16 = 0x1244;
++const BUI_RT: u32 = 1 << 29;
++
++fn item(typ: u16, id: u64, body: &[u64], tail: &[u32]) -> Vec<Vec<u8>> {
++    let mut f = Vec::new();
++    f.extend_from_slice(&typ.to_le_bytes());
++    f.extend_from_slice(&1u16.to_le_bytes());
++    f.extend_from_slice(&1u32.to_le_bytes());
++    f.extend_from_slice(&id.to_le_bytes());
++    for v in body {
++        f.extend_from_slice(&v.to_le_bytes());
++    }
++    for v in tail {
++        f.extend_from_slice(&v.to_le_bytes());
++    }
++    vec![f]
++}
++
++/// (file offset, block, length) of every extent, as `xfs_db` reports them.
++fn extents(d: &Path, ino: u64) -> Option<Vec<(u64, u64, u32)>> {
++    let db = newtools()?.join("xfs_db");
++    let o = std::process::Command::new(db)
++        .args(["-r", "-c", &format!("inode {ino}"), "-c", "bmap"])
++        .arg(d)
++        .output()
++        .expect("xfs_db");
++    let text = String::from_utf8_lossy(&o.stdout).into_owned();
++    let v: Vec<_> = text
++        .lines()
++        .filter(|l| l.contains("startblock"))
++        .map(|l| {
++            let word = |k: &str| {
++                let mut w = l.split_whitespace();
++                w.find(|x| *x == k).expect(k);
++                w.next().expect(k).parse::<u64>().expect(k)
++            };
++            (word("offset"), word("startblock"), word("count") as u32)
++        })
++        .collect();
++    assert!(!v.is_empty(), "{text}");
++    Some(v)
++}
++
++fn recover(d: &Path, r: &Path, items: &[Vec<Vec<u8>>], what: &str) {
++    {
++        let mut fs = open(d, r, true);
++        fs.log_items_without_effect(items).expect("log");
++    }
++    let mut fs = open(d, r, true);
++    fs.recover_log().unwrap_or_else(|e| panic!("{what}: {e}"));
++}
++
++#[test]
++fn xfs_realtime_group_unfinished_intents_are_completed() {
++    for which in ["free", "unshare", "share", "cow"] {
++        let Some((d, r, _)) = fixture("a") else { return };
++        let (d, r) = (d, r);
++        let (dp, rp) = (d.path(), r.path());
++        let (clone, plain, mid, copy);
++        {
++            let fs = open(dp, rp, false);
++            clone = fs.lookup("/rt/big2-clone.bin").unwrap().inode;
++            mid = fs.read_file_all("/rt/big2.bin", 1 << 26).unwrap();
++            copy = fs.read_file_all("/rt/big2-clone.bin", 1 << 26).unwrap();
++            plain = fs.lookup("/rt/f1.bin").unwrap().inode;
++        }
++        let (Some(ce), Some(pe)) = (extents(dp, clone), extents(dp, plain)) else { return };
++        // the reverse mapping of /rt/f1.bin goes and comes back: a free cut
++        // between its first transaction and the rest
++        let unmap = |ino: u64, e: &[(u64, u64, u32)]| {
++            e.iter()
++                .enumerate()
++                .map(|(k, &(off, fsb, len))| {
++                    item(BUI, 10 + k as u64, &[ino, fsb, off], &[len, 2 | BUI_RT])
++                })
++                .collect::<Vec<_>>()
++        };
++        let map = |ino: u64, e: &[(u64, u64, u32)]| {
++            e.iter()
++                .enumerate()
++                .map(|(k, &(off, fsb, len))| {
++                    item(BUI, 40 + k as u64, &[ino, fsb, off], &[len, 1 | BUI_RT])
++                })
++                .collect::<Vec<_>>()
++        };
++        let refs = |op: u32, e: &[(u64, u64, u32)]| {
++            e.iter()
++                .enumerate()
++                .map(|(k, &(_, fsb, len))| item(CUI_RT, 70 + k as u64, &[fsb], &[len, op]))
++                .collect::<Vec<_>>()
++        };
++        let (mut items, gone) = (Vec::new(), match which {
++            "free" => Some("/rt/f1.bin"),
++            "unshare" => Some("/rt/big2-clone.bin"),
++            _ => None,
++        });
++        match which {
++            "free" => {
++                recover(dp, rp, &unmap(plain, &pe), "unmap");
++                let again: Vec<_> = pe
++                    .iter()
++                    .map(|&(off, fsb, len)| item(RUI_RT, 100, &[plain, fsb, off], &[len, 1]))
++                    .collect();
++                recover(dp, rp, &again, "rmap back");
++                for (k, &(off, fsb, len)) in pe.iter().enumerate() {
++                    let k = k as u64;
++                    items.push(item(RUI_RT, 1 + k, &[plain, fsb, off], &[len, 3]));
++                    items.push(item(EFI_RT, 200 + k, &[fsb], &[len, 0]));
++                }
++            }
++            "unshare" => {
++                items.extend(unmap(clone, &ce));
++                items.extend(refs(2, &ce));
++            }
++            "share" => {
++                let mut first = unmap(clone, &ce);
++                first.extend(refs(2, &ce));
++                recover(dp, rp, &first, "unshare");
++                items.extend(refs(1, &ce));
++                items.extend(map(clone, &ce));
++            }
++            _ => {
++                let x = ce[0].1 + 3000;
++                for (k, (b, n, op)) in
++                    [(x, 4, 3), (x + 4, 4, 3), (x + 2, 4, 4), (x, 2, 4), (x + 6, 2, 4)]
++                        .into_iter()
++                        .enumerate()
++                {
++                    items.push(item(CUI_RT, 1 + k as u64, &[b], &[n, op]));
++                }
++            }
++        }
++        recover(dp, rp, &items, which);
++        repair_new(dp, rp, which);
++        let fs = open(dp, rp, false);
++        assert_eq!(fs.rt_problems().unwrap(), Vec::<String>::new(), "{which}");
++        for (p, want) in [("/rt/big2.bin", &mid), ("/rt/big2-clone.bin", &copy)] {
++            let got = fs.read_file_all(p, 1 << 26).unwrap();
++            if gone == Some(p) {
++                assert!(got.iter().all(|&b| b == 0), "{which}: {p} should be a hole");
++            } else {
++                assert!(&got == want, "{which}: {p}");
++            }
++        }
++        if which == "free" {
++            let got = fs.read_file_all("/rt/f1.bin", 1 << 26).unwrap();
++            assert!(got.iter().all(|&b| b == 0), "free: f1 should be a hole");
++        }
++    }
++}
+diff --git a/tools/dmlog_cut.py b/tools/dmlog_cut.py
+new file mode 100644
+index 0000000..8ce9012
+--- /dev/null
++++ b/tools/dmlog_cut.py
+@@ -0,0 +1,51 @@
++#!/usr/bin/env python3
++"""Reads the log of a dm-log-writes device.
++
++  dmlog_cut.py points LOG          one line per flush/FUA entry: its number
++  dmlog_cut.py apply LOG IMG A B   writes entries A..B-1 into IMG
++"""
++import struct
++import sys
++
++MAGIC = 0x6A736677736872
++FLUSH, FUA, DISCARD = 1, 2, 4
++
++
++def entries(path):
++    with open(path, "rb") as f:
++        magic, _ver, n, ssize = struct.unpack("<QQQI", f.read(28))
++        if magic != MAGIC:
++            sys.exit("not a log-writes log")
++        pos = ssize
++        for i in range(n):
++            f.seek(pos)
++            sector, count, flags, _dlen = struct.unpack("<QQQQ", f.read(32))
++            pos += ssize
++            data = 0 if flags & DISCARD else count * ssize
++            yield i, sector * ssize, count * ssize, flags, (f, pos, data)
++            pos += data
++
++
++def main():
++    cmd, log = sys.argv[1], sys.argv[2]
++    if cmd == "points":
++        for i, _off, _len, flags, _d in entries(log):
++            if flags & (FLUSH | FUA):
++                print(i + 1)
++        return
++    img, a, b = sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
++    with open(img, "r+b") as out:
++        for i, off, length, flags, (f, pos, data) in entries(log):
++            if i >= b:
++                break
++            if i < a:
++                continue
++            out.seek(off)
++            if flags & DISCARD:
++                out.write(bytes(length))
++            elif data:
++                f.seek(pos)
++                out.write(f.read(data))
++
++
++main()
 diff --git a/tools/install_judges.sh b/tools/install_judges.sh
 index e0c0193..f539dd2 100755
 --- a/tools/install_judges.sh
@@ -59857,3 +60404,134 @@ index e0c0193..f539dd2 100755
      for t in mkapfs apfsck; do
          make -C "$d/$t" -j"$JOBS"
          $SUDO make -C "$d/$t" install DESTDIR=/ BINDIR="$PREFIX/bin" MANDIR="$PREFIX/share/man/man8"
+diff --git a/tools/judge_xfs_crash.sh b/tools/judge_xfs_crash.sh
+new file mode 100644
+index 0000000..f57fabc
+--- /dev/null
++++ b/tools/judge_xfs_crash.sh
+@@ -0,0 +1,125 @@
++#!/bin/bash
++# XFS logs written by the Linux kernel, cut at many points, recovered by the
++# program and by the kernel: same files with the same contents, and
++# xfs_repair -n clean. As root, on a kernel with dm-log-writes; for the
++# realtime volume, Linux >= 6.14 with CONFIG_XFS_RT and xfsprogs >= 6.14.
++#   judge_xfs_crash.sh TEST_BINARY plain|rt [POINTS]
++set -euo pipefail
++HERE="$(cd "$(dirname "$0")" && pwd)"
++BIN="$(realpath "$1")"; KIND=$2; WANT=${3:-150}
++W=$(mktemp -d /var/tmp/xfscrash.XXXXXX); M=$W/mnt; mkdir -p "$M"
++modprobe dm-log-writes
++truncate -s 320M "$W/d.img"; truncate -s 2G "$W/log.img"; truncate -s 160M "$W/r.img"
++D=$(losetup -f --show "$W/d.img"); L=$(losetup -f --show "$W/log.img"); R=
++MOPT=(); KOPT=()
++if [ "$KIND" = rt ]; then
++  R=$(losetup -f --show "$W/r.img")
++  mkfs.xfs -q -f -m metadir=1,reflink=1,rmapbt=1 -d rtinherit=1 -r "rtdev=$R,rgsize=48m" "$D"
++  MOPT=(-o "rtdev=$R")
++else
++  mkfs.xfs -q -f -m reflink=1,rmapbt=1 "$D"
++fi
++mount "${MOPT[@]}" "$D" "$M"
++# fragmented files: every other 4 KiB block, so that one delete, clone or
++# punch takes a long chain of transactions with intents
++python3 - "$M" <<'PY'
++import os, random, sys
++m = sys.argv[1]
++for n in range(12):
++    r = random.Random(n)
++    fd = os.open(f"{m}/frag{n}", os.O_WRONLY | os.O_CREAT, 0o644)
++    for i in range(300):
++        os.pwrite(fd, r.randbytes(4096), i * 8192)
++        if i % 50 == 49:
++            os.fsync(fd)
++    os.fsync(fd)
++    os.close(fd)
++PY
++for n in 0 1 2 3 4 5; do cp --reflink=always "$M/frag$n" "$M/early$n"; done
++umount "$M"; sync
++cp --sparse=always "$W/d.img" "$W/base.img"
++
++dmsetup create xfscrash --table "0 $(blockdev --getsz "$D") log-writes $D $L"
++mount "${MOPT[@]}" /dev/mapper/xfscrash "$M"
++# keeps forcing the log while the long chains run
++( while [ -e "$M/frag11" ]; do xfs_io -f -c 'pwrite -q 0 1' -c fsync "$M/poke" 2>/dev/null || break; done ) &
++POKE=$!
++for n in 0 1 2 3 4 5; do
++  rm "$M/frag$n"
++  cp --reflink=always "$M/frag$((n + 6))" "$M/clone$n"
++  sync "$M/clone$n"
++  # copy on write over shared blocks
++  python3 - "$M/clone$n" <<'PY'
++import os, sys
++fd = os.open(sys.argv[1], os.O_WRONLY)
++for i in range(0, 300, 3):
++    os.pwrite(fd, b"w" * 4096, i * 8192)
++os.fsync(fd)
++PY
++  xfs_io -c 'fpunch 0 1200k' "$M/early$n"
++  xfs_io -c 'truncate 100k' "$M/frag$((n + 6))"
++  rm "$M/early$n"
++  [ $n -lt 3 ] || rm "$M/clone$((n - 3))"
++done
++kill $POKE; wait $POKE || true
++umount "$M"; dmsetup remove xfscrash
++
++python3 "$HERE/dmlog_cut.py" points "$W/log.img" > "$W/points"
++total=$(wc -l < "$W/points"); step=$(( total / WANT )); [ $step -ge 1 ] || step=1
++echo "$KIND: $total flush points, every $step"
++
++sums() { # image realtime-image mount-options -> files, sizes, hashes; then repair
++  local dev rdev="" o=()
++  dev=$(losetup -f --show "$1")
++  if [ -n "$2" ]; then rdev=$(losetup -f --show "$2"); o=(-o "rtdev=$rdev"); fi
++  local ok=0
++  if mount "${o[@]}" -o "$3" "$dev" "$M"; then
++    (cd "$M" && find . -type f -print0 | sort -z | xargs -0 -r stat -c '%s %n' && find . -type f -print0 | sort -z | xargs -0 -r sha256sum)
++    umount "$M"
++    xfs_repair -n ${rdev:+-r "$rdev"} "$dev" > "$W/repair" 2>&1 || ok=1
++  else
++    ok=1
++  fi
++  losetup -d "$dev"; [ -z "$rdev" ] || losetup -d "$rdev"
++  return $ok
++}
++
++cp --sparse=always "$W/base.img" "$W/cut.img"
++at=0; n=0; fail=0; pending=0; i=0
++while read -r p; do
++  i=$((i + 1))
++  [ $(( i % step )) = 0 ] || continue
++  python3 "$HERE/dmlog_cut.py" apply "$W/log.img" "$W/cut.img" $at "$p"; at=$p
++  n=$((n + 1))
++  cp --sparse=always "$W/cut.img" "$W/ours.img"; cp --sparse=always "$W/cut.img" "$W/kern.img"
++  ro=""; rk=""
++  if [ -n "$R" ]; then
++    cp --sparse=always "$W/r.img" "$W/ours.rt"; cp --sparse=always "$W/r.img" "$W/kern.rt"
++    ro=$W/ours.rt; rk=$W/kern.rt
++  fi
++  if ! RAWFS_XFS_CRASH="$W/ours.img${ro:+:$ro}" "$BIN" --ignored --exact xfs_crash::xfs_crash_point_recover --nocapture > "$W/out" 2>&1; then
++    echo "FAIL point $p: the program: $(grep -E 'panicked|recover|mount' -A2 "$W/out" | head -8)"; fail=$((fail + 1))
++    [ $fail -lt 8 ] || break
++    continue
++  fi
++  grep -q 'unfinished operation' "$W/out" && pending=$((pending + 1))
++  if ! sums "$W/kern.img" "$rk" nouuid > "$W/want"; then
++    echo "point $p: the kernel's own recovery is not clean"; head -20 "$W/repair"; fail=$((fail + 1))
++    [ $fail -lt 8 ] || break
++    continue
++  fi
++  # what the program left is read without the kernel replaying anything
++  if ! xfs_logprint -t "$W/ours.img" 2>&1 | grep -q CLEAN; then
++    echo "FAIL point $p: the log is not clean after the program"; fail=$((fail + 1))
++    [ $fail -lt 8 ] || break
++    continue
++  fi
++  if ! sums "$W/ours.img" "$ro" ro,norecovery,nouuid > "$W/got" || ! cmp -s "$W/want" "$W/got"; then
++    echo "FAIL point $p"; diff "$W/want" "$W/got" | head -10 || true; tail -30 "$W/repair"; fail=$((fail + 1))
++    [ $fail -lt 8 ] || break
++  fi
++done < "$W/points"
++rmdir "$M"; losetup -d "$D" "$L" ${R:+"$R"}
++echo "CRASH RESULT $KIND points=$n with_unfinished=$pending fail=$fail"
++rm -rf "$W"
++[ $n -ge 30 ] && [ $pending -ge 3 ] && [ $fail = 0 ]
