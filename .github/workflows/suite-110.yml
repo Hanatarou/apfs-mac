@@ -165,7 +165,7 @@ jobs:
             want="$(sums "$d/ours")" || { echo "FAIL $d ours: $want"; fail=1; continue; }
             for i in "$d"dirty "$d"cut*; do
               n=$((n+1))
-              got="$(sums "$i")" && [ "$got" = "$want" ] || { echo "FAIL $i"; diff <(echo "$want") <(echo "$got"); sudo dmesg | tail -20; fail=1; }
+              got="$(sums "$i")" && [ "$got" = "$want" ] || { echo "FAIL $i"; diff <(echo "$want") <(echo "$got") || true; sudo dmesg | tail -25; fail=1; }
             done
             echo "$d done"; echo "$want"
           done

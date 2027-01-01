@@ -59534,10 +59534,10 @@ index 718d573..4e1d117 100644
  
 diff --git a/tests/all/xfs_intents.rs b/tests/all/xfs_intents.rs
 new file mode 100644
-index 0000000..aeeab76
+index 0000000..5f7570f
 --- /dev/null
 +++ b/tests/all/xfs_intents.rs
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,250 @@
 +//! Unfinished extent-free, rmap, refcount and bmap intents (EFI, RUI, CUI,
 +//! BUI without their done item). The images are made by mkfs.xfs; the intents
 +//! are put into the log by the engine (`log_items_without_effect`), which is
@@ -59601,6 +59601,7 @@ index 0000000..aeeab76
 +
 +const RUI: u16 = 0x1240;
 +const BUI: u16 = 0x1244;
++const MAP: u32 = 1;
 +const UNMAP: u32 = 2;
 +const RMAP_MAP: u32 = 1;
 +const RMAP_UNMAP: u32 = 3;
@@ -59655,18 +59656,31 @@ index 0000000..aeeab76
 +    let (cfsb, clen) = extent(&path, ic);
 +    let mut items = Vec::new();
 +    let mut want = vec![("/a", a.clone()), ("/b", a.clone()), ("/c", c.clone())];
++    // A recovery of its own that takes the volume to the state the intents
++    // under test were logged in.
++    let before = |first: &[Vec<Vec<u8>>]| {
++        let mut fs = rw(&path);
++        fs.log_items_without_effect(first).expect("log");
++        fs.recover_log().expect("setup");
++    };
++    // /c has lost its block map, its blocks still have their reverse mapping:
++    // an unlink cut between its first transaction and the rest.
++    let unmapped = || {
++        before(&[mapping(BUI, 91, ic, cfsb, 0, clen, UNMAP)]);
++        before(&[mapping(RUI, 92, ic, cfsb, 0, clen, RMAP_MAP)]);
++    };
 +    match which {
-+        // A file's blocks leave its map and are freed.
++        // The reverse mapping and the space are still to be given back.
 +        "free" => {
-+            items.push(mapping(BUI, 1, ic, cfsb, 0, clen, UNMAP));
++            unmapped();
++            items.push(mapping(RUI, 1, ic, cfsb, 0, clen, RMAP_UNMAP));
 +            items.push(efi(2, cfsb, clen));
 +            want[2].1 = zero;
 +        }
-+        // The same, with the reverse mapping still there for the free to remove.
++        // The same, the free alone removing the reverse mapping.
 +        "free-rmap" => {
-+            items.push(mapping(BUI, 1, ic, cfsb, 0, clen, UNMAP));
-+            items.push(mapping(RUI, 2, ic, cfsb, 0, clen, RMAP_MAP));
-+            items.push(efi(3, cfsb, clen));
++            unmapped();
++            items.push(efi(1, cfsb, clen));
 +            want[2].1 = zero;
 +        }
 +        // One owner of shared blocks lets go.
@@ -59674,6 +59688,15 @@ index 0000000..aeeab76
 +            items.push(mapping(BUI, 1, ib, afsb, 0, alen, UNMAP));
 +            items.push(cui(2, afsb, alen, 2));
 +            want[1].1 = zero;
++        }
++        // Shared blocks mapped into a second file again.
++        "share" => {
++            before(&[
++                mapping(BUI, 91, ib, afsb, 0, alen, UNMAP),
++                cui(92, afsb, alen, 2),
++            ]);
++            items.push(cui(1, afsb, alen, 1));
++            items.push(mapping(BUI, 2, ib, afsb, 0, alen, MAP));
 +        }
 +        // Rmap taken out and put back; staging records added and removed.
 +        "rmap-cow" => {
@@ -59716,7 +59739,7 @@ index 0000000..aeeab76
 +
 +#[test]
 +fn unfinished_intents_are_completed() {
-+    for which in ["free", "free-rmap", "unshare", "rmap-cow"] {
++    for which in ["free", "free-rmap", "unshare", "share", "rmap-cow"] {
 +        let Some(case) = case(which, "run") else { return };
 +        let path = case.set.data.path().to_path_buf();
 +        keep(&path, which, "dirty");
@@ -59737,7 +59760,7 @@ index 0000000..aeeab76
 +
 +#[test]
 +fn a_power_cut_during_the_completion_loses_and_repeats_nothing() {
-+    for which in ["free", "free-rmap", "unshare", "rmap-cow"] {
++    for which in ["free", "free-rmap", "unshare", "share", "rmap-cow"] {
 +        let Some(case) = case(which, "cut") else { return };
 +        let dirty = case.set.data.path().to_path_buf();
 +        let work = dirty.with_extension("cut");
