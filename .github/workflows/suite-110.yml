@@ -175,11 +175,11 @@ jobs:
   xfs-crash:
     name: "XFS crashes made by the Linux kernel (${{ matrix.kind }})"
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        kind: [plain, rt]
+        kind: [plain, rt, rtold]
     steps:
       - uses: actions/checkout@v5
       - name: The program with the 1.1.0.0 changes
@@ -201,7 +201,7 @@ jobs:
         run: |
           bin=$(RAWFS_SKIP_RESOURCES=1 cargo test --features testing --test all --no-run --message-format=json | python3 -c "import sys,json; print([m['executable'] for m in map(json.loads,sys.stdin) if m.get('executable') and m.get('target',{}).get('name')=='all'][0])")
           mkdir -p /tmp/failed
-          sudo env PATH=/usr/local/sbin:$PATH RAWFS_CRASH_FAILED=/tmp/failed bash tools/judge_xfs_crash.sh "$bin" ${{ matrix.kind }}
+          sudo env PATH=/usr/local/sbin:$PATH RAWFS_CRASH_FAILED=/tmp/failed bash tools/judge_xfs_crash.sh "$bin" ${{ matrix.kind }} 100000
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

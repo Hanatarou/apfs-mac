@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 345befa..063b2f8 100644
+index 345befa..b007e0a 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -4,6 +4,57 @@ All notable changes to Raw FS Manager are listed here. The format follows
+@@ -4,6 +4,61 @@ All notable changes to Raw FS Manager are listed here. The format follows
  [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
  [Semantic Versioning](https://semver.org/).
  
@@ -17,6 +17,10 @@ index 345befa..063b2f8 100644
 +- XFS: quota changes waiting in the log are replayed, and operations a crash
 +  cut half-way (unfinished extent free, reverse map, reference count and block
 +  map intents, realtime groups included) are completed.
++- XFS: after a log recovery the program now also does what the kernel does
++  next: frees the files that were deleted while open, gives back blocks
++  reserved for unfinished copies on write and recounts the free realtime
++  space. Realtime group tree roots in the log are replayed.
 +- UFS without soft updates: the check puts a file that lost its name in
 +  `/lost+found`; a folder renamed half-way is completed or undone.
 +- APFS: a volume whose block zero lags behind the latest checkpoint is written.
@@ -115,7 +119,7 @@ index f7b8a40..dc5e4be 100644
  # without the whole-program linking, which costs minutes and finds nothing.
  # `cargo test --profile ci`.
 diff --git a/README.md b/README.md
-index 17645aa..4c60b0e 100644
+index 17645aa..6532d03 100644
 --- a/README.md
 +++ b/README.md
 @@ -47,7 +47,7 @@ Reading and writing were tested and retested on every one of these file systems,
@@ -131,7 +135,7 @@ index 17645aa..4c60b0e 100644
  - **Reads V4 and V5:** every directory form, every attribute form, sparse and unwritten extents, reflink, `finobt`, `rmapbt`, `bigtime` and `nrext64`.
  - **Writes V4 and V5 through the XFS log.** Every change is one transaction, so a cut gives the old or the new state, and the kernel's own log recovery agrees. V4 volumes with version 1 inodes are written as the kernel does (the inodes become version 2), and the attribute bits are added with the first attribute.
  - **Unfinished logged attribute operations** (ATTRI without ATTRD, parent pointers included) are redone at log recovery in one transaction, as the kernel does.
-+- **Operations cut half-way** (EFI, RUI, CUI and BUI intents without their done item) are completed the same way, the realtime-group kinds included.
++- **Operations cut half-way** (EFI, RUI, CUI and BUI intents without their done item) are completed the same way, the realtime-group kinds included. Afterwards, as the kernel does, files deleted while open are freed, blocks reserved for unfinished copies on write are given back and the free realtime space is recounted.
  - **Parent pointers are kept** on volumes made with `parent=1` (created, linked, renamed and deleted with every name), and logs down to a few blocks work (a change too large for the log is refused before anything is written).
  - **Reflink copies inside a volume** ("Copy here (reflink)"): the copy shares the data blocks, the refcount and reverse-map btrees stay exact. Existing shared files can be written and deleted.
  - **Not written:** V4 volumes with version 1 directories, without the unwritten-extent flag, with the shared-superblock flag or with the old parent bit (the kernel and `xfs_repair` refuse those themselves); volumes where reflink was never enabled (turning it on needs a refcount btree in every allocation group).
@@ -60716,16 +60720,19 @@ index 0000000..0ecce54
 +grep -q "volumes=$n clean=$n complaints=0" "$J/res/result.txt"
 diff --git a/tools/judge_xfs_crash.sh b/tools/judge_xfs_crash.sh
 new file mode 100644
-index 0000000..9262b40
+index 0000000..06cee63
 --- /dev/null
 +++ b/tools/judge_xfs_crash.sh
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,139 @@
 +#!/bin/bash
 +# XFS logs written by the Linux kernel, cut at many points, recovered by the
 +# program and by the kernel: same files with the same contents, and
 +# xfs_repair -n clean. As root, on a kernel with dm-log-writes; for the
 +# realtime volume, Linux >= 6.14 with CONFIG_XFS_RT and xfsprogs >= 6.14.
-+#   judge_xfs_crash.sh TEST_BINARY plain|rt [POINTS]
++#   judge_xfs_crash.sh TEST_BINARY plain|rt|rtold [POINTS]
++# rt is a realtime volume with groups (metadir), rtold one without them (no
++# reflink there, so the clones are plain copies). POINTS at or above the number
++# of flush points takes every one.
 +set -euo pipefail
 +HERE="$(cd "$(dirname "$0")" && pwd)"
 +BIN="$(realpath "$1")"; KIND=$2; WANT=${3:-150}
@@ -60733,10 +60740,14 @@ index 0000000..9262b40
 +modprobe dm-log-writes
 +truncate -s 320M "$W/d.img"; truncate -s 2G "$W/log.img"; truncate -s 160M "$W/r.img"
 +D=$(losetup -f --show "$W/d.img"); L=$(losetup -f --show "$W/log.img"); R=
-+MOPT=(); KOPT=()
++MOPT=(); CLONE=always
 +if [ "$KIND" = rt ]; then
 +  R=$(losetup -f --show "$W/r.img")
 +  mkfs.xfs -q -f -m metadir=1,reflink=1,rmapbt=1 -d rtinherit=1 -r "rtdev=$R,rgsize=48m" "$D"
++  MOPT=(-o "rtdev=$R")
++elif [ "$KIND" = rtold ]; then
++  R=$(losetup -f --show "$W/r.img"); CLONE=never
++  mkfs.xfs -q -f -m metadir=0,reflink=0,rmapbt=0 -d rtinherit=1 -r "rtdev=$R" "$D"
 +  MOPT=(-o "rtdev=$R")
 +else
 +  mkfs.xfs -q -f -m reflink=1,rmapbt=1 "$D"
@@ -60757,7 +60768,7 @@ index 0000000..9262b40
 +    os.fsync(fd)
 +    os.close(fd)
 +PY
-+for n in 0 1 2 3 4 5; do cp --reflink=always "$M/frag$n" "$M/early$n"; done
++for n in 0 1 2 3 4 5; do cp --reflink=$CLONE "$M/frag$n" "$M/early$n"; done
 +umount "$M"; sync
 +cp --sparse=always "$W/d.img" "$W/base.img"
 +
@@ -60768,7 +60779,7 @@ index 0000000..9262b40
 +POKE=$!
 +for n in 0 1 2 3 4 5; do
 +  rm "$M/frag$n"
-+  cp --reflink=always "$M/frag$((n + 6))" "$M/clone$n"
++  cp --reflink=$CLONE "$M/frag$((n + 6))" "$M/clone$n"
 +  sync "$M/clone$n"
 +  # copy on write over shared blocks
 +  python3 - "$M/clone$n" <<'PY'
@@ -60849,4 +60860,6 @@ index 0000000..9262b40
 +rmdir "$M"; losetup -d "$D" "$L" ${R:+"$R"}
 +echo "CRASH RESULT $KIND points=$n with_unfinished=$pending fail=$fail"
 +rm -rf "$W"
-+[ $n -ge 30 ] && [ $pending -ge 3 ] && [ $fail = 0 ]
++# without reflink and reverse mapping the kernel logs few chains of intents
++need=3; [ "$KIND" != rtold ] || need=0
++[ $n -ge 30 ] && [ $pending -ge $need ] && [ $fail = 0 ]
