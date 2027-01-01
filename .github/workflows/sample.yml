@@ -1,0 +1,19 @@
+name: camcorder sample
+on:
+  push:
+    paths: [sample-run]
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - run: |
+          mkdir s && cd s
+          curl -sSfLO https://samples.ffmpeg.org/ffmpeg-bugs/avchd_h264paff_wrongdts/avchd_h264paff_wrongdts.mts
+          curl -sSfL https://samples.ffmpeg.org/ffmpeg-bugs/avchd_h264paff_wrongdts/readme.txt -o readme.txt || true
+          curl -sSfLO --max-time 300 https://people.csail.mit.edu/dalleyg/collaboration/avchd/hg10-pf24-clip2.mts || true
+          ls -l; sha256sum *
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample
+          path: s
