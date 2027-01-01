@@ -46117,7 +46117,7 @@ index affc0c5..2143f86 100644
  
      /// What names the open volume among the instances of the program: its
 diff --git a/src/app_open.rs b/src/app_open.rs
-index acd8325..7997fb0 100644
+index acd8325..55e005c 100644
 --- a/src/app_open.rs
 +++ b/src/app_open.rs
 @@ -1,6 +1,7 @@
@@ -46190,7 +46190,7 @@ index acd8325..7997fb0 100644
      }
  
      /// Why writing could not be taken, after the volume opened read-only.
-@@ -361,6 +376,10 @@ impl App {
+@@ -361,6 +376,14 @@ impl App {
              self.status = first;
              self.open_state.lost_space =
                  matches!(&self.session.target, Some(Target::Other(f)) if f.has_lost_space());
@@ -46198,10 +46198,14 @@ index acd8325..7997fb0 100644
 +            if self.open_state.offer.is_none() {
 +                self.open_state.offer = self.offer_for_dirty();
 +            }
++            // The question says why itself: no refusal box before it.
++            if self.open_state.offer.is_some() {
++                self.write_reasons.clear();
++            }
          }
      }
  
-@@ -629,10 +648,8 @@ impl App {
+@@ -629,10 +652,8 @@ impl App {
              Err(e) => return self.report_source_error(path, writable, &e),
          };
          let journal_dev = ext4_journal_device(path, base, &self.open_state.luks_key, &self.open_state.extra_devices);
@@ -46214,7 +46218,7 @@ index acd8325..7997fb0 100644
          // Writing a volume without the journal it keeps elsewhere would leave
          // that journal behind: a journal that cannot be opened stops it. A
          // read-only open goes on without it.
-@@ -648,10 +665,17 @@ impl App {
+@@ -648,10 +669,17 @@ impl App {
              Ok(fs) => {
                  let info = fs.info();
                  let shown = shown_of(info);
@@ -46232,7 +46236,7 @@ index acd8325..7997fb0 100644
              }
              Err(e) => {
                  let k = kind.clone().unwrap_or_else(|| "unknown".into());
-@@ -753,7 +777,6 @@ impl App {
+@@ -753,7 +781,6 @@ impl App {
          let dest = dir.join(host_name(&entry.name));
          let plan = ExtractPlan {
              vol,
@@ -46240,7 +46244,7 @@ index acd8325..7997fb0 100644
              src: join_path(&folder, &entry.name),
              entry: entry.clone(),
              dest: dest.to_string_lossy().into_owned(),
-@@ -821,6 +844,7 @@ impl App {
+@@ -821,6 +848,7 @@ impl App {
          self.view.cwd.clear();
          self.view.selected = None;
          self.view.preview.clear();
@@ -56704,10 +56708,10 @@ index 5b0ef83..7c840e0 100644
  #[test]
 diff --git a/tests/all/app_check.rs b/tests/all/app_check.rs
 new file mode 100644
-index 0000000..a1b4cee
+index 0000000..fa249ec
 --- /dev/null
 +++ b/tests/all/app_check.rs
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,30 @@
 +//! The whole path the window takes: a dirty volume refused for writing, the
 +//! question, the check and the volume written afterwards.
 +
@@ -56725,6 +56729,7 @@ index 0000000..a1b4cee
 +    let v = app.volume_info().expect("open");
 +    assert!(!v.writable, "a dirty volume is not written without asking");
 +    assert_eq!(app.offer(), Some(Offer::Check { repair: false }));
++    assert!(app.write_reasons.is_empty(), "the question comes without a refusal box");
 +    for _ in 0..2 {
 +        if app.offer().is_none() {
 +            break;
