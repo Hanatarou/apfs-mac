@@ -13163,6 +13163,366 @@ index 0000000..87fdc47
 +    if let Some(mut frames) = crate::anim::frames(d) { return frames.next().map(|f| f.0) }
 +    chunks(d.get(12..)?, 0)
 +}
+diff --git a/crates/own/examples/base.rs b/crates/own/examples/base.rs
+new file mode 100644
+index 0000000..d1ced0b
+--- /dev/null
++++ b/crates/own/examples/base.rs
+@@ -0,0 +1 @@
++fn main() { let d = std::fs::read(std::env::args().nth(1).unwrap()).unwrap(); println!("{:?}", miniz_oxide::inflate::decompress_to_vec_zlib(&d).map(|v| v.len())) }
+diff --git a/crates/own/examples/bench.rs b/crates/own/examples/bench.rs
+new file mode 100644
+index 0000000..bee8b8b
+--- /dev/null
++++ b/crates/own/examples/bench.rs
+@@ -0,0 +1,14 @@
++fn main() {
++    for p in std::env::args().skip(1) {
++        let d = std::fs::read(&p).unwrap();
++        let mut best = f64::MAX;
++        let mut size = (0, 0);
++        for _ in 0..3 {
++            let t = std::time::Instant::now();
++            let i = own::decode(&d);
++            best = best.min(t.elapsed().as_secs_f64());
++            size = i.map_or((0, 0), |i| (i.w, i.h));
++        }
++        println!("{p}: {}x{} {:.0} ms", size.0, size.1, best * 1000.0);
++    }
++}
+diff --git a/crates/own/examples/chk.rs b/crates/own/examples/chk.rs
+new file mode 100644
+index 0000000..f49fb3e
+--- /dev/null
++++ b/crates/own/examples/chk.rs
+@@ -0,0 +1,43 @@
++//! chk dir: decodes each file, compares with <file>.rgba if present, then
++//! attacks it with damaged copies.
++use std::panic::catch_unwind;
++fn main() {
++    std::panic::set_hook(Box::new(|i| { if std::env::var("LOC").is_ok() { eprintln!("{i}") } }));
++    let rounds: usize = std::env::var("R").ok().and_then(|v| v.parse().ok()).unwrap_or(3000);
++    let dir = std::env::args().nth(1).unwrap();
++    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_none_or(|e| e != "rgba")).collect();
++    files.sort();
++    let mut seed = 0x9e3779b97f4a7c15u64;
++    let mut rnd = move |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n.max(1) as u64) as usize };
++    let (mut good, mut bad) = (0, 0);
++    for p in files {
++        let d = std::fs::read(&p).unwrap();
++        let name = p.file_name().unwrap().to_string_lossy().into_owned();
++        let verdict = match catch_unwind(|| own::decode(&d)) {
++            Err(_) => "PANIC".into(),
++            Ok(None) => "REFUSED".into(),
++            Ok(Some(i)) => match std::fs::read(format!("{}.rgba", p.display())) {
++                Err(_) => "no reference".to_string(),
++                Ok(r) if r.len() != i.px.len() * 4 => format!("size {}x{}", i.w, i.h),
++                Ok(r) => {
++                    // fully transparent pixels may differ in colour
++                    let diff: u64 = i.px.iter().zip(r.chunks(4)).map(|(a, b)| if a[3] == 0 && b[3] == 0 { 0 } else { (0..4).map(|k| a[k].abs_diff(b[k]) as u64).max().unwrap() }).sum();
++                    let mean = diff as f64 / i.px.len() as f64;
++                    if diff == 0 { "exact".into() } else { format!("mean diff {mean:.2}") }
++                }
++            },
++        };
++        let mut panics = 0;
++        for k in 0..rounds {
++            let mut m = d.clone();
++            match k % 3 {
++                0 => for _ in 0..1 + rnd(8) { let j = rnd(m.len()); m[j] ^= 1 + rnd(255) as u8 },
++                1 => m.truncate(rnd(m.len())),
++                _ => { let j = rnd(m.len().min(200)); let v = [0, 0xff, 0x7f, 1][rnd(4)]; for x in m.iter_mut().skip(j).take(1 + rnd(4)) { *x = v } }
++            }
++            if catch_unwind(|| { own::decode(&m); }).is_err() { panics += 1 }
++        }
++        if verdict == "exact" && panics == 0 { good += 1 } else { bad += 1; println!("{name}: {verdict}, panics {panics}/{rounds}") }
++    }
++    println!("exact and clean: {good}, other: {bad}");
++}
+diff --git a/crates/own/examples/fuzzfont.rs b/crates/own/examples/fuzzfont.rs
+new file mode 100644
+index 0000000..7bb4bb3
+--- /dev/null
++++ b/crates/own/examples/fuzzfont.rs
+@@ -0,0 +1,32 @@
++fn main() {
++    let dir = std::path::Path::new(&std::env::var("RESVG_TESTS").expect("RESVG_TESTS: resvg/crates/resvg/tests")).join("fonts");
++    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
++    files.extend(["/usr/share/fonts/opentype/inter/Inter-Regular.otf", "/usr/share/texmf/fonts/opentype/public/lm/lmroman10-regular.otf"].map(std::path::PathBuf::from));
++    files.sort();
++    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='300' height='100' font-size='20'><text x='5' y='50' text-decoration='underline'>AVTo gjf .,é مرحبا 日本 Wÿ हिन्दी क्ष र्क കൊ 😀🏳️‍🌈👨‍👩‍👧 1000 fi ffl q̆́</text><text x='5' y='80' style='font-variation-settings:\"wght\" 700,\"wdth\" 80;font-variant:small-caps' font-style='italic'>Variable VA Text</text></svg>";
++    let mut seed = 12345u64;
++    let mut rnd = move |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n.max(1) as u64) as usize };
++    let (mut panics, mut runs, mut slow) = (0, 0, 0);
++    for f in &files {
++        let Ok(orig) = std::fs::read(f) else { continue };
++        for _ in 0..300 {
++            let mut d = orig.clone();
++            for _ in 0..1 + rnd(60) {
++                // Half of the damage goes to the table directory and headers.
++                let i = if rnd(2) == 0 { rnd(d.len().min(2000)) } else { rnd(d.len()) };
++                match rnd(4) { 0 => d[i] = 0xff, 1 => d[i] = 0, 2 => d[i] = rnd(256) as u8, _ => d[i] ^= 1 << rnd(8) }
++            }
++            if rnd(10) == 0 { d.truncate(rnd(d.len())) }
++            runs += 1;
++            let t = std::time::Instant::now();
++            let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                let mut fonts = own::svg::Fonts::default();
++                fonts.add(d);
++                let _ = own::svg::render(svg.as_bytes(), None, &|_| None, &fonts);
++            })).is_ok();
++            if !ok { panics += 1; eprintln!("{}", f.display()) }
++            if t.elapsed().as_millis() > 3000 { slow += 1; eprintln!("slow {} {:?}", f.display(), t.elapsed()) }
++        }
++    }
++    println!("runs {runs} panics {panics} slow {slow}");
++}
+diff --git a/crates/own/examples/fuzzimg.rs b/crates/own/examples/fuzzimg.rs
+new file mode 100644
+index 0000000..29e8516
+--- /dev/null
++++ b/crates/own/examples/fuzzimg.rs
+@@ -0,0 +1,23 @@
++use std::io::Write;
++fn main() {
++    let a: Vec<String> = std::env::args().collect();
++    let rounds: usize = a[1].parse().unwrap();
++    let mut seed = a[2].parse::<u64>().unwrap() | 1;
++    let mut rnd = move |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n.max(1) as u64) as usize };
++    let files: Vec<_> = a[3..].iter().filter_map(|p| std::fs::read(p).ok().map(|d| (p, d))).collect();
++    let mut panics = 0;
++    for r in 0..rounds {
++        let (p, orig) = &files[r % files.len()];
++        let mut d = orig.clone();
++        for _ in 0..1 + rnd(8) {
++            if d.is_empty() { break }
++            let i = if rnd(2) == 0 { rnd(d.len().min(600)) } else { rnd(d.len()) };
++            match rnd(5) { 0 => d[i] = rnd(256) as u8, 1 => d[i] = 0xff, 2 => d[i] ^= 1 << rnd(8), 3 => { let n = rnd(40).min(d.len() - i); d.drain(i..i + n); } _ => d.truncate(i) }
++        }
++        let t = std::time::Instant::now();
++        if std::panic::catch_unwind(|| { own::decode(&d); }).is_err() { panics += 1; std::fs::write(format!("pi{r}.bin"), &d).unwrap(); println!("PANIC {p}") }
++        if t.elapsed().as_secs() > 5 { println!("SLOW {p} {:?}", t.elapsed()) }
++        std::io::stdout().flush().unwrap();
++    }
++    println!("done {rounds} panics {panics}");
++}
+diff --git a/crates/own/examples/fuzzsvg.rs b/crates/own/examples/fuzzsvg.rs
+new file mode 100644
+index 0000000..40300db
+--- /dev/null
++++ b/crates/own/examples/fuzzsvg.rs
+@@ -0,0 +1,53 @@
++use std::io::Write;
++fn main() {
++    let a: Vec<String> = std::env::args().collect();
++    let (rounds, start): (u64, usize) = (a[1].parse().unwrap(), a[2].parse().unwrap());
++    let root = std::env::var("RESVG_TESTS").expect("RESVG_TESTS: resvg/crates/resvg/tests");
++    let root = std::path::Path::new(&root);
++    let mut fonts = own::svg::Fonts::default();
++    let mut list: Vec<_> = std::fs::read_dir(root.join("fonts")).unwrap().map(|e| e.unwrap().path()).collect();
++    list.sort();
++    for f in &list { fonts.add(std::fs::read(f).unwrap()) }
++    fonts.generic = ["Noto Serif", "Noto Sans", "Yellowtail", "Sedgwick Ave Display", "Noto Mono"].map(String::from);
++    let mut files = Vec::new();
++    let mut dirs = vec![root.join("tests")];
++    while let Some(d) = dirs.pop() {
++        for e in std::fs::read_dir(d).unwrap() {
++            let p = e.unwrap().path();
++            if p.is_dir() { dirs.push(p) } else if p.extension().is_some_and(|x| x == "svg") { files.push(p) }
++        }
++    }
++    files.sort();
++    let mut seed = 0x9e3779b97f4a7c15u64 ^ start as u64;
++    let mut rnd = move |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n.max(1) as u64) as usize };
++    let words: &[&str] = &["0", "-1", "1e30", "-1e30", "1e-30", "NaN", "inf", "99999999", "#a", "url(#a)", "100%", "\"\"", "<g>", "</g>", "<use href=\"#a\"/>", " id=\"a\" ", " x=\"1e20 1e20\"", " rotate=\"7\"", "<textPath href=\"#a\">", "&#x0;", "&lt;", "<svg>", " transform=\"scale(1e9)\"", " stroke-width=\"1e9\"", " stroke-dasharray=\"1e-9\"", " filter=\"url(#a)\"", " stdDeviation=\"1e9\"", " numOctaves=\"999999\"", " order=\"999999\"", " radius=\"1e9\""];
++    let mut panics = 0;
++    for r in 0..rounds {
++        let f = &files[(start + r as usize) % files.len()];
++        let Ok(mut d) = std::fs::read(f) else { continue };
++        for _ in 0..1 + rnd(8) {
++            if d.is_empty() { break }
++            let i = rnd(d.len());
++            match rnd(5) {
++                0 => d[i] = rnd(256) as u8,
++                1 => { let n = rnd(40).min(d.len() - i); d.drain(i..i + n); }
++                2 => { let n = rnd(200).min(d.len() - i); let c = d[i..i + n].to_vec(); let j = rnd(d.len()); d.splice(j..j, c); }
++                3 => { d.splice(i..i, words[rnd(words.len())].bytes()); }
++                _ => {
++                    // Replace a number with an extreme one.
++                    if let Some(j) = (i..d.len()).find(|&j| d[j].is_ascii_digit()) {
++                        let e = (j..d.len()).find(|&k| !d[k].is_ascii_digit()).unwrap_or(d.len());
++                        d.splice(j..e, words[rnd(8)].bytes());
++                    }
++                }
++            }
++        }
++        std::fs::write(format!("last{start}.svg"), &d).unwrap();
++        let t = std::time::Instant::now();
++        let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { own::svg::render(&d, Some(300), &|_| None, &fonts); })).is_ok();
++        if !ok { panics += 1; std::fs::write(format!("panic{start}_{r}.svg"), &d).unwrap(); println!("PANIC {r} {f:?}") }
++        if t.elapsed().as_millis() > 1500 { std::fs::write(format!("slow{start}_{r}.svg"), &d).unwrap(); println!("SLOW {r} {}ms {f:?}", t.elapsed().as_millis()) }
++        std::io::stdout().flush().unwrap();
++    }
++    println!("done {rounds} panics {panics}");
++}
+diff --git a/crates/own/examples/probe.rs b/crates/own/examples/probe.rs
+new file mode 100644
+index 0000000..fe6da28
+--- /dev/null
++++ b/crates/own/examples/probe.rs
+@@ -0,0 +1,39 @@
++fn main() {
++    let d = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();
++    let p = own::heif::parse(&d).unwrap();
++    println!("{}x{} cols {} tiles {} alpha {}", p.width, p.height, p.cols, p.tiles.len(), p.alpha.is_some());
++    // hvcC: 22 fixed bytes, then arrays of parameter sets.
++    let c = p.tiles[0].config;
++    let mut o = 23;
++    let mut sps = None;
++    for _ in 0..c[22] {
++        let kind = c[o] & 63;
++        let n = u16::from_be_bytes([c[o + 1], c[o + 2]]);
++        o += 3;
++        for _ in 0..n {
++            let len = u16::from_be_bytes([c[o], c[o + 1]]) as usize;
++            let nal = &c[o + 2..o + 2 + len];
++            o += 2 + len;
++            if kind == 33 { sps = own::hevc::params::sps(nal) }
++            if kind == 34 {
++                let s = sps.as_ref().unwrap();
++                let ctb = 1 << s.log2_ctb;
++                let (w, h) = (s.width.div_ceil(ctb), s.height.div_ceil(ctb));
++                let q = own::hevc::params::pps(nal, w, h).unwrap();
++                println!("tb {}..{} mincb {} depth_intra {} scaling {} pcm {:?} strong {} skip {} hide {} dqp {:?} bypass {} cbqp {} crqp {}", s.log2_min_tb, s.log2_max_tb, s.log2_min_cb, s.depth_intra, s.scaling.is_some(), s.pcm, s.strong_smoothing, q.transform_skip, q.sign_hiding, q.qp_delta_depth, q.bypass, q.cb_offset, q.cr_offset);
++                println!("sps {}x{} chroma {} depth {} ctb {} sao {} full {} matrix {} | pps qp {} wpp {}", s.width, s.height, s.chroma, s.depth_y, ctb, s.sao, s.full_range, s.matrix, q.init_qp, q.wpp);
++                let data = &p.tiles[0].data;
++                let mut i = 0;
++                while i + 4 <= data.len() {
++                    let len = u32::from_be_bytes(data[i..i + 4].try_into().unwrap()) as usize;
++                    let nal = &data[i + 4..i + 4 + len];
++                    if nal[0] >> 1 < 32 {
++                        let sl = own::hevc::params::slice(nal, s, &q, w * h, &Default::default()).unwrap();
++                        println!("  slice type {} qp {} sao {}/{} entries {} data {}", nal[0] >> 1, sl.qp, sl.sao_luma, sl.sao_chroma, sl.entries.len(), sl.data.len());
++                    }
++                    i += 4 + len;
++                }
++            }
++        }
++    }
++}
+diff --git a/crates/own/examples/raw.rs b/crates/own/examples/raw.rs
+new file mode 100644
+index 0000000..383c434
+--- /dev/null
++++ b/crates/own/examples/raw.rs
+@@ -0,0 +1 @@
++fn main() { let d = std::fs::read(std::env::args().nth(1).unwrap()).unwrap(); let i = own::decode(&d).unwrap(); std::fs::write("out.raw", i.px.concat()).unwrap(); }
+diff --git a/crates/own/examples/size.rs b/crates/own/examples/size.rs
+new file mode 100644
+index 0000000..eadc9ca
+--- /dev/null
++++ b/crates/own/examples/size.rs
+@@ -0,0 +1,11 @@
++fn main() {
++    let mut a = std::env::args().skip(1);
++    let p = std::path::PathBuf::from(a.next().unwrap());
++    let d = std::fs::read(&p).unwrap();
++    let i = if own::svg::is_svg(&d) {
++        let mut fonts = own::svg::Fonts::default();
++        for f in a { if let Ok(f) = std::fs::read(f) { fonts.add(f) } }
++        own::svg::render(&d, None, &|h| std::fs::read(p.with_file_name(h)).ok(), &fonts)
++    } else { own::decode(&d) };
++    if let Some(i) = i { println!("{}", i.px.iter().fold(i.w + i.h, |a, p| a + p[0] as usize + p[3] as usize)) }
++}
+diff --git a/crates/own/examples/svg1.rs b/crates/own/examples/svg1.rs
+new file mode 100644
+index 0000000..a5d02d8
+--- /dev/null
++++ b/crates/own/examples/svg1.rs
+@@ -0,0 +1,12 @@
++fn main() {
++    let p = std::path::PathBuf::from(std::env::args().nth(1).unwrap());
++    let dir = p.parent().unwrap().to_path_buf();
++    let mut fonts = own::svg::Fonts::default();
++    let mut list: Vec<_> = std::fs::read_dir(std::path::Path::new(&std::env::var("RESVG_TESTS").expect("RESVG_TESTS: resvg/crates/resvg/tests")).join("fonts")).unwrap().map(|e| e.unwrap().path()).collect();
++    list.sort();
++    for f in list { fonts.add(std::fs::read(f).unwrap()) }
++    fonts.generic = ["Noto Serif", "Noto Sans", "Yellowtail", "Sedgwick Ave Display", "Noto Mono"].map(String::from);
++    let i = own::svg::render(&std::fs::read(&p).unwrap(), Some(300), &|h| std::fs::read(dir.join(h)).ok(), &fonts).unwrap();
++    println!("{} {}", i.w, i.h);
++    std::fs::write("out.raw", i.px.concat()).unwrap();
++}
+diff --git a/crates/own/examples/svgtest.rs b/crates/own/examples/svgtest.rs
+new file mode 100644
+index 0000000..6c11179
+--- /dev/null
++++ b/crates/own/examples/svgtest.rs
+@@ -0,0 +1,65 @@
++//! svgtest dir: renders every .svg at the width of its
++//! .png and compares with its .png.
++use std::path::Path;
++fn walk(d: &Path, out: &mut Vec<std::path::PathBuf>) {
++    for e in std::fs::read_dir(d).unwrap() {
++        let p = e.unwrap().path();
++        if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "svg") { out.push(p) }
++    }
++}
++fn main() {
++    std::panic::set_hook(Box::new(|i| eprintln!("{i}")));
++    let root = std::env::args().nth(1).unwrap();
++    let mut fonts = own::svg::Fonts::default();
++    let dir = Path::new(&root).parent().unwrap().join("fonts");
++    let mut list: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
++    list.sort();
++    for f in list { fonts.add(std::fs::read(f).unwrap()) }
++    fonts.generic = ["Noto Serif", "Noto Sans", "Yellowtail", "Sedgwick Ave Display", "Noto Mono"].map(String::from);
++    let mut files = Vec::new();
++    walk(Path::new(&root), &mut files);
++    files.sort();
++    let mut tally: std::collections::BTreeMap<String, (usize, usize)> = Default::default();
++    for p in files {
++        let rel = p.strip_prefix(&root).unwrap().display().to_string();
++        let group: String = rel.split('/').take(2).collect::<Vec<_>>().join("/");
++        let dir = p.parent().unwrap().to_path_buf();
++        let data = std::fs::read(&p).unwrap();
++        // The suite's picture for this file was drawn with another font than the
++        // one it names; ours comes from resvg (see tools/decoders/README.md).
++        let reference = if rel == "structure/svg/not-UTF-8-encoding.svg" { Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/decoders/not-UTF-8-encoding.png") } else { p.with_extension("png") };
++        let want = own::decode(&std::fs::read(reference).unwrap()).unwrap();
++        let t = std::time::Instant::now();
++        let got = std::panic::catch_unwind(|| own::svg::render(&data, Some(want.w), &|h| std::fs::read(dir.join(h)).ok(), &fonts));
++        let score = match &got {
++            Err(_) => { println!("PANIC {rel}"); 1.0 }
++            Ok(None) => if want.px.iter().all(|p| p[3] == 0) { 0.0 } else { 1.0 },
++            Ok(Some(i)) if i.w != want.w || i.h != want.h => { println!("SIZE {rel} {}x{} {}x{}", i.w, i.h, want.w, want.h); 1.0 }
++            Ok(Some(i)) => {
++                // Compare as seen over white and over black. Where the reference has an edge,
++                // smoothing may differ by up to three of its four sample levels.
++                let on = |p: &[u8; 4], bg: u32, k: usize| (p[k] as u32 * p[3] as u32 + bg * (255 - p[3] as u32)) / 255;
++                let diff = |a: &[u8; 4], b: &[u8; 4]| (0..3).map(|k| on(a, 255, k).abs_diff(on(b, 255, k)).max(on(a, 0, k).abs_diff(on(b, 0, k)))).max().unwrap();
++                let (w, h) = (i.w, i.h);
++                let mut bad = 0;
++                for y in 0..h {
++                    for x in 0..w {
++                        let at = y * w + x;
++                        let d = diff(&i.px[at], &want.px[at]);
++                        if d <= 24 { continue }
++                        let edge = (y.saturating_sub(1)..=(y + 1).min(h - 1)).any(|j| (x.saturating_sub(1)..=(x + 1).min(w - 1)).any(|i2| diff(&want.px[j * w + i2], &want.px[at]) > 24));
++                        if d > 72 || !edge { bad += 1 }
++                    }
++                }
++                bad as f64 / i.px.len() as f64
++            }
++        };
++        if t.elapsed().as_millis() > 1000 { println!("SLOW {rel} {:?}", t.elapsed()) }
++        let e = tally.entry(group).or_default();
++        e.1 += 1;
++        if score <= 0.005 { e.0 += 1 } else { println!("FAIL {score:.3} {rel}") }
++    }
++    let (mut a, mut b) = (0, 0);
++    for (g, (ok, n)) in &tally { println!("== {g}: {ok}/{n}"); a += ok; b += n; }
++    println!("== total {a}/{b}");
++}
 diff --git a/crates/own/hot/Cargo.toml b/crates/own/hot/Cargo.toml
 new file mode 100644
 index 0000000..426b705
@@ -13176,7 +13536,7 @@ index 0000000..426b705
 +[dependencies]
 diff --git a/crates/own/hot/src/lib.rs b/crates/own/hot/src/lib.rs
 new file mode 100644
-index 0000000..2850643
+index 0000000..1e62b51
 --- /dev/null
 +++ b/crates/own/hot/src/lib.rs
 @@ -0,0 +1,95 @@
@@ -13221,7 +13581,7 @@ index 0000000..2850643
 +            t[(7 - i) * 8 + x] = (e[i] - o[i] + 1024) >> 11;
 +        }
 +    }
-+    for (y, row) in t.chunks_exact(8).enumerate() {
++    for (y, row) in t.as_chunks::<8>().0.iter().enumerate() {
 +        let (e, o) = idct8(std::array::from_fn(|x| row[x].clamp(-1 << 15, 1 << 15)));
 +        let line = &mut out[y * stride..y * stride + 8];
 +        for i in 0..4 {
@@ -13247,7 +13607,7 @@ index 0000000..2850643
 +    // quarter and three quarters of the way between them.
 +    let doubled = xs.len() > 2 && xs[1] == (0, 64) && xs[2] == (0, 192);
 +    let done = if doubled {
-+        for (out, w) in line.get_mut(1..).unwrap_or_default().chunks_exact_mut(2).zip(mixed.windows(2)) {
++        for (out, w) in line.get_mut(1..).unwrap_or_default().as_chunks_mut::<2>().0.iter_mut().zip(mixed.windows(2)) {
 +            let (a, b) = (w[0], w[1]);
 +            out[0] = ((a * 192 + b * 64 + bias[1]) >> 16) as u8;
 +            out[1] = ((a * 64 + b * 192 + bias[0]) >> 16) as u8;
@@ -13331,10 +13691,10 @@ index 0000000..2f105e9
 +}
 diff --git a/crates/own/hot/src/transform.rs b/crates/own/hot/src/transform.rs
 new file mode 100644
-index 0000000..285b84f
+index 0000000..60bb1e0
 --- /dev/null
 +++ b/crates/own/hot/src/transform.rs
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,68 @@
 +//! Dequantisation and the inverse transforms (H.265 8.6).
 +
 +/// First column of the 32-point DCT matrix.
@@ -13397,6 +13757,12 @@ index 0000000..285b84f
 +        }
 +    }
 +}
++
++impl Default for Matrices {
++    fn default() -> Self {
++        Self::new()
++    }
++}
 diff --git a/crates/own/src/lib.rs b/crates/own/src/lib.rs
 new file mode 100644
 index 0000000..2b65faa
@@ -13432,7 +13798,7 @@ index 0000000..2b65faa
 +}
 diff --git a/crates/own/src/svg/bidi.rs b/crates/own/src/svg/bidi.rs
 new file mode 100644
-index 0000000..9e45051
+index 0000000..afa86e3
 --- /dev/null
 +++ b/crates/own/src/svg/bidi.rs
 @@ -0,0 +1,87 @@
@@ -13503,7 +13869,7 @@ index 0000000..9e45051
 +        let end = (i..text.len()).find(|&k| dir[k].is_some()).unwrap_or(text.len());
 +        let before = if i == 0 { rtl } else { dir[i - 1] == Some(true) };
 +        let after = if end == text.len() { rtl } else { dir[end] == Some(true) };
-+        for k in i..end { dir[k] = Some(if mark(text[k]) { before } else if before == after { before } else { rtl }) }
++        for k in i..end { dir[k] = Some(if mark(text[k]) || before == after { before } else { rtl }) }
 +        i = end;
 +    }
 +    // Letters with their marks, then runs of one direction.
@@ -13525,7 +13891,7 @@ index 0000000..9e45051
 +}
 diff --git a/crates/own/src/svg/cff.rs b/crates/own/src/svg/cff.rs
 new file mode 100644
-index 0000000..06b4419
+index 0000000..fbf0dcf
 --- /dev/null
 +++ b/crates/own/src/svg/cff.rs
 @@ -0,0 +1,253 @@
@@ -13664,19 +14030,19 @@ index 0000000..06b4419
 +                21 => { let k = skip(2); self.width = true; self.moved(v(k), v(k + 1)) }
 +                22 => { let k = skip(1); self.width = true; self.moved(v(k), 0.0) }
 +                4 => { let k = skip(1); self.width = true; self.moved(0.0, v(k)) }
-+                5 => for p in s.chunks_exact(2) { self.line(p[0], p[1]) },
++                5 => for p in s.as_chunks::<2>().0 { self.line(p[0], p[1]) },
 +                6 | 7 => for (i, &d) in s.iter().enumerate() {
 +                    if (i % 2 == 0) == (b == 6) { self.line(d, 0.0) } else { self.line(0.0, d) }
 +                },
-+                8 => for c in s.chunks_exact(6) { self.curve([c[0], c[1], c[2], c[3], c[4], c[5]]) },
++                8 => for c in s.as_chunks::<6>().0 { self.curve([c[0], c[1], c[2], c[3], c[4], c[5]]) },
 +                24 => {
 +                    let curves = n.saturating_sub(2) / 6;
-+                    for c in s.chunks_exact(6).take(curves) { self.curve([c[0], c[1], c[2], c[3], c[4], c[5]]) }
++                    for c in s.as_chunks::<6>().0.iter().take(curves) { self.curve([c[0], c[1], c[2], c[3], c[4], c[5]]) }
 +                    self.line(v(curves * 6), v(curves * 6 + 1));
 +                }
 +                25 => {
 +                    let lines = n.saturating_sub(6) / 2;
-+                    for p in s.chunks_exact(2).take(lines) { self.line(p[0], p[1]) }
++                    for p in s.as_chunks::<2>().0.iter().take(lines) { self.line(p[0], p[1]) }
 +                    let k = lines * 2;
 +                    self.curve([v(k), v(k + 1), v(k + 2), v(k + 3), v(k + 4), v(k + 5)]);
 +                }
@@ -13991,10 +14357,10 @@ index 0000000..73bf108
 +}
 diff --git a/crates/own/src/svg/cycles.rs b/crates/own/src/svg/cycles.rs
 new file mode 100644
-index 0000000..3fa1c13
+index 0000000..466ea25
 --- /dev/null
 +++ b/crates/own/src/svg/cycles.rs
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,109 @@
 +//! References that lead back to where they started are cut before drawing:
 +//! a search from every resource, in document order, drops the link that
 +//! closes each loop.
@@ -14066,9 +14432,8 @@ index 0000000..3fa1c13
 +            if e.name.is_empty() || e.get("display") == Some("none") || e.name == "defs" || e.name == "symbol" || RESOURCES.contains(&e.name.as_str()) { continue }
 +            match kind {
 +                "clipPath" => self.named(k, "clip-path", kind, &mut out),
-+                "filter" => if e.name == "feImage" && let Some(&t) = e.get("href").and_then(link).and_then(|l| self.ids.get(l.0)) {
-+                    if !RESOURCES.contains(&self.nodes[t].name.as_str()) { out.push((k, "href", t)) }
-+                }
++                "filter" => if e.name == "feImage" && let Some(&t) = e.get("href").and_then(link).and_then(|l| self.ids.get(l.0))
++                    && !RESOURCES.contains(&self.nodes[t].name.as_str()) { out.push((k, "href", t)) }
 +                _ => self.used_by(k, &mut out),
 +            }
 +            walk.extend(e.kids.iter().rev().map(|&k| (k, depth)));
@@ -14375,10 +14740,10 @@ index 0000000..1031f7c
 +}
 diff --git a/crates/own/src/svg/filter.rs b/crates/own/src/svg/filter.rs
 new file mode 100644
-index 0000000..a14182a
+index 0000000..94b1852
 --- /dev/null
 +++ b/crates/own/src/svg/filter.rs
-@@ -0,0 +1,889 @@
+@@ -0,0 +1,892 @@
 +//! Filter effects, worked out in device pixels over the filter region.
 +use own_codecs::base::Lim;
 +use super::geom::{Mat, Pt};
@@ -14437,8 +14802,11 @@ index 0000000..a14182a
 +    }
 +}
 +
++/// Turns one row into its filtered self.
++type Pass<'a> = &'a dyn Fn(&[[f32; 4]], &mut [[f32; 4]]);
++
 +/// Averages (or sums with weights) along rows of length n spaced by step.
-+fn lines(px: &mut [[f32; 4]], count: usize, n: usize, step: usize, between: usize, f: &dyn Fn(&[[f32; 4]], &mut [[f32; 4]])) {
++fn lines(px: &mut [[f32; 4]], count: usize, n: usize, step: usize, between: usize, f: Pass) {
 +    let mut a = vec![[0.0; 4]; n];
 +    let mut b = a.clone();
 +    for l in 0..count {
@@ -14454,8 +14822,8 @@ index 0000000..a14182a
 +    let mut sum = [0.0f64; 4];
 +    for i in 0..2 * radius + 1 { let p = at(i); for k in 0..4 { sum[k] += p[k] as f64 } }
 +    let width = (2 * radius + 1) as f64;
-+    for i in 0..a.len() {
-+        b[i] = sum.map(|v| (v / width) as f32);
++    for (i, out) in b.iter_mut().enumerate().take(a.len()) {
++        *out = sum.map(|v| (v / width) as f32);
 +        let (old, new) = (at(i), at(i + 2 * radius + 1));
 +        for k in 0..4 { sum[k] += new[k] as f64 - old[k] as f64 }
 +    }
@@ -14917,13 +15285,13 @@ index 0000000..a14182a
 +                let radius = |v: f32, unit: f32, max: usize| ((v * unit).round() as usize).min(max);
 +                let (rx, ry) = (radius(rx, a.unit.0, w), radius(ry, a.unit.1, h));
 +                let pick = |i: &[[f32; 4]], o: &mut [[f32; 4]], r: usize| {
-+                    for x in 0..i.len() {
++                    for (x, out) in o.iter_mut().enumerate().take(i.len()) {
 +                        let (lo, hi) = (x.saturating_sub(r), (x + r + 1).min(i.len()));
 +                        let mut best = i[lo];
 +                        for p in &i[lo + 1..hi] { for c in 0..4 { best[c] = if dilate { best[c].max(p[c]) } else { best[c].min(p[c]) } } }
 +                        // Beyond the edge is clear.
 +                        if !dilate && (x < r || x + r >= i.len()) { best = [0.0; 4] }
-+                        o[x] = best;
++                        *out = best;
 +                    }
 +                };
 +                self.spend(w.saturating_mul(h).saturating_mul(rx + ry) / 4)?;
@@ -15099,7 +15467,7 @@ index 0000000..a14182a
 +                        self.node(t, &style, &view, &mut c);
 +                        self.leave();
 +                    }
-+                } else if let Some(data) = href.strip_prefix("data:").and_then(|d| d.split_once(',')).and_then(|(head, body)| Some(if head.ends_with("base64") { super::base64(body) } else { super::percent(body) })) {
++                } else if let Some(data) = href.strip_prefix("data:").and_then(|d| d.split_once(',')).map(|(head, body)| if head.ends_with("base64") { super::base64(body) } else { super::percent(body) }) {
 +                    let style = self.ancestors(n, &view);
 +                    self.picture(data, (frame.x, frame.y), (Some(frame.w), Some(frame.h)), e.get("preserveAspectRatio"), &style, &view, &mut c);
 +                } else if let Some(data) = std::str::from_utf8(&super::percent(href)).ok().and_then(|h| (self.resolve)(h)) {
@@ -15270,7 +15638,7 @@ index 0000000..a14182a
 +}
 diff --git a/crates/own/src/svg/font.rs b/crates/own/src/svg/font.rs
 new file mode 100644
-index 0000000..6e9e15f
+index 0000000..940dd7e
 --- /dev/null
 +++ b/crates/own/src/svg/font.rs
 @@ -0,0 +1,507 @@
@@ -15341,7 +15709,7 @@ index 0000000..6e9e15f
 +                if id != 1 && id != 16 { continue }
 +                let Some(raw) = f.d.get(at..at + len) else { continue };
 +                let s: String = if platform == 1 { raw.iter().map(|&b| b as char).collect() } else {
-+                    char::decode_utf16(raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]]))).map(|c| c.unwrap_or('?')).collect()
++                    char::decode_utf16(raw.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes([c[0], c[1]]))).map(|c| c.unwrap_or('?')).collect()
 +                };
 +                if !f.families.contains(&s) { f.families.push(s) }
 +            }
@@ -16220,10 +16588,10 @@ index 0000000..04411e7
 +}
 diff --git a/crates/own/src/svg/mod.rs b/crates/own/src/svg/mod.rs
 new file mode 100644
-index 0000000..21d8863
+index 0000000..d1b8591
 --- /dev/null
 +++ b/crates/own/src/svg/mod.rs
-@@ -0,0 +1,1392 @@
+@@ -0,0 +1,1403 @@
 +//! SVG rendering.
 +use own_codecs::base::Lim;
 +mod xml;
@@ -16253,7 +16621,7 @@ index 0000000..21d8863
 +/// A paint as the content of a `use` or marker will see it.
 +fn passed(f: &Fill, view: &View) -> Fill {
 +    match f {
-+        Fill::ContextFill => view.context.0.clone(),
++        Fill::ContextPaint => view.context.0.clone(),
 +        Fill::ContextStroke => view.context.1.clone(),
 +        other => other.clone(),
 +    }
@@ -16266,7 +16634,7 @@ index 0000000..21d8863
 +pub type Resolver<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 +
 +#[derive(Clone, PartialEq)]
-+enum Fill { None, Color([f32; 4]), Current, Url(String, Option<Box<Fill>>), ContextFill, ContextStroke }
++enum Fill { None, Color([f32; 4]), Current, Url(String, Option<Box<Fill>>), ContextPaint, ContextStroke }
 +
 +/// The inherited properties.
 +#[derive(Clone)]
@@ -16276,6 +16644,8 @@ index 0000000..21d8863
 +    width: (f32, bool), cap: u8, join: u8, miter: f32, dash: String, dash_offset: String,
 +    evenodd: bool, clip_evenodd: bool, color: [f32; 4], visible: bool, crisp: bool,
 +    markers: [String; 3], font_size: f32, order: String, smooth: bool,
++    /// Set while measuring a drawing that states no size: strokes count too.
++    ink: bool,
 +}
 +
 +impl Default for Style {
@@ -16283,7 +16653,7 @@ index 0000000..21d8863
 +        Style { fill: Fill::Color([0.0, 0.0, 0.0, 1.0]), stroke: Fill::None, fill_opacity: 1.0, stroke_opacity: 1.0,
 +            width: (1.0, false), cap: 0, join: 0, miter: 4.0, dash: String::new(), dash_offset: "0".into(),
 +            evenodd: false, clip_evenodd: false, color: [0.0, 0.0, 0.0, 1.0], visible: true, crisp: false,
-+            markers: Default::default(), font_size: 12.0, order: String::new(), smooth: true }
++            markers: Default::default(), font_size: 12.0, order: String::new(), smooth: true, ink: false }
 +    }
 +}
 +
@@ -16385,7 +16755,7 @@ index 0000000..21d8863
 +    Some(match s {
 +        "none" => Fill::None,
 +        "currentColor" | "currentcolor" => Fill::Current,
-+        "context-fill" => Fill::ContextFill,
++        "context-fill" => Fill::ContextPaint,
 +        "context-stroke" => Fill::ContextStroke,
 +        _ if s.starts_with("url(") => {
 +            let (id, rest) = link(s)?;
@@ -16605,7 +16975,8 @@ index 0000000..21d8863
 +            && e.get("requiredFeatures").is_none_or(|v| v.split_whitespace().all(|f| f.starts_with("http://www.w3.org/TR/SVG")))
 +    }
 +
-+    /// The box of an element in its own user space, without stroke.
++    /// The box of an element in its own user space, without stroke unless the
++    /// style asks for the ink it leaves.
 +    fn bbox(&self, n: usize, parent: &Style, view: &View) -> Option<Rect> {
 +        self.spend(64)?;
 +        let e = &self.nodes[n];
@@ -16632,7 +17003,11 @@ index 0000000..21d8863
 +            }),
 +            _ => {
 +                let (lo, hi) = geom::bounds(&self.shape(n, &s, view.size))?;
-+                Some(Rect { x: lo.0, y: lo.1, w: hi.0 - lo.0, h: hi.1 - lo.1 })
++                let r = Rect { x: lo.0, y: lo.1, w: hi.0 - lo.0, h: hi.1 - lo.1 };
++                if !s.ink || s.stroke == Fill::None { return Some(r) }
++                let diag = (view.size.0.hypot(view.size.1)) / std::f32::consts::SQRT_2;
++                let half = if s.width.1 { s.width.0 / 100.0 * diag } else { s.width.0 } / 2.0;
++                Some(Rect { x: r.x - half, y: r.y - half, w: r.w + 2.0 * half, h: r.h + 2.0 * half })
 +            }
 +        }
 +    }
@@ -16789,7 +17164,7 @@ index 0000000..21d8863
 +            Fill::None => None,
 +            Fill::Color(c) => Some(Paint::Color(*c)),
 +            Fill::Current => Some(Paint::Color(s.color)),
-+            Fill::ContextFill => if view.context.0 == Fill::ContextFill { None } else { self.borrowed(&view.context.0, bbox, s, view) },
++            Fill::ContextPaint => if view.context.0 == Fill::ContextPaint { None } else { self.borrowed(&view.context.0, bbox, s, view) },
 +            Fill::ContextStroke => if view.context.1 == Fill::ContextStroke { None } else { self.borrowed(&view.context.1, bbox, s, view) },
 +            Fill::Url(id, fallback) => {
 +                let server = self.target(id, &["linearGradient", "radialGradient", "pattern"]);
@@ -16807,12 +17182,11 @@ index 0000000..21d8863
 +        }
 +    }
 +
-+    fn fill_path(&self, c: &mut Canvas, segs: &[Seg], view: &View, paint: &Paint, opacity: f32, evenodd: bool, crisp: bool) {
++    fn fill_path(&self, c: &mut Canvas, segs: &[Seg], view: &View, paint: &Paint, opacity: f32, (evenodd, crisp): (bool, bool)) {
 +        let lines = geom::flatten(segs, view.ctm, 0.1);
 +        if self.spend(lines.iter().map(|l| l.0.len()).sum()).is_none() { return }
-+        if let Some(m) = raster::fill(&lines, c.w, c.h, evenodd, crisp) {
-+            if self.spend(m.a.len()).is_some() { paint::draw(c, &m, paint, opacity) }
-+        }
++        if let Some(m) = raster::fill(&lines, c.w, c.h, evenodd, crisp)
++            && self.spend(m.a.len()).is_some() { paint::draw(c, &m, paint, opacity) }
 +    }
 +
 +    fn pen_dash(&self, s: &Style, view: &View) -> Vec<f32> {
@@ -16841,9 +17215,8 @@ index 0000000..21d8863
 +        if self.spend(outline.iter().map(|l| l.0.len()).sum()).is_none() { return }
 +        for l in &mut outline { for p in &mut l.0 { *p = view.ctm.at(*p) } }
 +        // A mirroring transform flips every polygon alike, so they still add up.
-+        if let Some(m) = raster::fill(&outline, c.w, c.h, false, s.crisp) {
-+            if self.spend(m.a.len()).is_some() { paint::draw(c, &m, paint, s.stroke_opacity) }
-+        }
++        if let Some(m) = raster::fill(&outline, c.w, c.h, false, s.crisp)
++            && self.spend(m.a.len()).is_some() { paint::draw(c, &m, paint, s.stroke_opacity) }
 +    }
 +
 +    fn draw_text(&self, n: usize, view: &View, c: &mut Canvas) {
@@ -16872,13 +17245,13 @@ index 0000000..21d8863
 +                Art::Fill(segs, paint) => match paint {
 +                    Some(p) => {
 +                        let Some(back) = total.invert() else { return };
-+                        self.fill_path(target, segs, &inner, &p.after(back), s.fill_opacity, false, s.crisp);
++                        self.fill_path(target, segs, &inner, &p.after(back), s.fill_opacity, (false, s.crisp));
 +                    }
 +                    None => {
 +                        // The colour of the text itself.
 +                        let moved: Vec<Seg> = segs.iter().map(|g| g.map(place)).collect();
 +                        if let Some(p) = self.paint(&s.fill, bbox, s, view) {
-+                            self.fill_path(target, &moved, view, &p, s.fill_opacity, false, s.crisp);
++                            self.fill_path(target, &moved, view, &p, s.fill_opacity, (false, s.crisp));
 +                        }
 +                    }
 +                },
@@ -16944,7 +17317,7 @@ index 0000000..21d8863
 +        for w in ["fill", "stroke", "markers"] { if !order.contains(&w) { order.push(w) } }
 +        for part in order {
 +            match part {
-+                "fill" if s.visible => if let Some(p) = self.paint(&s.fill, bbox, s, view) { self.fill_path(c, segs, view, &p, s.fill_opacity, s.evenodd, s.crisp) },
++                "fill" if s.visible => if let Some(p) = self.paint(&s.fill, bbox, s, view) { self.fill_path(c, segs, view, &p, s.fill_opacity, (s.evenodd, s.crisp)) },
 +                "stroke" if s.visible => if let Some(p) = self.paint(&s.stroke, bbox, s, view) {
 +                    // pathLength rescales the dashes.
 +                    let said = self.nodes[n].get("pathLength").and_then(number).filter(|&v| v >= 0.0);
@@ -16958,7 +17331,7 @@ index 0000000..21d8863
 +                    });
 +                    self.stroke_path(c, segs, s, view, &p, factor);
 +                },
-+                "markers" => if self.nodes[n].name != "text" { self.markers(segs, s, view, c) },
++                "markers" if self.nodes[n].name != "text" => { self.markers(segs, s, view, c) },
 +                _ => {}
 +            }
 +        }
@@ -17084,13 +17457,13 @@ index 0000000..21d8863
 +            let own = self.nodes[k].get("clip-path").and_then(link).and_then(|l| self.target(l.0, &["clipPath"]));
 +            if let Some(own) = own {
 +                let mut layer = self.layer(like)?;
-+                self.fill_path(&mut layer, &segs, &v, &white, 1.0, s.clip_evenodd && self.nodes[shape].name != "text", s.crisp);
++                self.fill_path(&mut layer, &segs, &v, &white, 1.0, (s.clip_evenodd && self.nodes[shape].name != "text", s.crisp));
 +                let b = geom::bounds(&segs).map(|(lo, hi)| Rect { x: lo.0, y: lo.1, w: hi.0 - lo.0, h: hi.1 - lo.1 });
 +                v.depth += 2;
 +                if let Some(m) = self.clip(own, b, &v, like) { apply(&mut layer, |x, y| m.px[y * m.w + x][3]) }
 +                paint::composite(&mut out, &layer, 1.0, 0);
 +            } else {
-+                self.fill_path(&mut out, &segs, &v, &white, 1.0, s.clip_evenodd && self.nodes[shape].name != "text", s.crisp);
++                self.fill_path(&mut out, &segs, &v, &white, 1.0, (s.clip_evenodd && self.nodes[shape].name != "text", s.crisp));
 +            }
 +        }
 +        // A clip path may itself be clipped.
@@ -17531,21 +17904,27 @@ index 0000000..21d8863
 +    d.get(o..).and_then(|b| miniz_oxide::inflate::decompress_to_vec_with_limit(b, 1 << 24).ok()).unwrap_or_default()
 +}
 +
-+/// UTF-8, UTF-16 by its mark, or one of the old single-byte encodings.
-+fn decode_text(data: Vec<u8>) -> String {
++/// The bytes 0x80 to 0xBF of Windows-1251; above them the alphabet is in order.
++const CP1251: &str = "\u{402}\u{403}\u{201a}\u{453}\u{201e}\u{2026}\u{2020}\u{2021}\u{20ac}\u{2030}\u{409}\u{2039}\u{40a}\u{40c}\u{40b}\u{40f}\u{452}\u{2018}\u{2019}\u{201c}\u{201d}\u{2022}\u{2013}\u{2014}\u{98}\u{2122}\u{459}\u{203a}\u{45a}\u{45c}\u{45b}\u{45f}\u{a0}\u{40e}\u{45e}\u{408}\u{a4}\u{490}\u{a6}\u{a7}\u{401}\u{a9}\u{404}\u{ab}\u{ac}\u{ad}\u{ae}\u{407}\u{b0}\u{b1}\u{406}\u{456}\u{491}\u{b5}\u{b6}\u{b7}\u{451}\u{2116}\u{454}\u{bb}\u{458}\u{405}\u{455}\u{457}";
++/// The bytes 0x80 to 0x9F of Windows-1252, where it differs from Latin-1.
++const CP1252: &str = "\u{20ac}\u{81}\u{201a}\u{192}\u{201e}\u{2026}\u{2020}\u{2021}\u{2c6}\u{2030}\u{160}\u{2039}\u{152}\u{8d}\u{17d}\u{8f}\u{90}\u{2018}\u{2019}\u{201c}\u{201d}\u{2022}\u{2013}\u{2014}\u{2dc}\u{2122}\u{161}\u{203a}\u{153}\u{9d}\u{17e}\u{178}";
++
++/// UTF-8, UTF-16 by its mark, or Windows-1251 and 1252.
++#[doc(hidden)]
++pub fn decode_text(data: Vec<u8>) -> String {
 +    let big = data.starts_with(&[0xfe, 0xff]);
 +    if big || data.starts_with(&[0xff, 0xfe]) {
-+        let units = data[2..].chunks_exact(2).map(|c| if big { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) });
++        let units = data[2..].as_chunks::<2>().0.iter().map(|c| if big { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) });
 +        return char::decode_utf16(units).map(|c| c.unwrap_or('\u{fffd}')).collect();
 +    }
 +    String::from_utf8(data).unwrap_or_else(|e| {
 +        let data = e.into_bytes();
 +        let head = String::from_utf8_lossy(&data[..data.len().min(200)]).to_ascii_lowercase();
 +        let cyrillic = head.contains("windows-1251") || head.contains("cp1251");
++        let table = if cyrillic { CP1251 } else { CP1252 };
 +        data.iter().map(|&b| match b {
 +            0xc0.. if cyrillic => char::from_u32(0x410 + b as u32 - 0xc0).unwrap_or('?'),
-+            0xa8 if cyrillic => '\u{401}',
-+            0xb8 if cyrillic => '\u{451}',
++            0x80.. => table.chars().nth(b as usize - 0x80).unwrap_or(b as char),
 +            _ => b as char,
 +        }).collect()
 +    })
@@ -17567,7 +17946,7 @@ index 0000000..21d8863
 +    if vb.is_none() && e.get("width").is_none() && e.get("height").is_none() {
 +        // Nothing says how large it is: take what the drawing reaches.
 +        let view = View { ctm: Mat::ID, size: (w, h), depth: 0, context: (Fill::None, Fill::None), frame: None };
-+        if let Some(b) = doc.bbox(root, &Style::default(), &view) && b.x + b.w > 0.0 && b.y + b.h > 0.0 { (w, h) = (b.x + b.w, b.y + b.h) }
++        if let Some(b) = doc.bbox(root, &Style { ink: true, ..Style::default() }, &view) && b.x + b.w > 0.0 && b.y + b.h > 0.0 { (w, h) = (b.x + b.w, b.y + b.h) }
 +    }
 +    doc.canvas = vb.map_or((w, h), |v| (v.w, v.h));
 +    let (iw, ih) = (w.round().max(1.0), h.round().max(1.0));
@@ -18121,7 +18500,7 @@ index 0000000..3f80629
 +pub fn is_consonant(c: char) -> bool { consonant(c) }
 diff --git a/crates/own/src/svg/shape.rs b/crates/own/src/svg/shape.rs
 new file mode 100644
-index 0000000..f652aa2
+index 0000000..edfa1ba
 --- /dev/null
 +++ b/crates/own/src/svg/shape.rs
 @@ -0,0 +1,362 @@
@@ -18424,7 +18803,7 @@ index 0000000..f652aa2
 +        let features = table + self.u16(table + 6);
 +        let find = |tag: &[u8; 4]| (0..self.u16(scripts).min(256)).map(|i| scripts + 2 + 6 * i).find(|&r| self.bytes(r, 4) == Some(tag)).map(|r| scripts + self.u16(r + 4));
 +        let mut out: Vec<(usize, u32, usize)> = Vec::new();
-+        let Some(script) = script.iter().chain([b"DFLT", b"latn"]).find_map(|t| find(t)) else { return out };
++        let Some(script) = script.iter().chain([b"DFLT", b"latn"]).find_map(find) else { return out };
 +        let system = match self.u16(script) {
 +            0 if self.u16(script + 2) > 0 => script + self.u16(script + 8),
 +            0 => return out,
@@ -18489,10 +18868,10 @@ index 0000000..f652aa2
 +}
 diff --git a/crates/own/src/svg/text.rs b/crates/own/src/svg/text.rs
 new file mode 100644
-index 0000000..7943050
+index 0000000..2ec990b
 --- /dev/null
 +++ b/crates/own/src/svg/text.rs
-@@ -0,0 +1,824 @@
+@@ -0,0 +1,823 @@
 +//! Text: which characters, in which font, and where each one goes.
 +use own_codecs::base::Lim;
 +use super::emoji::Art;
@@ -19186,12 +19565,11 @@ index 0000000..7943050
 +            let mut i = 0;
 +            while i < buf.len() {
 +                let src = buf[i].src;
-+                if order.iter().any(|o| o.1 == src && script::before_base(o.0) && buf[i].id == id(o.0)) {
-+                    if let Some(h) = (i + 1..buf.len().min(i + 6)).rev().find(|&k| halant.contains(&buf[k].id) && buf[k].src < buf[i].src) {
++                if order.iter().any(|o| o.1 == src && script::before_base(o.0) && buf[i].id == id(o.0))
++                    && let Some(h) = (i + 1..buf.len().min(i + 6)).rev().find(|&k| halant.contains(&buf[k].id) && buf[k].src < buf[i].src) {
 +                        let g = buf.remove(i);
 +                        buf.insert(h, g);
 +                    }
-+                }
 +                i += 1;
 +            }
 +            // The reph is drawn over the end of its syllable.
@@ -19309,7 +19687,7 @@ index 0000000..7943050
 +            }
 +            runs.push(run);
 +        }
-+        (lo.0 <= hi.0).then(|| (runs, Rect { x: lo.0, y: lo.1, w: hi.0 - lo.0, h: hi.1 - lo.1 }))
++        (lo.0 <= hi.0).then_some((runs, Rect { x: lo.0, y: lo.1, w: hi.0 - lo.0, h: hi.1 - lo.1 }))
 +    }
 +}
 +
@@ -59694,7 +60072,7 @@ index 0000000..bc46c5b
 +    assert!(wrong.is_empty(), "{} accepted volumes that fsck.hfsplus rejects:\n{}", wrong.len(), wrong.join("\n"));
 +}
 diff --git a/tests/all/main.rs b/tests/all/main.rs
-index 3aabe71..0175620 100644
+index 3aabe71..b5bc8f9 100644
 --- a/tests/all/main.rs
 +++ b/tests/all/main.rs
 @@ -8,6 +8,7 @@ mod container_dmg;
@@ -59748,10 +60126,11 @@ index 3aabe71..0175620 100644
  mod ufs_judge;
  mod ufs_old42;
  mod ufs_oldfs;
-@@ -149,9 +156,11 @@ mod ufs_ufs2ea;
+@@ -149,9 +156,12 @@ mod ufs_ufs2ea;
  mod ufs_util;
  mod ufs_wapbl;
  mod xfs_common;
++mod svg_text;
 +mod xfs_crash;
  mod xfs_extdev;
  mod xfs_pptr;
@@ -59760,7 +60139,7 @@ index 3aabe71..0175620 100644
  mod zfs_resume;
  mod ufs_wapbl_small;
  mod xfs_quota3;
-@@ -184,3 +193,5 @@ mod reiserfs;
+@@ -184,3 +194,5 @@ mod reiserfs;
  mod reiser4;
  mod container_vhd;
  mod container_qcow;
@@ -59833,6 +60212,36 @@ index 4255649..4649ee1 100644
      assert_eq!(n, 0);
  
      // reveal: the folder opens and the entry is selected.
+diff --git a/tests/all/svg_text.rs b/tests/all/svg_text.rs
+new file mode 100644
+index 0000000..33c82dc
+--- /dev/null
++++ b/tests/all/svg_text.rs
+@@ -0,0 +1,24 @@
++//! Drawings the resvg suite does not judge: old encodings and no stated size.
++//! The expected characters are those of Python's cp1251 and cp1252 codecs.
++
++use own::svg;
++
++fn high_bytes(label: &str) -> String {
++    let mut data = format!("<?xml encoding=\"{label}\"?>").into_bytes();
++    let head = data.len();
++    data.extend(0x80..=0xffu8);
++    svg::decode_text(data)[head..].to_string()
++}
++
++#[test]
++fn every_high_byte_of_the_old_encodings() {
++    assert_eq!(high_bytes("Windows-1251"), "\u{402}\u{403}\u{201a}\u{453}\u{201e}\u{2026}\u{2020}\u{2021}\u{20ac}\u{2030}\u{409}\u{2039}\u{40a}\u{40c}\u{40b}\u{40f}\u{452}\u{2018}\u{2019}\u{201c}\u{201d}\u{2022}\u{2013}\u{2014}\u{98}\u{2122}\u{459}\u{203a}\u{45a}\u{45c}\u{45b}\u{45f}\u{a0}\u{40e}\u{45e}\u{408}\u{a4}\u{490}\u{a6}\u{a7}\u{401}\u{a9}\u{404}\u{ab}\u{ac}\u{ad}\u{ae}\u{407}\u{b0}\u{b1}\u{406}\u{456}\u{491}\u{b5}\u{b6}\u{b7}\u{451}\u{2116}\u{454}\u{bb}\u{458}\u{405}\u{455}\u{457}\u{410}\u{411}\u{412}\u{413}\u{414}\u{415}\u{416}\u{417}\u{418}\u{419}\u{41a}\u{41b}\u{41c}\u{41d}\u{41e}\u{41f}\u{420}\u{421}\u{422}\u{423}\u{424}\u{425}\u{426}\u{427}\u{428}\u{429}\u{42a}\u{42b}\u{42c}\u{42d}\u{42e}\u{42f}\u{430}\u{431}\u{432}\u{433}\u{434}\u{435}\u{436}\u{437}\u{438}\u{439}\u{43a}\u{43b}\u{43c}\u{43d}\u{43e}\u{43f}\u{440}\u{441}\u{442}\u{443}\u{444}\u{445}\u{446}\u{447}\u{448}\u{449}\u{44a}\u{44b}\u{44c}\u{44d}\u{44e}\u{44f}");
++    assert_eq!(high_bytes("Windows-1252"), "\u{20ac}\u{81}\u{201a}\u{192}\u{201e}\u{2026}\u{2020}\u{2021}\u{2c6}\u{2030}\u{160}\u{2039}\u{152}\u{8d}\u{17d}\u{8f}\u{90}\u{2018}\u{2019}\u{201c}\u{201d}\u{2022}\u{2013}\u{2014}\u{2dc}\u{2122}\u{161}\u{203a}\u{153}\u{9d}\u{17e}\u{178}\u{a0}\u{a1}\u{a2}\u{a3}\u{a4}\u{a5}\u{a6}\u{a7}\u{a8}\u{a9}\u{aa}\u{ab}\u{ac}\u{ad}\u{ae}\u{af}\u{b0}\u{b1}\u{b2}\u{b3}\u{b4}\u{b5}\u{b6}\u{b7}\u{b8}\u{b9}\u{ba}\u{bb}\u{bc}\u{bd}\u{be}\u{bf}\u{c0}\u{c1}\u{c2}\u{c3}\u{c4}\u{c5}\u{c6}\u{c7}\u{c8}\u{c9}\u{ca}\u{cb}\u{cc}\u{cd}\u{ce}\u{cf}\u{d0}\u{d1}\u{d2}\u{d3}\u{d4}\u{d5}\u{d6}\u{d7}\u{d8}\u{d9}\u{da}\u{db}\u{dc}\u{dd}\u{de}\u{df}\u{e0}\u{e1}\u{e2}\u{e3}\u{e4}\u{e5}\u{e6}\u{e7}\u{e8}\u{e9}\u{ea}\u{eb}\u{ec}\u{ed}\u{ee}\u{ef}\u{f0}\u{f1}\u{f2}\u{f3}\u{f4}\u{f5}\u{f6}\u{f7}\u{f8}\u{f9}\u{fa}\u{fb}\u{fc}\u{fd}\u{fe}\u{ff}");
++}
++
++#[test]
++fn a_drawing_without_a_size_keeps_its_stroke() {
++    let d = br#"<svg xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="198" height="198" fill="none" stroke="black"/></svg>"#;
++    let i = svg::render(d, None, &|_| None, &svg::Fonts::default()).unwrap();
++    assert_eq!((i.w, i.h), (200, 200));
++}
 diff --git a/tests/all/ufs_check.rs b/tests/all/ufs_check.rs
 new file mode 100644
 index 0000000..0bf5a81
@@ -60626,6 +61035,274 @@ index 32b52d2..627ca3a 100644
 +        }
 +    }
 +}
+diff --git a/tools/decoders/README.md b/tools/decoders/README.md
+new file mode 100644
+index 0000000..e217d47
+--- /dev/null
++++ b/tools/decoders/README.md
+@@ -0,0 +1,11 @@
++# Ferramentas dos decodificadores (`crates/own`)
++
++Os exemplos ficam em `crates/own/examples`. Para compilar: `cd crates/own && cargo build --release --examples`.
++Os roteiros rodam em uma pasta de trabalho qualquer; os testes de SVG pedem `RESVG_TESTS=<resvg>/crates/resvg/tests`.
++
++- `gen.py` e `corpus.sh`: gera imagens de referência (Pillow) e confere pixel a pixel.
++- `genh.py`, `cmp.py`, `real.py <pasta>`: HEIC contra o libheif (`pillow_heif`).
++- `run.sh` e `sv.py <casos>`: suíte de SVG do resvg e comparação visual.
++- `chk`, `fuzzimg`, `fuzzsvg`, `fuzzfont`: fuzz. `bench`, `size`, `probe`, `raw`, `svg1`, `base`: medição e diagnóstico.
++
++`not-UTF-8-encoding.png`: a suíte traz uma imagem feita com outra letra (Liberation Sans) no lugar da Noto Sans que o arquivo pede. Esta foi feita pelo resvg, com as fontes da suíte, a partir do arquivo convertido para UTF-8: `resvg -w 500 --skip-system-fonts --use-fonts-dir <testes>/fonts utf8.svg not-UTF-8-encoding.png`.
+diff --git a/tools/decoders/cmp.py b/tools/decoders/cmp.py
+new file mode 100644
+index 0000000..9d0a2ae
+--- /dev/null
++++ b/tools/decoders/cmp.py
+@@ -0,0 +1,13 @@
++import os
++BIN=os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../crates/own/target"),"release/examples")
++import sys,numpy as np, pillow_heif, subprocess
++from PIL import Image
++pillow_heif.register_heif_opener()
++for f in sys.argv[1:]:
++    ref=np.array(Image.open(f).convert("RGBA")).astype(int)
++    r=subprocess.run([BIN+"/raw",f],capture_output=True,timeout=60)
++    if r.returncode: print(f,"FAIL",r.stderr.decode()[:300]); continue
++    a=np.fromfile("out.raw",np.uint8).astype(int)
++    if a.size!=ref.size: print(f,"size",a.size,ref.size); continue
++    d=np.abs(a.reshape(ref.shape)-ref).max(2)
++    print(f"{f.split('/')[-1]}: mean {d.mean():.2f} max {d.max()} over8 {(d>8).mean()*100:.1f}%")
+diff --git a/tools/decoders/corpus.sh b/tools/decoders/corpus.sh
+new file mode 100755
+index 0000000..20492d6
+--- /dev/null
++++ b/tools/decoders/corpus.sh
+@@ -0,0 +1,9 @@
++#!/bin/sh
++OWN=$(cd "$(dirname "$0")/../../crates/own" && pwd)
++BIN=${CARGO_TARGET_DIR:-$OWN/target}/release/examples
++# Run where gen.py wrote s/: every picture must decode to the reference pixels.
++(cd "$OWN" && cargo build --release --example raw 2>&1 | grep -E "^error")
++ok=0; bad=0
++for f in s/*.rgba; do src=${f%.rgba}; rm -f out.raw; timeout 20 "$BIN/raw" "$src" >/dev/null 2>&1; if cmp -s out.raw "$f"; then ok=$((ok+1)); else bad=$((bad+1)); echo "  diff $src"; fi; done
++echo "exatos $ok diferentes $bad"
++[ $bad -eq 0 ]
+diff --git a/tools/decoders/gen.py b/tools/decoders/gen.py
+new file mode 100644
+index 0000000..fafecd6
+--- /dev/null
++++ b/tools/decoders/gen.py
+@@ -0,0 +1,53 @@
++import os
++os.makedirs("s",exist_ok=True)
++from PIL import Image
++import numpy as np, io
++y,x=np.mgrid[0:61,0:83]
++a=np.dstack([(x*3)%256,(y*4)%256,(x*y//7)%256]).astype(np.uint8)
++i=Image.fromarray(a); r=i.convert("RGBA"); r.putalpha(Image.fromarray(((x+y)*2%256).astype(np.uint8)))
++def save(n,im,**k):
++    p="s/"+n; im.save(p,**k)
++    open(p+".rgba","wb").write(Image.open(p).convert("RGBA").tobytes())
++for n,im in [("rgb",i),("rgba",r),("pal",i.convert("P")),("bit1",i.convert("1")),("gray",i.convert("L")),("ga",r.convert("LA"))]: save(n+".png",im)
++save("trns.png",i.convert("P"),transparency=3)
++save("a.gif",i.convert("P")); save("t.gif",i.convert("P"),transparency=5); save("il.gif",i.convert("P"),interlace=True)
++save("b24.bmp",i); save("b8.bmp",i.convert("P")); save("b1.bmp",i.convert("1")); save("b32.bmp",r)
++save("a.ico",r.resize((48,48)),sizes=[(16,16),(48,48)])
++save("b.ico",r.resize((32,32)),sizes=[(32,32)],bitmap_format="bmp")
++save("a.qoi",r) if "QOI" in Image.SAVE else None
++for n,im in [("p6.ppm",i),("p5.pgm",i.convert("L")),("p4.pbm",i.convert("1"))]: save(n,im)
++save("rgb.tga",i); save("rgba.tga",r); save("rle.tga",r,compression="tga_rle"); save("pal.tga",i.convert("P"))
++save("a.icns",r.resize((256,256)))
++save("x.xbm",i.convert("1"))
++# X11 defines a set bit as foreground (black); Pillow reads it the other way.
++p="s/x.xbm"; open(p+".rgba","wb").write(Image.eval(Image.open(p).convert("L"),lambda v:255-v).convert("RGBA").tobytes())
++w,h=83,61; rgba=r.tobytes()
++def ref(n,data,raw): open("s/"+n,"wb").write(data); open("s/"+n+".rgba","wb").write(raw)
++rgb=i.convert("RGBA").tobytes()
++ref("f.ff",b"farbfeld"+w.to_bytes(4,"big")+h.to_bytes(4,"big")+b"".join(bytes([v,v]) for v in rgba),rgba)
++ref("p3.ppm",b"P3\n# c\n%d %d\n255\n"%(w,h)+b" ".join(b"%d"%v for v in i.tobytes()),rgb)
++ref("p7.pam",b"P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"%(w,h)+rgba,rgba)
++cols=["#000000","#ff0000","#00ff00","None"]; vals=[(0,0,0,255),(255,0,0,255),(0,255,0,255),(0,0,0,0)]
++xp='/* XPM */\nstatic char *x[]={\n"83 61 4 1",\n'+"".join('"%s c %s",\n'%(k,c) for k,c in zip(".abc",cols))+",\n".join('"'+"".join(".abc"[(xx//9+yy//7)%4] for xx in range(w))+'"' for yy in range(h))+"};\n"
++ref("x.xpm",xp.encode(),bytes(v for yy in range(h) for xx in range(w) for v in vals[(xx//9+yy//7)%4]))
++big=i.resize((200,151))
++for n,im,k in [("base",i,{}),("prog",i,dict(progressive=True)),("s444",i,dict(subsampling=0)),("s422",i,dict(subsampling=1)),("gray",i.convert("L"),{}),("cmyk",i.convert("CMYK"),{}),("rst",big,dict(restart_marker_blocks=3)),("progbig",big,dict(progressive=True,quality=95)),("q10",big,dict(quality=10)),("opt",big,dict(optimize=True))]:
++    save(n+".jpg",im,**k)
++for c in ["raw","tiff_lzw","tiff_adobe_deflate","packbits"]:
++    for n,im in [("rgb",big),("rgba",r),("gray",i.convert("L")),("pal",i.convert("P")),("bit",i.convert("1"))]: save(f"{n}-{c}.tif",im,compression=c)
++save("jpeg-rgb.tif",big,compression="jpeg"); save("jpeg-gray.tif",i.convert("L"),compression="jpeg")
++save("cmyk.tif",i.convert("CMYK")); save("i16.tif",Image.fromarray((x*700).astype(np.uint16)),compression="tiff_lzw")
++pat=Image.fromarray(((( x//5 + y//3)%3==0)|((x*x+y*y)%97<20)).astype(np.uint8)*255).convert("1")
++for c in ["group3","group4","tiff_ccitt"]:
++    for n,im in [("pat",pat),("dith",i.convert("1"))]: save(f"{n}-{c}.tif",im,compression=c)
++save("pred.tif",big,compression="tiff_lzw",tiffinfo={317:2})
++# Pillow keeps only the high byte of 16-bit gray; match that.
++a16=np.array(Image.open("s/i16.tif")); open("s/i16.tif.rgba","wb").write(Image.fromarray((a16>>8).astype(np.uint8)).convert("RGBA").tobytes())
++rng=np.random.default_rng(1)
++photo=Image.fromarray(np.clip(a.astype(int)+rng.integers(-60,60,a.shape),0,255).astype(np.uint8)).resize((197,143))
++for n,im in [("smooth",i),("big",big),("noise",photo),("alpha",r),("tiny",i.resize((1,1))),("odd",i.resize((17,33)))]:
++    for q in (5,50,95): save(f"{n}-q{q}.webp",im,quality=q,method=4)
++    save(f"{n}-ll.webp",im,lossless=True)
++save("pal-ll.webp",pat.convert("RGB"),lossless=True)
++few=i.convert("P",palette=Image.ADAPTIVE,colors=12).convert("RGB"); save("few-ll.webp",few,lossless=True)
++save("anim.webp",i,save_all=True,append_images=[i.rotate(90)],lossless=True)
+diff --git a/tools/decoders/genh.py b/tools/decoders/genh.py
+new file mode 100644
+index 0000000..53295ce
+--- /dev/null
++++ b/tools/decoders/genh.py
+@@ -0,0 +1,15 @@
++from PIL import Image
++import numpy as np, pillow_heif
++pillow_heif.register_heif_opener()
++rng=np.random.default_rng(3)
++y,x=np.mgrid[0:240,0:320]
++base=np.dstack([x%256,y%256,(x*y//97)%256]).astype(int)
++noisy=np.clip(base+rng.integers(-40,40,base.shape),0,255).astype(np.uint8)
++i=Image.fromarray(noisy)
++for q in (20,50,90,100):
++    i.convert("L").save(f"gray{q}.heic",quality=q)
++    i.save(f"c444_{q}.heic",quality=q,chroma=444)
++    i.save(f"c420_{q}.heic",quality=q)
++i.convert("L").save("lossless.heic",quality=-1)
++i.resize((17,33)).save("tiny.heic")
++i.resize((655,437)).save("odd.heic")
+diff --git a/tools/decoders/not-UTF-8-encoding.png b/tools/decoders/not-UTF-8-encoding.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ba1f71a9e8eb70c1c58c039fee106937a8f0534
+GIT binary patch
+literal 5102
+zcmeI0SyYn;7RNsd2qOYo9YoN?sb_3$8?jaP5~P(Pqb$}o3K1eAVhkT)2?W9tpaN}C
+z&|*alVNr)gAORtX5JEtXVhx)n5J(`12p=RQQ9=^4kvW~GnK|<?kMrQeeY-FBfA9aC
+z`}_YK9vWo7(Pbk50QSL0k9-FJ7HfZ$?FIk<coVa~0Kis8@R5M;Gpgh>^4~rcRu;{j
+ziq_-fYH!;TcIGEp?Fl-&Gk@gB*`57Qw`}_5>^<AdAGK}E54YMA_;MNSvw6<GcpG2c
+zOJj_kIOTcBK5&MO{3Q1j&^KVnFey)kRg7)~G7kA8qa^r(b;a^(rUg*8cvn+XM%=ru
+zC+O;cyeuK=37M-q=edMfEdKyd%-mrzX=WObSN!o3u=((q#qPXX%fmo`O&(C-09aV<
+z0zR<y0jxF?0NdT~8{X^i{vQ6TFJ8{S+R~HNZ6wZ2!0qzbe_bk@D{tW41I}I!QT(f|
+z$O-bpjIxpJ<TtK;mLLA7sXo3r_aSmtryp$Kx$W^c)G&OuMjwnYi*q%_4ZPLmRe7}x
+zcAt6+>Y!q|H1c2<o)|kj+XH5FXGhYBr3Q1PJoD11{9~CJZ{9Dg(6DmJuXFT0w0T4K
+zl~MXT-(r^<OfGFa_3f|6IItoYF1{G)0QTxl6GDSR_=ccUO{kF(X0k!&;h&2ZlCMtR
+zs7?J-36*YMB~;>bW}-7N$f$Y->4YY`JvEEm46(8rHRsHU@sa4h<I+QBHsm2<TRW*A
+zEb|xWY2AUXPSNt!G-_BDO;n3R&5w>VH3lweA?LIpE&Kb5_DL1T-!H1SNrhESv#%=|
+z!ly0K>AwpHCUbn(+VQFp4bVj7iXP1IT)14yaz~_nk_cSqNC3)oS5b`2EVf&Rr)BKE
+z9o*`4*nATH?Hp^u>C^IVczFZQ5NThvPDlNC`6Rq~nZMAW1|4jop&30yzW=t+fL;xx
+zj<UOF2MMT(F1#51p~yIW)55Uf1-mHH+7vQWRxsjze8S8uM3?Bo2P-E&U162#FZ8F-
+zMJCF)wB1GO1==s&un@GZoA@NLXzyI=FkLA_+B0rr_Rp2K^7g6tZN2N>Hm8Y$dx^9<
+z`6=Ap`F2}{0wbO&V;VS`M+uZpa+COB1H#&n0BiOa$Y9MHZHP9T+(FkA>)SA#_=9h-
+zTtgLw3Lox7;eKwIT+u%as>t>0%v_<5V+JICsJPi=gggtBuaC{dI0lV%71dSKBUnF;
+zUNRPrfBOQwdT)CPQ6`g|yBhah1$=>3DEJFmy!f)S4yA4Kv~`(axi=3S$9=U3!a+N}
+z+a7Lwv<YfPyxH!KZ1h@Nxhy9t_qT9qv#^@vGLcBu6o4O9`Z;{mkfw_Y1J`#jdlN06
+zMYJw9#X*pGG!$o?yy2uaH;P*~pSe<-iV)k~o%!)KsW$=>d4*JCZC=nDO1i7tL*!sm
+z%E%suxZpza%h5!-Zsb09v*Ce*9m!xIm8GHcn6<_>sGApwn2e_y+A^ot52efm?pmz4
+zKFe-2cnGBJ5rVh-8Nr5av8rRP*K$$N!2}c8wJ!woP8Zj@I54~#L#!1mw5R_3(Dx~l
+zK$Bm)g%=YqOBuqkcy)FS0p0hx6ghNBjiN?Ta;~{8gFYbM^|oLRZ?62oY^(LyopB2P
+zjnezp#9NZhK$H}bL4Quch)`9>T6N69H2p6%c-6{1l<EyFJz*d`#)^u&WLKBTiMG>@
+zQkTJ+SK-3vPK|6_Fc|Q*SApw4z{G0*e#>Ee_P4P_d<6ZVYbCOkRc8%)O2KHq^zuyn
+zOCP#ef2VrXjS@0fkun7I2Ie4FIoQH21lsZq(@(1F%NRl0ng=5c$9Myi=I-p?%W2kn
+z!Pt4xC^Etn?I`tO)m6i-CeP&#^@x0(X?|`c-PHCFIlsHg!yh5@ise!LPdNubks{HG
+zXIhW$=^D-|2W1MWZZP^)e97F~+h`)$u`+kzC6yim@ze^E4pB&DQ;rf}=fr5%t|KEp
+zT&~;+Em){pjYOl!o=?MLC^ObnT!a97a~vb{h59}HzVY*a+KgyyNUI?|f2S*yZ5nr!
+z-znAds%O=xA!4sWZb$yT!e(0G9&(>6!=fq}jr^gY`XKuQ)>NE#`pGxUxcEqP)(&Y3
+zi6V+mGcIzEUD7gGkI!|RFWtra`Yd?6vK8ovZ}21v3DW_8=m}iJ-RAvs$_k&&G@Wh}
+zi|bqobN45SU4#!>_*VnZHS#`xEqX+JaIls0SLjBp#Rygvu#aMSgJcu6E5*TBcMyzd
+zz?&}G&BZ!e9cycW@Yv~{JBdeY74owWBh)s|6%uu43;(L0q`)EQ^u+T1E~mC;1R+bg
+zTs^VC0E``>9aD&;l}G7~yp^pv$8bx-J-M!H!$89NBlQ!9A~xZx!A;|{>b2Vl2i63P
+z8%C@TwD$s2pzCK+xhs=d38U?@m%oZ!PG-@~;l*x7`i?0U^9hm;*$nPVA*d(&lUOOd
+zs4&RosoQ5&wW^~UFvY)Nc<%}b63A{8krs>7$cIi3d`45<^en*)WJ9uGj?p;H?@!`H
+zg@LCYF`^x{$e(&$3mmu%r5{r`{hHk3u^DS8(ln*Bp}s|rMJm?d@q?o}yZQHh$^qo#
+za8p#6a9V)e=Wq`0BYfc$Ug9%+;7e20o_7&5>uWR+*Jtdjp$eqyxgwpU6P1sL!Z89_
+zHpb~5^kQ*zMnz!_D`HRdH2gRxda2n$^y35<j4-NVI}``LG@ZeXl)LzIWbO!=S}6l9
+z>#=@Zvpku+%>TPnn#8eUu8TQ-KFgnw6<t5>s8%2~XzGr{1R=kLCeuC+NcclE5=Pm}
+zXG_@3CxQ(y@^UuaFHuFJhLxo1>#N~AwSf>+ug*qtAGf>8kykh{n*59nsF4(Pwd^h!
+zVH}qd%C9d&lSa>G2n{IIYc#`<ObwmDq}SWWnGN2IfH_5vz>rjzT2r7s-9bXOJzQIk
+za%-~RNczm`1lz%iit`?H!Qk)ZmUbLvh;#1o*}dn#_%g@263GmwY=Z=7es!YB96kzH
+zd3dokPIrQ57T0Ko<I+R1I9-85kh8RN`$D+M)B|M%Xi6{DjL#>QqDzm%zpckRh(v$Z
+zV!!vC$f{z&=h3iDtR06|#DZL2R2bi9`22bOodR1Q;i1;~kf8dS?qH)NOi8-Z9&3No
+zJyBBWu@AQlF?})i>KKe3;aDWzbY)hk%Aa))RqB5|i44naTz|P{*tlou48Ps&Svpnn
+zvqz}z=tSIA?qGUk8Tg`d0@l1xExY1Z%3&drdnEnId?|dBXS2*jtX}I)#HT)+jve~8
+ze)O{|wW%SoAA^~{6UWQ`hW3K7cO*rWWs!tAqOZGH9;+{AJ6qQK333goZ0q0-U#~>1
+zw{Kh<sU^#NzCU(D1z*aAiROLj2MR_QA+k4(cnzd>xah6kO=WJTt{l(0!Dnka2k#>u
+zKH1=}B1NFL%5u{6+ht;^KxWSnb+4YB%I1EdJWg53&UtoL?F>q$a;Q<NHCpjSRT{;y
+z*pi$ZX$tt;!REuEpAR59lM+Hthz!|KNYw>*<VQ8*SeyeV;8CYy-Vc%=aVf4^ihHn5
+zY<yc528v?8qF0z6^is)$ULlOmJP_4_Z$_+C?D5xPb0*D_tg6}WK()UPCuV%(L#Uq_
+zsMkb+xtD$%(7fvm2*dklxVC6ZuTDK=<v*LU^%1TX>%mWoA~}s7ZY|8<ht_ect05*F
+z|4kR>nh?p6A;CIEqw3<^t=?CVSTz<JdXRbH;69uP8e5!gNBkhK9YQNLT@6uTa>3&c
+zz5M4GiLlrr2%Xqz@DcEE$}(fRVEfeT5k|t-U(^RCeCLLnqfTV{i69^N{ldD|WNv!%
+zKo82Yt)}EyrBWwp6~geze=O)`L$G=_vdd(u)8K@7US(Y2hXfinx;fl<nl8L!z@$|^
+zS9ikZ*J#C;>|QgA#+{-EX>q2u-gRLbOzw?was_i`eoU5^bE2?Q!3&2oB_>X(O0C!P
+zHtt<I!#i(M?%f80rfb^##8-y|aT8}?Z`WwzNI*0@rYUC)Hrd}Q@)>nOp??a+sr&bX
+z2h^hc$ugNiK!bBG5bkBhix`eY;<V8QB3O1z{Hta#(poRHq^ab3sNpyFi%R`PlkyJA
+zX71h7BO`M)RIEIZv2+}MpX}5X*ZPX=W_WuV8<R-!Dwg73otY?x_UBqWn?gu+7Ik2_
+zm&}+zaTFW91ggyB6EX4muI-Jj>As(oqR}+Bl2==t&nCNx@{&&&DgXYL|1Y?UtSUVA
+z4jnIg0B9&emE)O+Z8lp7`(sc5-P5h~Lb>mII($!u|D6us$14A)=@DF+ZJOdQu>T0c
+z;>DPi4W@rmdtUK_Kj|H<fv@h6-HmrY0ALccr7!>cq==xg3;+Ot;K0x$w6D(=`~x$x
+Be-Z!y
+
+literal 0
+HcmV?d00001
+
+diff --git a/tools/decoders/real.py b/tools/decoders/real.py
+new file mode 100644
+index 0000000..25a6b00
+--- /dev/null
++++ b/tools/decoders/real.py
+@@ -0,0 +1,21 @@
++import os
++BIN=os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../crates/own/target"),"release/examples")
++import sys,glob,subprocess,numpy as np,pillow_heif,collections
++from PIL import Image
++pillow_heif.register_heif_opener()
++res=collections.Counter()
++for f in sorted(glob.glob(sys.argv[1]+'/**/*.hei[cf]',recursive=True)):
++    b=open(f,'rb').read()
++    if b'hvcC' not in b: res['not hevc']+=1; continue
++    n=os.path.relpath(f,sys.argv[1])
++    try: ref=np.array(Image.open(f).convert("RGBA")).astype(int)
++    except Exception as e: res['reference cannot open']+=1; continue
++    try: r=subprocess.run([BIN+"/raw",f],capture_output=True,timeout=60)
++    except subprocess.TimeoutExpired: print(n,'TIMEOUT'); res['timeout']+=1; continue
++    if r.returncode: print(n,"FAIL",ref.shape,r.stderr.decode()[-200:].replace('\n',' ')); res['fail']+=1; continue
++    a=np.fromfile("out.raw",np.uint8).astype(int)
++    if a.size!=ref.size: print(n,"size",a.size,ref.shape); res['size']+=1; continue
++    d=np.abs(a.reshape(ref.shape)-ref)
++    if d[...,:3].max()<=3 and d[...,3].max()<=3: res['ok']+=1
++    else: print(n,f"mean {d.mean():.2f} max {d.max()} {ref.shape}"); res['diff']+=1
++print(res)
+diff --git a/tools/decoders/run.sh b/tools/decoders/run.sh
+new file mode 100755
+index 0000000..6f6298f
+--- /dev/null
++++ b/tools/decoders/run.sh
+@@ -0,0 +1,8 @@
++#!/bin/sh
++OWN=$(cd "$(dirname "$0")/../../crates/own" && pwd)
++BIN=${CARGO_TARGET_DIR:-$OWN/target}/release/examples
++# Renders the resvg test suite and lists what differs. RESVG_TESTS: resvg/crates/resvg/tests
++timeout 560 "$BIN/svgtest" "${RESVG_TESTS:?}/tests" > svg.log 2>&1
++grep "^== total" svg.log; grep -E "^(PANIC|SLOW)|panicked" svg.log | head
++grep ^FAIL svg.log | grep -v " text/\| filters/\|-text\|on-text\|tspan\|textPath" | awk '{print $3":"$2}' | sed 's/\.svg//;s|paint-servers/|ps/|;s|painting/|p/|;s|structure/|s/|;s|masking/|m/|' | tr '\n' ' '
++echo
+diff --git a/tools/decoders/sv.py b/tools/decoders/sv.py
+new file mode 100644
+index 0000000..d802f2c
+--- /dev/null
++++ b/tools/decoders/sv.py
+@@ -0,0 +1,16 @@
++import os
++BIN=os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../crates/own/target"),"release/examples")
++import sys,subprocess
++from PIL import Image,ImageDraw
++B=os.environ['RESVG_TESTS']+'/tests/'
++rows=[]
++for n in sys.argv[1:]:
++    ref=Image.open(B+n+'.png').convert('RGBA'); r=subprocess.run([BIN+'/svg1',B+n+'.svg'],capture_output=True,text=True)
++    c=Image.new('RGB',(610,300),(255,0,255)); bg=Image.new('RGBA',ref.size,'white')
++    if r.returncode==0:
++        w,h=map(int,r.stdout.split()); a=Image.frombytes('RGBA',(w,h),open('out.raw','rb').read())
++        b2=Image.new('RGBA',a.size,'white'); b2.alpha_composite(a); c.paste(b2,(0,0))
++    bg.alpha_composite(ref); c.paste(bg,(310,0)); ImageDraw.Draw(c).text((2,288),n[-90:],fill=(200,0,0)); rows.append(c)
++s=Image.new('RGB',(610,len(rows)*304),(0,160,0))
++for i,r in enumerate(rows): s.paste(r,(0,i*304))
++s.save('view.png')
 diff --git a/tools/dmlog_cut.py b/tools/dmlog_cut.py
 new file mode 100644
 index 0000000..8ce9012
