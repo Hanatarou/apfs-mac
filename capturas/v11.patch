@@ -60099,6 +60099,30 @@ index 718d573..4e1d117 100644
      d
  }
  
+diff --git a/tests/all/verdict.rs b/tests/all/verdict.rs
+index b4732a8..cabed14 100644
+--- a/tests/all/verdict.rs
++++ b/tests/all/verdict.rs
+@@ -138,10 +138,17 @@ pub fn cached_key_opt(kind: &str, ver: &str, key: &str, f: &dyn Fn() -> Option<V
+         });
+     }
+     let v = f()?;
+-    let _ = std::fs::write(&file, match &v {
++    // Written aside and renamed: another test reading the same verdict must
++    // never see a half-written file (it would read as a failure with no text).
++    let aside = file.with_extension(format!("{}-{:?}", std::process::id(), std::thread::current().id()));
++    if std::fs::write(&aside, match &v {
+         Ok(()) => "ok".to_string(),
+         Err(t) => t.clone(),
+-    });
++    })
++    .is_ok()
++    {
++        let _ = std::fs::rename(&aside, &file);
++    }
+     Some(v)
+ }
+ 
 diff --git a/tests/all/xfs_crash.rs b/tests/all/xfs_crash.rs
 new file mode 100644
 index 0000000..050aee7
