@@ -69673,10 +69673,10 @@ HcmV?d00001
 
 diff --git a/tests/all/video_formats.rs b/tests/all/video_formats.rs
 new file mode 100644
-index 0000000..ce97b51
+index 0000000..0df5f75
 --- /dev/null
 +++ b/tests/all/video_formats.rs
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,60 @@
 +//! One picture of each chroma layout and sample depth the video decoders read.
 +//! The files are ffmpeg's test pattern. The sums are of pictures equal, byte for
 +//! byte, to ffmpeg's own conversion to RGB of the same files.
@@ -69697,6 +69697,9 @@ index 0000000..ce97b51
 +    }
 +}
 +
++/// Name, bytes, size of the picture shown and its sum.
++type Case = (&'static str, &'static [u8], (u32, u32), u64);
++
 +macro_rules! file {
 +    ($name:literal, $size:expr, $sum:literal) => {
 +        ($name, include_bytes!(concat!("video/", $name)).as_slice(), $size, $sum)
@@ -69705,7 +69708,7 @@ index 0000000..ce97b51
 +
 +#[test]
 +fn every_chroma_layout_and_depth_decodes() {
-+    let files: [(&str, &[u8], (u32, u32), u64); 13] = [
++    let files: [Case; 13] = [
 +        file!("h265_422.mp4", (64, 64), 0x4457f4bdc0b3f4b2),
 +        file!("h265_422_10.mp4", (64, 64), 0x5678c4be965eef9e),
 +        file!("h265_12.mp4", (64, 64), 0x02352e149e2ae85f),
