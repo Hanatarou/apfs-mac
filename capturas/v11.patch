@@ -60458,7 +60458,7 @@ index 0000000..0ecce54
 +grep -q "volumes=$n clean=$n complaints=0" "$J/res/result.txt"
 diff --git a/tools/judge_xfs_crash.sh b/tools/judge_xfs_crash.sh
 new file mode 100644
-index 0000000..f57fabc
+index 0000000..6523196
 --- /dev/null
 +++ b/tools/judge_xfs_crash.sh
 @@ -0,0 +1,125 @@
@@ -60506,7 +60506,7 @@ index 0000000..f57fabc
 +dmsetup create xfscrash --table "0 $(blockdev --getsz "$D") log-writes $D $L"
 +mount "${MOPT[@]}" /dev/mapper/xfscrash "$M"
 +# keeps forcing the log while the long chains run
-+( while [ -e "$M/frag11" ]; do xfs_io -f -c 'pwrite -q 0 1' -c fsync "$M/poke" 2>/dev/null || break; done ) &
++( while [ ! -e "$W/stop" ]; do xfs_io -f -c 'pwrite -q 0 1' -c fsync "$M/poke" || break; done ) &
 +POKE=$!
 +for n in 0 1 2 3 4 5; do
 +  rm "$M/frag$n"
@@ -60525,7 +60525,7 @@ index 0000000..f57fabc
 +  rm "$M/early$n"
 +  [ $n -lt 3 ] || rm "$M/clone$((n - 3))"
 +done
-+kill $POKE; wait $POKE || true
++touch "$W/stop"; wait $POKE || true
 +umount "$M"; dmsetup remove xfscrash
 +
 +python3 "$HERE/dmlog_cut.py" points "$W/log.img" > "$W/points"
