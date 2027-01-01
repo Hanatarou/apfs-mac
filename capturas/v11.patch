@@ -56987,7 +56987,7 @@ index 1ef1da9..75451df 100644
  /// Superblock `sb_qflags`: user accounting on, and checked.
  pub const UQUOTA_ACCT: u16 = 0x0001;
 diff --git a/src/fs_xfs_recover.rs b/src/fs_xfs_recover.rs
-index 59df9d1..ea93340 100644
+index 59df9d1..69094ee 100644
 --- a/src/fs_xfs_recover.rs
 +++ b/src/fs_xfs_recover.rs
 @@ -6,9 +6,10 @@
@@ -57162,6 +57162,73 @@ index 59df9d1..ea93340 100644
      }
  
      /// A replayed superblock that changes the geometry is a grown volume:
+@@ -586,7 +654,8 @@ pub(super) fn apply_logged_inode(
+     let mode = le16(l, 2);
+     let format = l[5];
+     match mode & 0o170000 {
+-        0o100000 if !(format == 2 || format == 3) => {
++        // 5: the root of a metadata btree (realtime groups)
++        0o100000 if !(format == 2 || format == 3 || (format == 5 && sb.has_metadir())) => {
+             return Err(FsError::Corrupt("bad log dinode data fork format".into()));
+         }
+         0o040000 if !(1..=3).contains(&format) => {
+@@ -669,6 +738,46 @@ fn bmbt_to_bmdr(src: &[u8], dst: &mut [u8], crc: bool) -> Result<()> {
+     Ok(())
+ }
+ 
++/// `xfs_rtrmapbt_to_disk` / `xfs_rtrefcountbt_to_disk`: the in-memory root
++/// of a realtime group tree (a long format btree block) to the packed root
++/// stored in the inode fork.
++fn rt_broot_to_droot(src: &[u8], dst: &mut [u8]) -> Result<()> {
++    use super::alloc::magic::{RTREFC3, RTRMAP3};
++    let bad = || FsError::Corrupt("bad realtime tree root in the log".into());
++    if src.len() < 72 || dst.len() < 4 {
++        return Err(bad());
++    }
++    // record, key slot of a node, as many key bytes as the capacity counts
++    let (rl, sl) = match be32(src, 0) {
++        RTRMAP3 => (24, 40),
++        RTREFC3 => (12, 4),
++        _ => return Err(bad()),
++    };
++    let level = be16(src, 4);
++    let n = usize::from(be16(src, 6));
++    dst.fill(0);
++    put16(dst, 0, level);
++    put16(dst, 2, n as u16);
++    if level == 0 {
++        let len = n * rl;
++        if 72 + len > src.len() || 4 + len > dst.len() {
++            return Err(bad());
++        }
++        dst[4..4 + len].copy_from_slice(&src[72..72 + len]);
++        return Ok(());
++    }
++    let smax = (src.len() - 72) / (sl + 8);
++    // the kernel counts two keys per slot here, for both trees
++    let dmax = (dst.len() - 4) / if sl == 40 { 48 } else { 16 };
++    if n > smax || n > dmax {
++        return Err(bad());
++    }
++    dst[4..4 + n * sl].copy_from_slice(&src[72..72 + n * sl]);
++    let (p, q) = (72 + smax * sl, 4 + dmax * sl);
++    dst[q..q + n * 8].copy_from_slice(&src[p..p + n * 8]);
++    Ok(())
++}
++
+ /// The values of a logged inode core that were checked and decoded before
+ /// the core is written.
+ #[derive(Clone, Copy)]
+@@ -795,6 +904,9 @@ fn put_logged_forks(
+                     }
+                     dip[core..core + src.len()].copy_from_slice(src);
+                 }
++                ILOG_DBROOT if dip[5] == 5 => {
++                    rt_broot_to_droot(src, &mut dip[core..core + dsize])?;
++                }
+                 ILOG_DBROOT => {
+                     bmbt_to_bmdr(src, &mut dip[core..core + dsize], crc)?;
+                 }
 diff --git a/src/fs_xfs_reflink.rs b/src/fs_xfs_reflink.rs
 index c5ffcc7..d623cd0 100644
 --- a/src/fs_xfs_reflink.rs
@@ -57413,7 +57480,7 @@ index 10da1d5..9513a22 100644
          FsError::Corrupt("realtime group record out of range".into())
      }
 diff --git a/src/fs_xfs_trans.rs b/src/fs_xfs_trans.rs
-index 49e1143..47ca985 100644
+index 49e1143..0b8a179 100644
 --- a/src/fs_xfs_trans.rs
 +++ b/src/fs_xfs_trans.rs
 @@ -31,6 +31,8 @@ pub struct Txn {
@@ -57465,7 +57532,7 @@ index 49e1143..47ca985 100644
          let n = if redo { 1 } else { u.bytes.len() as u64 / log::BB };
          if !redo {
              self.write_log(&geo, &u)?;
-@@ -411,7 +414,7 @@ impl XfsFs {
+@@ -411,26 +414,38 @@ impl XfsFs {
          self.vol.read_raw(0, &mut raw)?;
          self.vol.sb = Sb::parse(&raw)?;
          self.forget_maps();
@@ -57474,7 +57541,13 @@ index 49e1143..47ca985 100644
              // Still dirty: the next recovery starts again from the log.
              self.needs_recovery = true;
              self.log_state = Some(st);
-@@ -420,17 +423,24 @@ impl XfsFs {
+             return Err(e);
+         }
++        // Files deleted while open (or whose removal was cut): their space
++        // goes back. The log is already clean; a failure leaves them listed.
++        if let Err(e) = self.free_unlinked() {
++            self.warnings.push(format!("deleted files still hold their space (xfs_repair frees it): {e}"));
++        }
          Ok(ov.len())
      }
  
@@ -57528,6 +57601,68 @@ index 9f91a30..11ccf4b 100644
      cancel: &dyn Fn() -> bool,
      done: &mut dyn FnMut(u64),
  ) -> Result<WriteReport> {
+diff --git a/src/fs_xfs_write.rs b/src/fs_xfs_write.rs
+index 63211a4..81a814c 100644
+--- a/src/fs_xfs_write.rs
++++ b/src/fs_xfs_write.rs
+@@ -16,9 +16,11 @@ use super::attrw::MAX_VALUE;
+ use super::bmap::{BMAP_CRC_MAGIC, BMAP_MAGIC, bmbt_maxrecs, bmdr_maxrecs, lblock_hdr};
+ use super::dir::{FT_DIR, ftype_of};
+ use super::dirw::DirOp;
++use super::ialloc::NULLAGINO;
+ use super::inode::*;
+ use super::log::Blft;
+ use super::util::*;
++use crate::disk::be32;
+ use super::{Vol, XfsFs};
+ use crate::fs_core::{FsError, OnTarget, Result};
+ 
+@@ -361,6 +363,45 @@ impl XfsFs {
+         self.vol.ifree(&mut i)
+     }
+ 
++    /// Frees the inodes a crash left on the unlinked lists of the AGs (no
++    /// name any more, still allocated), as the kernel does when it recovers
++    /// a log: one transaction each, which also takes it off its list.
++    /// Returns how many were freed.
++    pub(super) fn free_unlinked(&mut self) -> Result<u64> {
++        const LISTS: usize = 40; // agi_unlinked, 64 heads
++        let mut freed = 0u64;
++        for agno in 0..self.vol.sb.agcount {
++            for bucket in 0..64usize {
++                let at = LISTS + bucket * 4;
++                loop {
++                    let agi = self.vol.read_vec(self.vol.agi_off(agno), crate::disk::SECTOR_LEN)?;
++                    let head = be32(&agi, at);
++                    if head == NULLAGINO {
++                        break;
++                    }
++                    let ino = self.vol.sb.agino_to_ino(agno, head);
++                    self.op(|fs| {
++                        let mut i = fs.vol.read_inode(ino)?;
++                        if i.nlink() != 0 {
++                            return Err(FsError::Corrupt(format!(
++                                "inode {ino} is on an unlinked list and still has a name"
++                            )));
++                        }
++                        let next = be32(&i.raw, DI_NEXT_UNLINKED);
++                        if next == head {
++                            return Err(FsError::Corrupt("unlinked list loops".into()));
++                        }
++                        put32(fs.vol.agi(agno)?, at, next);
++                        fs.vol.free_inode_blocks(&mut i)?;
++                        fs.vol.ifree(&mut i)
++                    })?;
++                    freed += 1;
++                }
++            }
++        }
++        Ok(freed)
++    }
++
+     /// Creates or replaces a regular file.
+     pub(crate) fn write_file(&mut self, path: &str, len: u64, data: &mut dyn Read) -> Result<()> {
+         let (dir, name) = self.parent(path)?;
 diff --git a/src/fs_zfs.rs b/src/fs_zfs.rs
 index eb7fb03..c1b816c 100644
 --- a/src/fs_zfs.rs
