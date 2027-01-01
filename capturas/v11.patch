@@ -56739,10 +56739,10 @@ index 0000000..a1b4cee
 +}
 diff --git a/tests/all/check_cut.rs b/tests/all/check_cut.rs
 new file mode 100644
-index 0000000..442f265
+index 0000000..523a878
 --- /dev/null
 +++ b/tests/all/check_cut.rs
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,123 @@
 +//! The power fails after each write of a repair: the next check must still
 +//! accept the volume and leave it clean for the system's own checker.
 +
@@ -56753,7 +56753,6 @@ index 0000000..442f265
 +use rawfscore::disk::{DiskSource, FileSource};
 +use rawfscore::fs_check::Report;
 +use rawfscore::fs_core::Result;
-+use rawfscore::fs_engine::Engine;
 +
 +type Repair = fn(Box<dyn DiskSource>) -> Result<Report>;
 +
