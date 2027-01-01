@@ -56423,10 +56423,19 @@ index d3f9a02..ea2b6b6 100644
              None
          }
 diff --git a/src/fs_xfs_alloc.rs b/src/fs_xfs_alloc.rs
-index a9f8680..478861e 100644
+index a9f8680..5c51a73 100644
 --- a/src/fs_xfs_alloc.rs
 +++ b/src/fs_xfs_alloc.rs
-@@ -451,7 +451,7 @@ impl Vol {
+@@ -49,6 +49,8 @@ pub const OWN_INOBT: u64 = (-6i64) as u64;
+ pub const OWN_INODES: u64 = (-7i64) as u64;
+ pub const OWN_REFC: u64 = (-8i64) as u64;
+ pub const OWN_MIN: u64 = (-10i64) as u64;
++/// Blocks reserved for a copy on write.
++pub const OWN_COW: u64 = (-9i64) as u64;
+ pub const RMAP_OFF_ATTR: u64 = 1 << 63;
+ pub const RMAP_OFF_BMBT: u64 = 1 << 62;
+ pub const RMAP_OFF_UNWRITTEN: u64 = 1 << 61;
+@@ -451,7 +453,7 @@ impl Vol {
      }
  
      /// Gives [bno, bno+len) back to the free space, merging with neighbours.
@@ -56435,7 +56444,7 @@ index a9f8680..478861e 100644
          let mut start = bno;
          let mut end = add_blocks(bno, len)?;
          if let Some(l) = self.bt_le(agno, Tree::Bno, &rec2(bno, 0))? {
-@@ -910,6 +910,25 @@ impl Vol {
+@@ -910,6 +912,25 @@ impl Vol {
          Ok(())
      }
  
@@ -56463,10 +56472,10 @@ index a9f8680..478861e 100644
      /// Drops one reference of [bno, bno+len). Returns the runs whose last
 diff --git a/src/fs_xfs_intents.rs b/src/fs_xfs_intents.rs
 new file mode 100644
-index 0000000..9ef3a4a
+index 0000000..304322f
 --- /dev/null
 +++ b/src/fs_xfs_intents.rs
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,459 @@
 +//! Unfinished extent-free, rmap, refcount and bmap intents (EFI, RUI, CUI,
 +//! BUI without their done item): each names a change the kernel had promised
 +//! and not yet made. The changes are made after the replay, in one
@@ -56865,6 +56874,22 @@ index 0000000..9ef3a4a
 +        self.bt_insert(agno, Tree::Refc, &refc_rec(start, n, 1))
 +    }
 +
++    /// The first copy-on-write staging record of an AG, as (block, length).
++    pub(super) fn cow_leftover(&mut self, agno: u32) -> Result<Option<(u32, u32)>> {
++        Ok(self
++            .bt_ge(agno, Tree::Refc, &refc_key(REFC_COW))?
++            .filter(|r| be32(r, 0) & REFC_COW != 0)
++            .map(|r| (be32(&r, 0) & !REFC_COW, be32(&r, 4))))
++    }
++
++    /// Gives back blocks a copy on write had reserved and never used.
++    pub(super) fn cow_drop(&mut self, agno: u32, bno: u32, len: u32) -> Result<()> {
++        self.fix_agfl(agno)?;
++        self.cow_remove(agno, bno, len)?;
++        self.rmap_remove_any(agno, bno, len)?;
++        self.give_back(agno, bno, len)
++    }
++
 +    /// Forgets the staging record of [bno, bno+len).
 +    fn cow_remove(&mut self, agno: u32, bno: u32, len: u32) -> Result<()> {
 +        let at = bno | REFC_COW;
@@ -57243,7 +57268,7 @@ index c5ffcc7..d623cd0 100644
  pub(super) fn refc_key(b: u32) -> Vec<u8> {
      let mut r = vec![0u8; 12];
 diff --git a/src/fs_xfs_rt.rs b/src/fs_xfs_rt.rs
-index 10da1d5..9513a22 100644
+index 10da1d5..fad0f26 100644
 --- a/src/fs_xfs_rt.rs
 +++ b/src/fs_xfs_rt.rs
 @@ -84,6 +84,11 @@ struct RtWalk {
@@ -57306,7 +57331,7 @@ index 10da1d5..9513a22 100644
                  }
                  recs.sort_by(|a, b| super::alloc::rmap_cmp(a, b));
                  self.tree_put(inode, RtKind::Rmap, &recs)?;
-@@ -1012,6 +989,172 @@ impl Vol {
+@@ -1012,6 +989,226 @@ impl Vol {
          self.rt_free(&really)
      }
  
@@ -57374,6 +57399,60 @@ index 10da1d5..9513a22 100644
 +        let mut recs = self.tree_recs(&inode, RtKind::Rmap)?.0;
 +        Self::rmap_cut(&mut recs, owner, start, end)?;
 +        self.tree_put(inode, RtKind::Rmap, &recs)
++    }
++
++    /// The copy-on-write staging records of the realtime groups, as (fsblock,
++    /// length).
++    pub fn rt_cow_leftovers(&self) -> Result<Vec<(u64, u32)>> {
++        use super::reflink::REFC_COW;
++        let mut out = Vec::new();
++        if !self.sb.has_metadir() || self.sb.rblocks == 0 {
++            return Ok(out);
++        }
++        let log = self.rgblklog();
++        for g in self.rt_groups()? {
++            let grp = g.no;
++            let Some(inode) = self.rtg_tree(grp, "refcount")? else {
++                continue;
++            };
++            for r in self.tree_recs(&inode, RtKind::Refc)?.0 {
++                if be32(&r, 0) & REFC_COW != 0 {
++                    out.push(((grp << log) + u64::from(be32(&r, 0) & !REFC_COW), be32(&r, 4)));
++                }
++            }
++        }
++        Ok(out)
++    }
++
++    /// Gives back realtime blocks a copy on write had reserved and never used.
++    pub fn rt_cow_drop(&mut self, fsb: u64, len: u32) -> Result<()> {
++        self.rt_refcount(fsb, len, 4)?;
++        self.rt_rmap_remove(super::alloc::OWN_COW, fsb, len)?;
++        self.rt_free(&[Extent { off: 0, block: fsb, len: u64::from(len), unwritten: false }])
++    }
++
++    /// Recounts the free realtime extents from the bitmap and corrects the
++    /// superblock counter, as the kernel does after recovering a log.
++    /// Returns the correction.
++    pub fn rt_recount(&mut self) -> Result<i64> {
++        let Some(g) = self.rt_geo() else {
++            return Ok(0);
++        };
++        let free: u64 = if g.groups {
++            let mut total = 0;
++            for grp in self.rt_groups()? {
++                total += free_bits(&self.rtg_read(&grp)?.bits, grp.extents);
++            }
++            total
++        } else {
++            free_bits(&self.rt_read(&g)?.0, g.rextents)
++        };
++        let counter = be64(&self.read_vec(0, usize::from(self.sb.sectsize))?, SB_FREXTENTS);
++        let delta = free as i64 - counter as i64;
++        if delta != 0 {
++            self.sb_add(SB_FREXTENTS, delta)?;
++        }
++        Ok(delta)
 +    }
 +
 +    /// Finishes a logged reference count change of a realtime group: 1 takes
@@ -57480,7 +57559,7 @@ index 10da1d5..9513a22 100644
          FsError::Corrupt("realtime group record out of range".into())
      }
 diff --git a/src/fs_xfs_trans.rs b/src/fs_xfs_trans.rs
-index 49e1143..0b8a179 100644
+index 49e1143..0d43948 100644
 --- a/src/fs_xfs_trans.rs
 +++ b/src/fs_xfs_trans.rs
 @@ -31,6 +31,8 @@ pub struct Txn {
@@ -57500,7 +57579,52 @@ index 49e1143..0b8a179 100644
          });
          self.forget_maps();
          let r = work(self)
-@@ -282,11 +285,11 @@ impl XfsFs {
+@@ -202,6 +205,44 @@ impl XfsFs {
+         r
+     }
+ 
++    /// Runs `look` with a transaction open and throws it away: nothing is
++    /// written.
++    fn peek<T>(&mut self, look: impl FnOnce(&mut XfsFs) -> Result<T>) -> Result<T> {
++        let lsn = self.log_state.as_ref().map_or(0, |st| (u64::from(st.cycle) << 32) | st.head);
++        self.vol.tx = Some(Txn {
++            bufs: BTreeMap::new(),
++            lsn,
++            frees: Vec::new(),
++            done: Vec::new(),
++        });
++        self.forget_maps();
++        let r = look(self);
++        self.vol.tx = None;
++        self.forget_maps();
++        r
++    }
++
++    /// What the kernel does once a log is recovered: gives back the blocks
++    /// of unfinished copies on write, frees the files deleted while open and
++    /// recounts the free realtime space.
++    fn after_recovery(&mut self) -> Result<()> {
++        if self.vol.sb.has_reflink() {
++            for agno in 0..self.vol.sb.agcount {
++                while let Some((bno, len)) = self.peek(|fs| fs.vol.cow_leftover(agno))? {
++                    self.op(|fs| fs.vol.cow_drop(agno, bno, len))?;
++                }
++            }
++            for (fsb, len) in self.peek(|fs| fs.vol.rt_cow_leftovers())? {
++                self.op(|fs| fs.vol.rt_cow_drop(fsb, len))?;
++            }
++        }
++        self.free_unlinked()?;
++        if self.peek(|fs| fs.vol.rt_recount())? != 0 {
++            self.op(|fs| fs.vol.rt_recount().map(|_| ()))?;
++        }
++        Ok(())
++    }
++
+     /// Logs, writes in place and checkpoints the open transaction.
+     fn commit(&mut self) -> Result<()> {
+         let mut tx = self
+@@ -282,11 +323,11 @@ impl XfsFs {
                  old: &b.old,
              })
              .collect();
@@ -57514,7 +57638,7 @@ index 49e1143..0b8a179 100644
          // Data written before the commit must be on the medium first.
          self.vol.flush_all()?;
          let fail = |fs: &mut XfsFs, e: FsError| {
-@@ -348,7 +351,7 @@ impl XfsFs {
+@@ -348,7 +389,7 @@ impl XfsFs {
              self.needs_recovery = false;
              return Ok(0);
          }
@@ -57523,7 +57647,7 @@ index 49e1143..0b8a179 100644
          // Lazy counters: the kernel recounts them from the AG headers.
          let (ic, fi, fb) = self.vol.counters_from_ags(&ov)?;
          {
-@@ -375,7 +378,7 @@ impl XfsFs {
+@@ -375,7 +416,7 @@ impl XfsFs {
          // Unfinished logged attribute operations are redone now, in one
          // transaction whose commit is also what makes the log clean.
          let (u, clean) = log::build_unmount(&geo, &st);
@@ -57532,7 +57656,7 @@ index 49e1143..0b8a179 100644
          let n = if redo { 1 } else { u.bytes.len() as u64 / log::BB };
          if !redo {
              self.write_log(&geo, &u)?;
-@@ -411,26 +414,38 @@ impl XfsFs {
+@@ -411,26 +452,37 @@ impl XfsFs {
          self.vol.read_raw(0, &mut raw)?;
          self.vol.sb = Sb::parse(&raw)?;
          self.forget_maps();
@@ -57543,10 +57667,9 @@ index 49e1143..0b8a179 100644
              self.log_state = Some(st);
              return Err(e);
          }
-+        // Files deleted while open (or whose removal was cut): their space
-+        // goes back. The log is already clean; a failure leaves them listed.
-+        if let Err(e) = self.free_unlinked() {
-+            self.warnings.push(format!("deleted files still hold their space (xfs_repair frees it): {e}"));
++        // The log is already clean; a failure here leaves space held.
++        if let Err(e) = self.after_recovery() {
++            self.warnings.push(format!("some space freed by the recovery is still held (xfs_repair frees it): {e}"));
 +        }
          Ok(ov.len())
      }
@@ -60593,10 +60716,10 @@ index 0000000..0ecce54
 +grep -q "volumes=$n clean=$n complaints=0" "$J/res/result.txt"
 diff --git a/tools/judge_xfs_crash.sh b/tools/judge_xfs_crash.sh
 new file mode 100644
-index 0000000..6523196
+index 0000000..9262b40
 --- /dev/null
 +++ b/tools/judge_xfs_crash.sh
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,130 @@
 +#!/bin/bash
 +# XFS logs written by the Linux kernel, cut at many points, recovered by the
 +# program and by the kernel: same files with the same contents, and
@@ -60685,6 +60808,11 @@ index 0000000..6523196
 +
 +cp --sparse=always "$W/base.img" "$W/cut.img"
 +at=0; n=0; fail=0; pending=0; i=0
++keep() { # the volumes of a failing point, to look at elsewhere
++  [ -n "${RAWFS_CRASH_FAILED:-}" ] && [ "$(ls "$RAWFS_CRASH_FAILED" | wc -l)" -lt 8 ] || return 0
++  gzip -1 -c "$W/cut.img" > "$RAWFS_CRASH_FAILED/$KIND-$1.data.gz"
++  [ -z "$R" ] || gzip -1 -c "$W/r.img" > "$RAWFS_CRASH_FAILED/$KIND-rt.gz"
++}
 +while read -r p; do
 +  i=$((i + 1))
 +  [ $(( i % step )) = 0 ] || continue
@@ -60697,25 +60825,25 @@ index 0000000..6523196
 +    ro=$W/ours.rt; rk=$W/kern.rt
 +  fi
 +  if ! RAWFS_XFS_CRASH="$W/ours.img${ro:+:$ro}" "$BIN" --ignored --exact xfs_crash::xfs_crash_point_recover --nocapture > "$W/out" 2>&1; then
-+    echo "FAIL point $p: the program: $(grep -E 'panicked|recover|mount' -A2 "$W/out" | head -8)"; fail=$((fail + 1))
-+    [ $fail -lt 8 ] || break
++    echo "FAIL point $p: the program: $(grep -E 'panicked|recover|mount' -A2 "$W/out" | head -8)"; fail=$((fail + 1)); keep "$p"
++    [ $fail -lt 30 ] || break
 +    continue
 +  fi
 +  grep -q 'unfinished operation' "$W/out" && pending=$((pending + 1))
 +  if ! sums "$W/kern.img" "$rk" nouuid > "$W/want"; then
-+    echo "point $p: the kernel's own recovery is not clean"; head -20 "$W/repair"; fail=$((fail + 1))
-+    [ $fail -lt 8 ] || break
++    echo "point $p: the kernel's own recovery is not clean"; head -20 "$W/repair"; fail=$((fail + 1)); keep "$p"
++    [ $fail -lt 30 ] || break
 +    continue
 +  fi
 +  # what the program left is read without the kernel replaying anything
 +  if ! xfs_logprint -t "$W/ours.img" 2>&1 | grep -q CLEAN; then
-+    echo "FAIL point $p: the log is not clean after the program"; fail=$((fail + 1))
-+    [ $fail -lt 8 ] || break
++    echo "FAIL point $p: the log is not clean after the program"; fail=$((fail + 1)); keep "$p"
++    [ $fail -lt 30 ] || break
 +    continue
 +  fi
 +  if ! sums "$W/ours.img" "$ro" ro,norecovery,nouuid > "$W/got" || ! cmp -s "$W/want" "$W/got"; then
-+    echo "FAIL point $p"; diff "$W/want" "$W/got" | head -10 || true; tail -30 "$W/repair"; fail=$((fail + 1))
-+    [ $fail -lt 8 ] || break
++    echo "FAIL point $p"; diff "$W/want" "$W/got" | head -10 || true; tail -30 "$W/repair"; fail=$((fail + 1)); keep "$p"
++    [ $fail -lt 30 ] || break
 +  fi
 +done < "$W/points"
 +rmdir "$M"; losetup -d "$D" "$L" ${R:+"$R"}

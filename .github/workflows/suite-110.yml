@@ -200,7 +200,13 @@ jobs:
         shell: bash
         run: |
           bin=$(RAWFS_SKIP_RESOURCES=1 cargo test --features testing --test all --no-run --message-format=json | python3 -c "import sys,json; print([m['executable'] for m in map(json.loads,sys.stdin) if m.get('executable') and m.get('target',{}).get('name')=='all'][0])")
-          sudo env PATH=/usr/local/sbin:$PATH bash tools/judge_xfs_crash.sh "$bin" ${{ matrix.kind }}
+          mkdir -p /tmp/failed
+          sudo env PATH=/usr/local/sbin:$PATH RAWFS_CRASH_FAILED=/tmp/failed bash tools/judge_xfs_crash.sh "$bin" ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: crash-failed-${{ matrix.kind }}
+          path: /tmp/failed
 
   ufs-fsck:
     name: "UFS volumes repaired by the check, judged by FreeBSD fsck_ffs"
