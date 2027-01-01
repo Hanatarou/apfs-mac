@@ -33,4 +33,23 @@ for f in Documents/meeting-notes.md Documents/budget-2026.xlsx Documents/contrac
          Photos/mountain-sunset.jpg Photos/valley.png Photos/evening.jpg; do
   debugfs -w -R "rm $f" "$out/deleted.img"
 done
+# Volumes for the "check before writing" dialogs.
+mke2fs -q -t ext4 -d demo -E root_owner=0:0 -L unclean "$out/unclean.img" 64M
+cp "$out/unclean.img" "$out/badmaps.img"
+debugfs -w -R "ssv state 0" "$out/unclean.img"
+debugfs -w -R "ssv free_blocks_count 5" "$out/badmaps.img"
+debugfs -w -R "ssv state 0" "$out/badmaps.img"
+# A ZFS pool copied while imported: "not exported".
+truncate -s 128M /tmp/w/pool.img
+if sudo zpool create -f -m /tmp/w/pool-mnt rawfsdemo /tmp/w/pool.img; then
+  sudo cp demo/README.txt /tmp/w/pool-mnt/ && sudo zpool sync rawfsdemo && sudo cp /tmp/w/pool.img "$out/zfs-busy.img"
+  sudo zpool destroy rawfsdemo
+fi
+# Text in other encodings.
+mkdir -p enc
+printf 'Latin-1: a\xe7\xe3o, \xe9, \xfc \x96 fim\n' > enc/a-latin1.txt
+printf '<?xml version="1.0" encoding="Shift_JIS"?>\n<a>\x93\xfa\x96\x7b</a>\n' > enc/b-sjis.xml
+printf '<?xml version="1.0" encoding="koi8-r"?>\n<a>\xcd\xc9\xd2</a>\n' > enc/c-koi8.xml
+printf 'linha um\r\na\xc3\xa7\xc3\xa3o\n' | iconv -f utf-8 -t utf-16le > enc/d-utf16.txt
+mke2fs -q -t ext4 -d enc -E root_owner=0:0 -L text "$out/text.img" 16M
 sudo chown -R "$(id -u)" "$out"

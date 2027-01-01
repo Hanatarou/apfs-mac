@@ -68,7 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update -q && sudo apt-get install -y -q cryptsetup btrfs-progs gdisk qemu-utils e2fsprogs python3-pil
+          sudo apt-get update -q && sudo apt-get install -y -q cryptsetup btrfs-progs gdisk qemu-utils e2fsprogs python3-pil zfsutils-linux
           git clone -q --depth 1 https://github.com/Hanatarou/RawFSManager rfs
           bash capturas/disks.sh "$PWD/rfs" "$PWD/disks"
           xz -dc capturas/media.img.xz > disks/media.img

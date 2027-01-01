@@ -13,3 +13,9 @@ Block 'recover' {
 }
 Block 'dirty-wide' { Start-App; Open-Image (Fresh 'dirty.img'); Start-Sleep 3; Shot 'd01' }
 Block 'dirty-narrow' { Start-App 'light' 640 600; Open-Image (Fresh 'dirty.img'); Start-Sleep 3; Shot 'd02' }
+
+# The dialogs of the check before writing, and text in other encodings.
+Block 'check-clean' { Start-App; Open-Image (Fresh 'unclean.img'); Start-Sleep 2; Click 830 52; Start-Sleep 4; Screen 'c1-ask'; Yes; Start-Sleep 5; Shot 'c2-done' }
+Block 'check-maps' { Start-App; Open-Image (Fresh 'badmaps.img'); Start-Sleep 2; Click 830 52; Start-Sleep 4; Screen 'c3-ask'; Yes; Start-Sleep 5; Screen 'c4-repair'; Yes; Start-Sleep 5; Shot 'c5-done' }
+Block 'check-zfs' { Start-App; Open-Image (Fresh 'zfs-busy.img'); Start-Sleep 3; Click 830 52; Start-Sleep 4; Screen 'z1-ask'; Yes; Start-Sleep 5; Shot 'z2-done' }
+Block 'encodings' { Start-App; Open-Image (Fresh 'text.img'); Start-Sleep 2; Click 100 231; Keys '{F3}'; Start-Sleep 3; Shot 't1'; foreach ($n in 2..4) { Keys '{DOWN}'; Start-Sleep 3; Shot "t$n" } }
