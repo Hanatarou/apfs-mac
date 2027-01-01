@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [none, base]
+        variant: [none, base, a, b, c]
     steps:
       - uses: actions/checkout@v4
       - name: Install Thunderbird 162.0

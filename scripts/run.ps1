@@ -24,6 +24,7 @@ public static class W {
     EnumWindows((h, l) => { var sb = new StringBuilder(256); GetClassName(h, sb, 256); if (sb.ToString() == cls) r.Add(h); return true; }, IntPtr.Zero);
     return r;
   }
+  public static void Close(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
   public static string Title(IntPtr h) { var sb = new StringBuilder(512); GetWindowText(h, sb, 512); return sb.ToString(); }
   public static string State(IntPtr h) {
@@ -72,13 +73,11 @@ Remove-Item -Recurse -Force $prof -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$prof\extensions", "$prof\Mail\Local Folders" | Out-Null
 if ($Xpi -and (Test-Path $Xpi)) { Copy-Item $Xpi "$prof\extensions\minimizetotray-restore@hanatarou.github.io.xpi" }
 
-@'
+$common = @'
 user_pref("xpinstall.signatures.required", false);
 user_pref("extensions.autoDisableScopes", 0);
 user_pref("extensions.enabledScopes", 15);
 user_pref("extensions.experiments.enabled", true);
-user_pref("mail.closeToTray", true);
-user_pref("mail.closeToTray.startInTray", true);
 user_pref("mail.account.account1.server", "server1");
 user_pref("mail.accountmanager.accounts", "account1");
 user_pref("mail.accountmanager.defaultaccount", "account1");
@@ -101,12 +100,41 @@ user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("toolkit.telemetry.enabled", false);
 user_pref("devtools.console.stdout.chrome", true);
 user_pref("browser.dom.window.dump.enabled", true);
-'@ | Set-Content "$prof\user.js"
+'@
+function Write-Prefs($tray) {
+  $t = if ($tray) { "true" } else { "false" }
+  ($common + "`nuser_pref(`"mail.closeToTray`", $t);`nuser_pref(`"mail.closeToTray.startInTray`", $t);`n") | Set-Content "$prof\user.js"
+}
+Write-Prefs $false
 
 # The window was maximized when it was last closed; its normal size is small.
 @'
 {"chrome://messenger/content/messenger.xhtml":{"messengerWindow":{"screenX":"80","screenY":"60","width":"760","height":"520","sizemode":"maximized"}}}
 '@ | Set-Content "$prof\xulstore.json"
+
+# Stage 1: an ordinary session. The window opens maximized (its saved state) and
+# Thunderbird is closed the normal way, as it is in real use.
+Say "--- stage 1: normal session, closed normally ---"
+$p1 = Start-Process $tb -ArgumentList '-profile', $prof, '-no-remote' -PassThru
+$m1 = $null
+for ($i = 0; $i -lt 90 -and -not $m1; $i++) {
+  Start-Sleep 1
+  $m1 = [W]::ByClass("MozillaWindowClass") | Where-Object { [W]::Pid($_) -eq $p1.Id -and ([W]::Title($_) -match "Thunderbird") -and ([W]::State($_) -match "^visible") } | Select-Object -First 1
+}
+if ($m1) {
+  Start-Sleep 8
+  Say "stage 1 window: $([W]::State($m1))"
+  Shot "0-session1"
+  [W]::Close($m1)
+  if (-not $p1.WaitForExit(40000)) { Say "stage 1 did not exit by itself; killing it"; Stop-Process -Id $p1.Id -Force }
+  Say "stage 1 exit code: $($p1.ExitCode)"
+} else {
+  Say "stage 1: no visible window"; Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue
+}
+Start-Sleep 3
+if (Test-Path "$prof\xulstore.json") { Say ("xulstore after stage 1: " + (Get-Content "$prof\xulstore.json" -Raw)) }
+Write-Prefs $true
+Say "--- stage 2: start in the tray ---"
 
 $stdout = Join-Path $out "stdout-$Name.txt"; $stderr = Join-Path $out "stderr-$Name.txt"
 $p = Start-Process $tb -ArgumentList '-profile', $prof, '-no-remote', '-attach-console' -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
