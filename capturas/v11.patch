@@ -59534,7 +59534,7 @@ index 718d573..4e1d117 100644
  
 diff --git a/tests/all/xfs_intents.rs b/tests/all/xfs_intents.rs
 new file mode 100644
-index 0000000..9a08768
+index 0000000..aeeab76
 --- /dev/null
 +++ b/tests/all/xfs_intents.rs
 @@ -0,0 +1,227 @@
@@ -59711,7 +59711,7 @@ index 0000000..9a08768
 +    };
 +    let dir = Path::new(&dir).join(which);
 +    std::fs::create_dir_all(&dir).unwrap();
-+    crate::sparse::copy(img, &dir.join(name)).unwrap();
++    crate::sparse::copy(img, dir.join(name)).unwrap();
 +}
 +
 +#[test]
