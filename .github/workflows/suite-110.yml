@@ -126,3 +126,48 @@ jobs:
         with:
           name: suite-${{ strategy.job-index }}
           path: target/suite/*.log
+
+  # The runner's own kernel recovers the logs the program recovers: both must
+  # end with the same files. Also mounts every image left by a power cut
+  # during the program's completion.
+  xfs-kernel:
+    name: "XFS unfinished operations, judged by the Linux kernel"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: The program with the 1.1.0.0 changes
+        shell: bash
+        run: |
+          git clone -q https://github.com/Hanatarou/RawFSManager /tmp/rfs
+          git -C /tmp/rfs apply --binary "$PWD/capturas/v11.patch"
+          rm -rf /tmp/rfs/.git && cp -a /tmp/rfs/. .
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xfsprogs
+      - name: Images
+        run: |
+          mkdir -p /tmp/keep
+          RAWFS_SKIP_RESOURCES=1 RAWFS_XFS_KEEP=/tmp/keep cargo test --features testing --test all -- xfs_intents --nocapture
+      - name: Kernel
+        shell: bash
+        run: |
+          uname -r
+          sums() { # image -> sorted hashes of its files, after the kernel mounted it
+            cp --sparse=always "$1" /tmp/m.img
+            sudo mkdir -p /mnt/x
+            sudo mount -t xfs -o loop,nouuid /tmp/m.img /mnt/x || return 1
+            (cd /mnt/x && sudo find . -type f ! -name after -print0 | sort -z | sudo xargs -0 sha256sum)
+            sudo umount /mnt/x
+            sudo xfs_repair -n /tmp/m.img >/dev/null 2>&1 || return 1
+          }
+          fail=0; n=0
+          for d in /tmp/keep/*/; do
+            want="$(sums "$d/ours")" || { echo "FAIL $d ours: $want"; fail=1; continue; }
+            for i in "$d"dirty "$d"cut*; do
+              n=$((n+1))
+              got="$(sums "$i")" && [ "$got" = "$want" ] || { echo "FAIL $i"; diff <(echo "$want") <(echo "$got"); sudo dmesg | tail -20; fail=1; }
+            done
+            echo "$d done"; echo "$want"
+          done
+          echo "KERNEL RESULT images=$n fail=$fail"
+          [ $n -ge 20 ] && [ $fail = 0 ]
